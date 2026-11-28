@@ -184,6 +184,10 @@ export default function ApplyForm({ type, subjects, locale }: ApplyFormProps) {
 
       if (res.status === 201) {
         setIsSuccess(true);
+        if (type !== "teacher") {
+          const analytics = window as Window & { dataLayer?: Record<string, unknown>[] };
+          (analytics.dataLayer ??= []).push({ event: "generate_lead" });
+        }
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else if (res.status === 400) {
         if (data.error?.fieldErrors) {

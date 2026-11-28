@@ -24,7 +24,7 @@ export default function robots(): MetadataRoute.Robots {
           "/*/complaints/",
           "/*/join-status/",
           "/*/payments/",
-        ],
+        ].flatMap((pattern) => pattern.startsWith("/*/") ? [pattern.slice(0, -1) + "$", pattern] : [pattern]),
       },
     ],
     sitemap: `${origin}/sitemap.xml`,

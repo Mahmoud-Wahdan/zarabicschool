@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Cairo, Inter, Montserrat, Tajawal } from "next/font/google";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
-import { cookies } from "next/headers";
+import Script from "next/script";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -63,6 +64,8 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
 
   return {
     ...base,
+    robots: { index: false, follow: false },
+    icons: { icon: "/Brand/academy-mark.png" },
     metadataBase: getSiteUrl(),
     title: {
       default: title,
@@ -87,6 +90,8 @@ export default async function RootLayout({ children, params }: Props) {
   // Only the cookie is read here (no database): the layout streams at once. The count
   // is a promise the bell reads while the page renders (getAuthSession is React-cached,
   // so the page's own auth check shares the same user read).
+  const containerId = process.env.GTM_CONTAINER_ID?.trim();
+  const nonce = (await headers()).get("x-csp-nonce") ?? undefined;
   const userId = await getSessionUserId();
   const badgeCount = userId ? getAuthSession().then(initialBadgeCount) : null;
   // Dark mode (owner, 2026-10-31): light / dark from the `theme` cookie; anything else
@@ -108,6 +113,16 @@ export default async function RootLayout({ children, params }: Props) {
             {children}
           </BadgeProvider>
         </NextIntlClientProvider>
+        {containerId && /^GTM-[A-Z0-9]+$/.test(containerId) && (
+          <Script id="academy-tag-manager" nonce={nonce} strategy="afterInteractive">
+            {`window.dataLayer = window.dataLayer || [];
+              window.dataLayer.push({'gtm.start': Date.now(), event: 'gtm.js'});
+              var tag = document.createElement('script');
+              tag.async = true;
+              tag.src = 'https://www.googletagmanager.com/gtm.js?id=${containerId}';
+              document.head.appendChild(tag);`}
+          </Script>
+        )}
         <SpeedInsights />
       </body>
     </html>

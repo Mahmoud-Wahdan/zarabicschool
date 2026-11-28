@@ -1,0 +1,101 @@
+--- a/webapp/proxy.ts
++++ b/webapp/proxy.ts
+@@ -46,7 +46,9 @@
+     "img-src 'self' blob: data:",
+     "media-src 'self' https://res.cloudinary.com https://api.cloudinary.com blob:",
+     "font-src 'self' data:",
+-    "connect-src 'self'",
++    process.env.GTM_CONTAINER_ID
++      ? "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com"
++      : "connect-src 'self'",
+     "object-src 'none'",
+     "base-uri 'self'",
+     "form-action 'self'",
+@@ -79,6 +81,7 @@
+   const header = cspHeaderName();
+   const headers = new Headers(req.headers);
+   headers.set(header, policy);
++  headers.set("x-csp-nonce", nonce);
+   const response = handleI18nRouting(new NextRequest(req, { headers }));
+   response.headers.set(header, policy);
+   return response;
+--- a/webapp/app/[locale]/layout.tsx
++++ b/webapp/app/[locale]/layout.tsx
+@@ -2,7 +2,8 @@
+ import type { ReactNode } from "react";
+ import { Cairo, Inter, Montserrat, Tajawal } from "next/font/google";
+ import { NextIntlClientProvider, hasLocale } from "next-intl";
+-import { cookies } from "next/headers";
++import Script from "next/script";
++import { cookies, headers } from "next/headers";
+ import { notFound } from "next/navigation";
+ import { getTranslations } from "next-intl/server";
+ import { SpeedInsights } from "@vercel/speed-insights/next";
+@@ -63,6 +64,8 @@
+ 
+   return {
+     ...base,
++    robots: { index: false, follow: false },
++    icons: { icon: "/Brand/academy-mark.png" },
+     metadataBase: getSiteUrl(),
+     title: {
+       default: title,
+@@ -87,6 +90,8 @@
+   // Only the cookie is read here (no database): the layout streams at once. The count
+   // is a promise the bell reads while the page renders (getAuthSession is React-cached,
+   // so the page's own auth check shares the same user read).
++  const containerId = process.env.GTM_CONTAINER_ID?.trim();
++  const nonce = (await headers()).get("x-csp-nonce") ?? undefined;
+   const userId = await getSessionUserId();
+   const badgeCount = userId ? getAuthSession().then(initialBadgeCount) : null;
+   // Dark mode (owner, 2026-10-31): light / dark from the `theme` cookie; anything else
+@@ -108,6 +113,16 @@
+             {children}
+           </BadgeProvider>
+         </NextIntlClientProvider>
++        {containerId && /^GTM-[A-Z0-9]+$/.test(containerId) && (
++          <Script id="academy-tag-manager" nonce={nonce} strategy="afterInteractive">
++            {`window.dataLayer = window.dataLayer || [];
++              window.dataLayer.push({'gtm.start': Date.now(), event: 'gtm.js'});
++              var tag = document.createElement('script');
++              tag.async = true;
++              tag.src = 'https://www.googletagmanager.com/gtm.js?id=${containerId}';
++              document.head.appendChild(tag);`}
++          </Script>
++        )}
+         <SpeedInsights />
+       </body>
+     </html>
+--- a/webapp/app/[locale]/apply/apply-form.tsx
++++ b/webapp/app/[locale]/apply/apply-form.tsx
+@@ -184,6 +184,10 @@
+ 
+       if (res.status === 201) {
+         setIsSuccess(true);
++        if (type !== "teacher") {
++          const analytics = window as Window & { dataLayer?: Record<string, unknown>[] };
++          (analytics.dataLayer ??= []).push({ event: "generate_lead" });
++        }
+         window.scrollTo({ top: 0, behavior: "smooth" });
+       } else if (res.status === 400) {
+         if (data.error?.fieldErrors) {
+--- a/webapp/.env.example
++++ b/webapp/.env.example
+@@ -100,3 +100,6 @@
+ SITE_MONTHLY_8_LESSONS_PRICE_USD=40
+ SITE_PER_LESSON_PRICE_EGP=275
+ SITE_PER_LESSON_PRICE_USD=5
++
++# Optional Google Tag Manager web container. Configure GA4 in the container.
++GTM_CONTAINER_ID=
+--- a/webapp/app/robots.ts
++++ b/webapp/app/robots.ts
+@@ -24,7 +24,7 @@
+           "/*/complaints/",
+           "/*/join-status/",
+           "/*/payments/",
+-        ],
++        ].flatMap((pattern) => pattern.startsWith("/*/") ? [pattern.slice(0, -1) + "$", pattern] : [pattern]),
+       },
+     ],
+     sitemap: `${origin}/sitemap.xml`,

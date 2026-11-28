@@ -46,7 +46,9 @@ function contentSecurityPolicy(nonce: string) {
     "img-src 'self' blob: data:",
     "media-src 'self' https://res.cloudinary.com https://api.cloudinary.com blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    process.env.GTM_CONTAINER_ID
+      ? "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com"
+      : "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -79,6 +81,7 @@ function routeWithCsp(req: NextRequest) {
   const header = cspHeaderName();
   const headers = new Headers(req.headers);
   headers.set(header, policy);
+  headers.set("x-csp-nonce", nonce);
   const response = handleI18nRouting(new NextRequest(req, { headers }));
   response.headers.set(header, policy);
   return response;
