@@ -1,0 +1,18 @@
+--- a/webapp/app/api/admin/profiles/route.ts
++++ b/webapp/app/api/admin/profiles/route.ts
+@@ -163,6 +163,7 @@
+     if (type === "guardian") {
+       return {
+         ...row,
++        dateOfBirth: row.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+         guardianProfile: row.guardianProfile ? {
+           ...row.guardianProfile,
+           students: relations.students,
+@@ -171,6 +172,7 @@
+     }
+     return {
+       ...row,
++      dateOfBirth: row.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+       teacherProfile: row.teacherProfile ? {
+         ...row.teacherProfile,
+         subjects: relations.subjects,

@@ -163,6 +163,7 @@ export async function GET(request: Request) {
     if (type === "guardian") {
       return {
         ...row,
+        dateOfBirth: row.dateOfBirth?.toISOString().slice(0, 10) ?? null,
         guardianProfile: row.guardianProfile ? {
           ...row.guardianProfile,
           students: relations.students,
@@ -171,6 +172,7 @@ export async function GET(request: Request) {
     }
     return {
       ...row,
+      dateOfBirth: row.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       teacherProfile: row.teacherProfile ? {
         ...row.teacherProfile,
         subjects: relations.subjects,
