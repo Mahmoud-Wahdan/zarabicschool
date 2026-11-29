@@ -707,7 +707,8 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
     );
     const attemptsSoFar = job.attempts + 1;
     const retryDelay = RETRY_DELAYS_MS[Math.min(attemptsSoFar - 1, RETRY_DELAYS_MS.length - 1)];
-    const willRetry = !result.ok && result.transient === true && attemptsSoFar < MAX_SEND_ATTEMPTS;
+    const waiting = result.waitingForSession === true;
+    const willRetry = !result.ok && (waiting || (result.transient === true && attemptsSoFar < MAX_SEND_ATTEMPTS));
     const update = {
       where: { id: job.id },
       data: result.ok
@@ -716,16 +717,17 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
             sentAt: new Date(),
             lastError: null,
             ...(job.kind !== "ACCOUNT_SECURITY_NOTICE" && deliveryReady && result.providerMessageId
-              ? { providerMessageId: result.providerMessageId, deliveryStatus: "SENT", deliveryUpdatedAt: new Date() }
+              ? { providerSessionId: result.providerSessionId, providerMessageId: result.providerMessageId, deliveryStatus: "SENT", deliveryUpdatedAt: new Date() }
               : {}),
           }
         : willRetry
           ? {
               status: "PENDING",
-              scheduledFor: new Date(Date.now() + retryDelay),
+              ...(waiting ? { attempts: { decrement: 1 } } : {}),
+              scheduledFor: new Date(Date.now() + (waiting ? 60_000 : retryDelay)),
               lastError: job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed.",
             }
-          : { status: "FAILED", lastError: job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
+          : { status: "FAILED", lastError: result.uncertain ? "OpenWA acceptance unconfirmed." : job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
       select: { id: true },
     } satisfies Prisma.NotificationJobUpdateArgs;
     const link = job.payload as { invoiceId?: string; requestedBy?: string } | null;
@@ -764,6 +766,7 @@ export async function processLateReportNotifications(now = new Date(), academyId
       kind: { in: ["REPORT_REMINDER", "REPORT_REMINDER_FOLLOWUP"] },
       status: "FAILED",
       attempts: { lt: 2 },
+      OR: [{ lastError: null }, { lastError: { notIn: ["OpenWA acceptance unconfirmed.", "Worker interrupted during send; not retried automatically."] } }],
       ...(academyId ? { academyId } : {}),
     },
     data: { status: "PENDING", scheduledFor: now, lastError: null },

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 type Probe = { reachable: boolean; httpStatus: number | null; status: string | null } | null;
-type Health = { configured: boolean; health: Probe; ready: Probe };
+type Health = { configured: boolean; health: Probe; ready: Probe; sessions?: { role: string; probe: Probe }[] };
 type Recipient = { id: string; displayName: string; username: string; role: string };
 
 const ERROR_KEYS: Record<string, string> = {
@@ -91,7 +91,7 @@ export default function WhatsAppAdminPanel({
 
   function probeLine(label: string, probe: Probe) {
     return (
-      <li className="flex items-center justify-between gap-3">
+      <li key={label} className="flex items-center justify-between gap-3">
         <span className="text-on-surface-variant">{label}</span>
         <span className="font-semibold text-on-surface">
           {probe?.reachable ? `${probe.status ?? "—"} (HTTP ${probe.httpStatus})` : t("healthUnreachable")}
@@ -116,6 +116,10 @@ export default function WhatsAppAdminPanel({
           <ul className="space-y-1 text-body-sm">
             {probeLine(t("healthLive"), health.health)}
             {probeLine(t("healthReady"), health.ready)}
+            {health.sessions?.length && health.sessions.every(s => s.probe?.status !== "ready") ? (
+              <li role="status">{t("sessionsOffline")}</li>
+            ) : null}
+            {health.sessions?.map(s => probeLine(t(s.role === "primary" ? "primarySession" : "backupSession"), s.probe))}
           </ul>
         ) : null}
       </section>

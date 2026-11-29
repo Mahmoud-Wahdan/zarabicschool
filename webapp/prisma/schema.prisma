@@ -837,6 +837,7 @@ model NotificationJob {
   readAt            DateTime?             @map("read_at") @db.Timestamptz(6)
   // WhatsApp slice (d) (2026-10-25): delivery tracking from the signed OpenWA
   // status webhook. Ids and statuses only — never message content.
+  providerSessionId String? @map("provider_session_id")
   providerMessageId String?               @map("provider_message_id") @db.VarChar(255)
   deliveryStatus    String?               @map("delivery_status") @db.VarChar(16)
   deliveryUpdatedAt DateTime?             @map("delivery_updated_at") @db.Timestamptz(6)

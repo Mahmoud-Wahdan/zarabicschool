@@ -1,0 +1,367 @@
+diff --git a/webapp/.env.example b/webapp/.env.example
+index b48ff1f..d0622cc 100644
+--- a/webapp/.env.example
++++ b/webapp/.env.example
+@@ -29,6 +29,8 @@ USD_GATEWAY_WEBHOOK_SECRET=
+ # OpenWA base URL WITHOUT the /api suffix (the adapter adds /api/...).
+ OPENWA_URL=
+ OPENWA_API_KEY=
++OPENWA_BACKUP_SESSION_ID=
++OPENWA_BACKUP_WEBHOOK_SECRET=
+ OPENWA_SESSION_ID=
+ # Secret shared with the OpenWA webhook registration; POST /api/whatsapp/status
+ # verifies X-OpenWA-Signature with it (unset = every delivery webhook is 401).
+diff --git a/webapp/app/_components/whatsapp/whatsapp-admin-panel.tsx b/webapp/app/_components/whatsapp/whatsapp-admin-panel.tsx
+index 1d03fd7..28498a0 100644
+--- a/webapp/app/_components/whatsapp/whatsapp-admin-panel.tsx
++++ b/webapp/app/_components/whatsapp/whatsapp-admin-panel.tsx
+@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
+ import { useState } from "react";
+ 
+ type Probe = { reachable: boolean; httpStatus: number | null; status: string | null } | null;
+-type Health = { configured: boolean; health: Probe; ready: Probe };
++type Health = { configured: boolean; health: Probe; ready: Probe; sessions?: { role: string; probe: Probe }[] };
+ type Recipient = { id: string; displayName: string; username: string; role: string };
+ 
+ const ERROR_KEYS: Record<string, string> = {
+@@ -91,7 +91,7 @@ export default function WhatsAppAdminPanel({
+ 
+   function probeLine(label: string, probe: Probe) {
+     return (
+-      <li className="flex items-center justify-between gap-3">
++      <li key={label} className="flex items-center justify-between gap-3">
+         <span className="text-on-surface-variant">{label}</span>
+         <span className="font-semibold text-on-surface">
+           {probe?.reachable ? `${probe.status ?? "—"} (HTTP ${probe.httpStatus})` : t("healthUnreachable")}
+@@ -116,6 +116,10 @@ export default function WhatsAppAdminPanel({
+           <ul className="space-y-1 text-body-sm">
+             {probeLine(t("healthLive"), health.health)}
+             {probeLine(t("healthReady"), health.ready)}
++            {health.sessions?.length && health.sessions.every(s => s.probe?.status !== "ready") ? (
++              <li role="status">{t("sessionsOffline")}</li>
++            ) : null}
++            {health.sessions?.map(s => probeLine(t(s.role === "primary" ? "primarySession" : "backupSession"), s.probe))}
+           </ul>
+         ) : null}
+       </section>
+diff --git a/webapp/app/api/admin/whatsapp/health/route.ts b/webapp/app/api/admin/whatsapp/health/route.ts
+index 6eb4e2d..b1f2257 100644
+--- a/webapp/app/api/admin/whatsapp/health/route.ts
++++ b/webapp/app/api/admin/whatsapp/health/route.ts
+@@ -1,3 +1,4 @@
++import { openWaSessions } from "../../../../../lib/messaging/openwa-sessions";
+ import { getOpenWaBaseUrl } from "../../../../../lib/messaging/openwa-url";
+ import { NextResponse } from "next/server";
+ 
+@@ -18,11 +19,11 @@ async function probe(url: string, apiKey: string) {
+       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+       cache: "no-store",
+     });
+-    const body = (await response.json().catch(() => null)) as { status?: unknown } | null;
++    const body = (await response.json().catch(() => null)) as { engineLoaded?: boolean; status?: unknown } | null;
+     return {
+       reachable: true,
+       httpStatus: response.status,
+-      status: typeof body?.status === "string" ? body.status.slice(0, 32) : null,
++      status: body?.engineLoaded === false && body.status === "ready" ? "starting" : typeof body?.status === "string" ? body.status.slice(0, 32) : null,
+     };
+   } catch {
+     return { reachable: false, httpStatus: null, status: null };
+@@ -41,5 +42,8 @@ export async function GET() {
+   }
+   const root = `${baseUrl.replace(/\/$/, "")}/api`;
+   const [health, ready] = await Promise.all([probe(`${root}/health`, apiKey), probe(`${root}/health/ready`, apiKey)]);
+-  return NextResponse.json({ data: { configured, health, ready } });
++  const sessions = await Promise.all(openWaSessions().map(async ({ id, role }) => ({
++    role, probe: await probe(root + "/sessions/" + encodeURIComponent(id), apiKey),
++  })));
++  return NextResponse.json({ data: { configured, health, ready, sessions } });
+ }
+diff --git a/webapp/app/api/whatsapp/status/route.ts b/webapp/app/api/whatsapp/status/route.ts
+index b1a192d..d2b552a 100644
+--- a/webapp/app/api/whatsapp/status/route.ts
++++ b/webapp/app/api/whatsapp/status/route.ts
+@@ -1,3 +1,4 @@
++import { openWaSessions } from "../../../../lib/messaging/openwa-sessions";
+ import { createHmac, timingSafeEqual } from "node:crypto";
+ 
+ import { NextResponse } from "next/server";
+@@ -38,8 +39,8 @@ function toDeliveryStatus(value: unknown): "SENT" | "DELIVERED" | "READ" | "FAIL
+ }
+ 
+ export async function POST(request: Request) {
+-  const secret = process.env.OPENWA_WEBHOOK_SECRET;
+-  if (!secret) return errorResponse(401, "UNAUTHORIZED", "Webhook signature required.");
++  const sessions = openWaSessions();
++  if (!sessions.length) return errorResponse(401, "UNAUTHORIZED", "Webhook signature required.");
+ 
+   const declaredLength = Number(request.headers.get("content-length") ?? "0");
+   if (declaredLength > MAX_BODY_BYTES) return errorResponse(413, "PAYLOAD_TOO_LARGE", "Payload too large.");
+@@ -47,7 +48,8 @@ export async function POST(request: Request) {
+   if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+     return errorResponse(413, "PAYLOAD_TOO_LARGE", "Payload too large.");
+   }
+-  if (!signatureValid(rawBody, request.headers.get("x-openwa-signature"), secret)) {
++  const signed = sessions.filter(s => s.secret && signatureValid(rawBody, request.headers.get("x-openwa-signature"), s.secret));
++  if (!signed.length) {
+     return errorResponse(401, "UNAUTHORIZED", "Invalid webhook signature.");
+   }
+ 
+@@ -58,8 +60,8 @@ export async function POST(request: Request) {
+     return errorResponse(400, "VALIDATION_ERROR", "Body is not valid JSON.");
+   }
+   const event = typeof envelope?.event === "string" ? envelope.event : "";
+-  const expectedSession = process.env.OPENWA_SESSION_ID;
+-  if (expectedSession && envelope?.sessionId !== expectedSession) {
++  const session = signed.find(s => s.id === envelope?.sessionId);
++  if (!session) {
+     // Signed but for another OpenWA session — acknowledge, store nothing.
+     return NextResponse.json({ ok: true, ignored: true });
+   }
+@@ -88,12 +90,19 @@ export async function POST(request: Request) {
+     status === "FAILED"
+       ? ["SENT"]
+       : Object.keys(RANK).filter((key) => RANK[key] < RANK[status]).concat(status === "SENT" ? [] : ["FAILED"]);
+-  await prisma.notificationJob.updateMany({
++  const applied = await prisma.notificationJob.updateMany({
+     where: {
+       providerMessageId: messageId,
++      AND: [{ OR: [{ providerSessionId: session.id }, ...(session.role === "primary" ? [{ providerSessionId: null }] : [])] }],
+       OR: [{ deliveryStatus: null }, { deliveryStatus: { in: lowerStatuses } }],
+     },
+     data: { deliveryStatus: status, deliveryUpdatedAt: new Date() },
+   });
++  // OpenWA can acknowledge delivery while the worker is still saving the send response.
++  if (applied.count === 0 && await prisma.notificationJob.findFirst({
++    where: { status: "PROCESSING", providerMessageId: null }, select: { id: true },
++  })) {
++    return NextResponse.json({ retry: true }, { status: 503 });
++  }
+   return NextResponse.json({ ok: true });
+ }
+diff --git a/webapp/lib/messaging/openwa-provider.ts b/webapp/lib/messaging/openwa-provider.ts
+index 6334afd..283e6a1 100644
+--- a/webapp/lib/messaging/openwa-provider.ts
++++ b/webapp/lib/messaging/openwa-provider.ts
+@@ -1,3 +1,4 @@
++import { openWaSessions } from "./openwa-sessions";
+ import { getOpenWaBaseUrl } from "./openwa-url";
+ import "server-only";
+ 
+@@ -15,7 +16,7 @@ const SEND_TIMEOUT_MS = 20_000;
+ async function sessionNotActive(response: Response): Promise<boolean> {
+   const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+   const text = Array.isArray(body?.message) ? body.message.join(" ") : typeof body?.message === "string" ? body.message : "";
+-  return /session\b.*\bnot active/i.test(text);
++  return /session\b.*\b(?:not active|not ready)/i.test(text);
+ }
+ 
+ export class OpenWAProvider implements MessagingProvider {
+@@ -29,57 +30,45 @@ export class OpenWAProvider implements MessagingProvider {
+     if (!chatId) return { ok: false, error: "Recipient phone number is not in a supported format." };
+     const baseUrl = getOpenWaBaseUrl();
+     const apiKey = process.env.OPENWA_API_KEY;
+-    const sessionId = process.env.OPENWA_SESSION_ID;
+-    if (!baseUrl || !apiKey || !sessionId) {
++    const sessions = openWaSessions();
++    if (!baseUrl || !apiKey || !sessions.length) {
+       return { ok: false, error: "OpenWA is not configured." };
+     }
+-
+-    // OpenWA contract (read from its source): POST /api/sessions/:sessionId/messages/send-text
+-    // with { chatId, text }; 201 → { messageId, timestamp }.
+-    const url = `${baseUrl.replace(/\/$/, "")}/api/sessions/${encodeURIComponent(sessionId)}/messages/send-text`;
+     const headers: Record<string, string> = { "content-type": "application/json", "X-API-Key": apiKey };
+     if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+-
+-    try {
+-      const sessionUrl = url.substring(0, url.lastIndexOf("/messages/send-text"));
+-      const session = await fetch(sessionUrl, {
+-        headers: { "X-API-Key": apiKey }, cache: "no-store", signal: AbortSignal.timeout(5000),
+-      });
+-      if (!session.ok) {
+-        return { ok: false, transient: session.status === 429 || session.status >= 500, error: `OpenWA session check returned HTTP ${session.status}.` };
+-      }
+-      const state = await session.json() as { status?: unknown; engineLoaded?: boolean };
+-      if (state?.status !== "ready" || state.engineLoaded === false) {
+-        return { ok: false, transient: true, error: "OpenWA session is not ready." };
+-      }
+-      const response = await fetch(url, {
+-        method: "POST",
+-        headers,
+-        body: JSON.stringify({ chatId, text: message }),
+-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+-      });
+-      if (!response.ok) {
+-        // 409 engine not ready, 429 pacing, 5xx/503 lookup → may succeed later.
+-        // 400 "Session … is not active" (G-WA-1): the WhatsApp session is down, not a bad
+-        // recipient → retried. Any other 400 (unregistered recipient), 401/403 key,
+-        // 404 session → permanent. Only OpenWA's own error text is read, never logged.
+-        if (response.status === 400 && (await sessionNotActive(response))) {
+-          return { ok: false, transient: true, error: "OpenWA session is not active (HTTP 400)." };
++    for (const session of sessions) {
++      const url = `${baseUrl}/api/sessions/${encodeURIComponent(session.id)}`;
++      try {
++        const probe = await fetch(url, { headers: { "X-API-Key": apiKey }, cache: "no-store", signal: AbortSignal.timeout(5000) });
++        if (probe.status === 401 || probe.status === 403) {
++          return { ok: false, error: "OpenWA session check unauthorized." };
+         }
+-        const transient = response.status === 409 || response.status === 429 || response.status >= 500;
+-        return { ok: false, transient, error: `OpenWA returned HTTP ${response.status}.` };
++        if (!probe.ok) continue;
++        const state = await probe.json();
++        if (state?.status !== "ready" || state.engineLoaded === false) continue;
++      } catch {
++        continue; // No send was attempted on this session.
+       }
+-      const body = (await response.json().catch(() => null)) as { messageId?: unknown } | null;
+-      const providerMessageId = typeof body?.messageId === "string" ? body.messageId.trim() : undefined;
+-      if (!providerMessageId || providerMessageId.length > 255) {
+-        return { ok: false, error: "OpenWA acceptance unconfirmed (missing or invalid message ID)." };
++      try {
++        const response = await fetch(url + "/messages/send-text", {
++          method: "POST", headers, body: JSON.stringify({ chatId, text: message }),
++          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
++        });
++        if ((response.status === 409 || response.status === 400) && await sessionNotActive(response)) continue;
++        if (response.status === 429) return { ok: false, transient: true, error: "OpenWA rate limit." };
++        if (response.ok) {
++          const body = await response.json();
++          const id = typeof body?.messageId === "string" ? body.messageId.trim() : "";
++          if (id && id.length <= 255) return { ok: true, providerMessageId: id, providerSessionId: session.id };
++        } else if (response.status < 500 && response.status !== 408) {
++          return { ok: false, error: `OpenWA returned HTTP ${response.status}.` };
++        }
++      } catch {
++        // The request may already have reached WhatsApp.
+       }
+-      return { ok: true, providerMessageId };
+-    } catch (error) {
+-      // Network/timeout errors never carry the message or the key; keep only the class.
+-      const name = error instanceof Error ? error.name : "Error";
+-      return { ok: false, transient: true, error: `OpenWA request failed (${name}).` };
++      return { ok: false, uncertain: true, error: "OpenWA acceptance unconfirmed." };
+     }
++    return { ok: false, waitingForSession: true, transient: true, error: "No ready OpenWA session." };
+   }
+ 
+   sendCredentials(recipient: MessagingRecipient, credentials: MessagingCredentials) {
+diff --git a/webapp/lib/messaging/openwa-sessions.ts b/webapp/lib/messaging/openwa-sessions.ts
+new file mode 100644
+index 0000000..d51a801
+--- /dev/null
++++ b/webapp/lib/messaging/openwa-sessions.ts
+@@ -0,0 +1,10 @@
++export function openWaSessions() {
++  const primary = process.env.OPENWA_SESSION_ID?.trim();
++  const backup = process.env.OPENWA_BACKUP_SESSION_ID?.trim();
++  if (!primary) return [];
++  const sessions = [{ id: primary, secret: process.env.OPENWA_WEBHOOK_SECRET, role: "primary" }];
++  if (backup && backup !== primary) {
++    sessions.push({ id: backup, secret: process.env.OPENWA_BACKUP_WEBHOOK_SECRET, role: "backup" });
++  }
++  return sessions;
++}
+diff --git a/webapp/lib/messaging/types.ts b/webapp/lib/messaging/types.ts
+index 28ff9fc..0eacec6 100644
+--- a/webapp/lib/messaging/types.ts
++++ b/webapp/lib/messaging/types.ts
+@@ -1,5 +1,8 @@
+ export type MessagingSendResult = {
+   ok: boolean;
++  providerSessionId?: string;
++  waitingForSession?: boolean;
++  uncertain?: boolean;
+   error?: string;
+   /** Provider message id on success (OpenWA `messageId`) — used to match delivery webhooks. */
+   providerMessageId?: string;
+diff --git a/webapp/lib/worker/notifications.ts b/webapp/lib/worker/notifications.ts
+index 2e56efe..b19ff11 100644
+--- a/webapp/lib/worker/notifications.ts
++++ b/webapp/lib/worker/notifications.ts
+@@ -707,7 +707,8 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
+     );
+     const attemptsSoFar = job.attempts + 1;
+     const retryDelay = RETRY_DELAYS_MS[Math.min(attemptsSoFar - 1, RETRY_DELAYS_MS.length - 1)];
+-    const willRetry = !result.ok && result.transient === true && attemptsSoFar < MAX_SEND_ATTEMPTS;
++    const waiting = result.waitingForSession === true;
++    const willRetry = !result.ok && (waiting || (result.transient === true && attemptsSoFar < MAX_SEND_ATTEMPTS));
+     const update = {
+       where: { id: job.id },
+       data: result.ok
+@@ -716,16 +717,17 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
+             sentAt: new Date(),
+             lastError: null,
+             ...(job.kind !== "ACCOUNT_SECURITY_NOTICE" && deliveryReady && result.providerMessageId
+-              ? { providerMessageId: result.providerMessageId, deliveryStatus: "SENT", deliveryUpdatedAt: new Date() }
++              ? { providerSessionId: result.providerSessionId, providerMessageId: result.providerMessageId, deliveryStatus: "SENT", deliveryUpdatedAt: new Date() }
+               : {}),
+           }
+         : willRetry
+           ? {
+               status: "PENDING",
+-              scheduledFor: new Date(Date.now() + retryDelay),
++              ...(waiting ? { attempts: { decrement: 1 } } : {}),
++              scheduledFor: new Date(Date.now() + (waiting ? 60_000 : retryDelay)),
+               lastError: job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed.",
+             }
+-          : { status: "FAILED", lastError: job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
++          : { status: "FAILED", lastError: result.uncertain ? "OpenWA acceptance unconfirmed." : job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
+       select: { id: true },
+     } satisfies Prisma.NotificationJobUpdateArgs;
+     const link = job.payload as { invoiceId?: string; requestedBy?: string } | null;
+@@ -764,6 +766,7 @@ export async function processLateReportNotifications(now = new Date(), academyId
+       kind: { in: ["REPORT_REMINDER", "REPORT_REMINDER_FOLLOWUP"] },
+       status: "FAILED",
+       attempts: { lt: 2 },
++      OR: [{ lastError: null }, { lastError: { notIn: ["OpenWA acceptance unconfirmed.", "Worker interrupted during send; not retried automatically."] } }],
+       ...(academyId ? { academyId } : {}),
+     },
+     data: { status: "PENDING", scheduledFor: now, lastError: null },
+diff --git a/webapp/messages/ar.json b/webapp/messages/ar.json
+index ffb4a6c..be9622d 100644
+--- a/webapp/messages/ar.json
++++ b/webapp/messages/ar.json
+@@ -200,6 +200,9 @@
+     "account": "الحساب"
+   },
+   "whatsappAdmin": {
++    "sessionsOffline": "لا توجد جلسة جاهزة. الإشعارات في انتظار الاتصال.",
++    "primarySession": "الجلسة الأساسية",
++    "backupSession": "الجلسة الاحتياطية",
+     "title": "واتساب",
+     "eyebrow": "المراسلة",
+     "subtitle": "حالة بوابة OpenWA ورقم التواصل بالموقع والرسائل الفردية.",
+diff --git a/webapp/messages/en.json b/webapp/messages/en.json
+index f71c5ce..75ddfd6 100644
+--- a/webapp/messages/en.json
++++ b/webapp/messages/en.json
+@@ -200,6 +200,9 @@
+     "account": "Account"
+   },
+   "whatsappAdmin": {
++    "sessionsOffline": "No session is ready. Queued notifications are waiting.",
++    "primarySession": "Primary session",
++    "backupSession": "Backup session",
+     "title": "WhatsApp",
+     "eyebrow": "Messaging",
+     "subtitle": "OpenWA gateway health, the site contact number and individual messages.",
+diff --git a/webapp/prisma/migrations/20261129150000_openwa_sender_session/migration.sql b/webapp/prisma/migrations/20261129150000_openwa_sender_session/migration.sql
+new file mode 100644
+index 0000000..a7b41b7
+--- /dev/null
++++ b/webapp/prisma/migrations/20261129150000_openwa_sender_session/migration.sql
+@@ -0,0 +1 @@
++ALTER TABLE "notification_jobs" ADD COLUMN "provider_session_id" TEXT;
+diff --git a/webapp/prisma/schema.prisma b/webapp/prisma/schema.prisma
+index b1d0bdf..1b4008f 100644
+--- a/webapp/prisma/schema.prisma
++++ b/webapp/prisma/schema.prisma
+@@ -837,6 +837,7 @@ model NotificationJob {
+   readAt            DateTime?             @map("read_at") @db.Timestamptz(6)
+   // WhatsApp slice (d) (2026-10-25): delivery tracking from the signed OpenWA
+   // status webhook. Ids and statuses only — never message content.
++  providerSessionId String? @map("provider_session_id")
+   providerMessageId String?               @map("provider_message_id") @db.VarChar(255)
+   deliveryStatus    String?               @map("delivery_status") @db.VarChar(16)
+   deliveryUpdatedAt DateTime?             @map("delivery_updated_at") @db.Timestamptz(6)

@@ -1,5 +1,8 @@
 export type MessagingSendResult = {
   ok: boolean;
+  providerSessionId?: string;
+  waitingForSession?: boolean;
+  uncertain?: boolean;
   error?: string;
   /** Provider message id on success (OpenWA `messageId`) — used to match delivery webhooks. */
   providerMessageId?: string;

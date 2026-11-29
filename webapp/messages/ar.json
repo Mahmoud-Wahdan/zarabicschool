@@ -200,6 +200,9 @@
     "account": "الحساب"
   },
   "whatsappAdmin": {
+    "sessionsOffline": "لا توجد جلسة جاهزة. الإشعارات في انتظار الاتصال.",
+    "primarySession": "الجلسة الأساسية",
+    "backupSession": "الجلسة الاحتياطية",
     "title": "واتساب",
     "eyebrow": "المراسلة",
     "subtitle": "حالة بوابة OpenWA ورقم التواصل بالموقع والرسائل الفردية.",

@@ -200,6 +200,9 @@
     "account": "Account"
   },
   "whatsappAdmin": {
+    "sessionsOffline": "No session is ready. Queued notifications are waiting.",
+    "primarySession": "Primary session",
+    "backupSession": "Backup session",
     "title": "WhatsApp",
     "eyebrow": "Messaging",
     "subtitle": "OpenWA gateway health, the site contact number and individual messages.",

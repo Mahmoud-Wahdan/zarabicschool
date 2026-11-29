@@ -1,3 +1,4 @@
+import { openWaSessions } from "../../../../lib/messaging/openwa-sessions";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { NextResponse } from "next/server";
@@ -38,8 +39,8 @@ function toDeliveryStatus(value: unknown): "SENT" | "DELIVERED" | "READ" | "FAIL
 }
 
 export async function POST(request: Request) {
-  const secret = process.env.OPENWA_WEBHOOK_SECRET;
-  if (!secret) return errorResponse(401, "UNAUTHORIZED", "Webhook signature required.");
+  const sessions = openWaSessions();
+  if (!sessions.length) return errorResponse(401, "UNAUTHORIZED", "Webhook signature required.");
 
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (declaredLength > MAX_BODY_BYTES) return errorResponse(413, "PAYLOAD_TOO_LARGE", "Payload too large.");
@@ -47,7 +48,8 @@ export async function POST(request: Request) {
   if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
     return errorResponse(413, "PAYLOAD_TOO_LARGE", "Payload too large.");
   }
-  if (!signatureValid(rawBody, request.headers.get("x-openwa-signature"), secret)) {
+  const signed = sessions.filter(s => s.secret && signatureValid(rawBody, request.headers.get("x-openwa-signature"), s.secret));
+  if (!signed.length) {
     return errorResponse(401, "UNAUTHORIZED", "Invalid webhook signature.");
   }
 
@@ -58,8 +60,8 @@ export async function POST(request: Request) {
     return errorResponse(400, "VALIDATION_ERROR", "Body is not valid JSON.");
   }
   const event = typeof envelope?.event === "string" ? envelope.event : "";
-  const expectedSession = process.env.OPENWA_SESSION_ID;
-  if (expectedSession && envelope?.sessionId !== expectedSession) {
+  const session = signed.find(s => s.id === envelope?.sessionId);
+  if (!session) {
     // Signed but for another OpenWA session — acknowledge, store nothing.
     return NextResponse.json({ ok: true, ignored: true });
   }
@@ -88,12 +90,19 @@ export async function POST(request: Request) {
     status === "FAILED"
       ? ["SENT"]
       : Object.keys(RANK).filter((key) => RANK[key] < RANK[status]).concat(status === "SENT" ? [] : ["FAILED"]);
-  await prisma.notificationJob.updateMany({
+  const applied = await prisma.notificationJob.updateMany({
     where: {
       providerMessageId: messageId,
+      AND: [{ OR: [{ providerSessionId: session.id }, ...(session.role === "primary" ? [{ providerSessionId: null }] : [])] }],
       OR: [{ deliveryStatus: null }, { deliveryStatus: { in: lowerStatuses } }],
     },
     data: { deliveryStatus: status, deliveryUpdatedAt: new Date() },
   });
+  // OpenWA can acknowledge delivery while the worker is still saving the send response.
+  if (applied.count === 0 && await prisma.notificationJob.findFirst({
+    where: { status: "PROCESSING", providerMessageId: null }, select: { id: true },
+  })) {
+    return NextResponse.json({ retry: true }, { status: 503 });
+  }
   return NextResponse.json({ ok: true });
 }
