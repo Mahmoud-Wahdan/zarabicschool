@@ -42,8 +42,6 @@ export type QueueReport = {
   summary: string;
   homework: string;
   notes: string | null;
-  extraTimeMinutes: number;
-  extraTimeStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
   operationalEvents: Record<string, unknown> | null;
   hasLateFlag: boolean;
   attachments: QueueAttachment[];
@@ -60,11 +58,10 @@ export type QueueReport = {
 export type QueueMetrics = {
   pending: number;
   flagged: number;
-  overtime: number;
   approvedToday: number;
 };
 
-type Filter = "all" | "flagged" | "overtime";
+type Filter = "all" | "flagged";
 
 function initials(name: string) {
   return name.trim().slice(0, 1).toUpperCase() || "?";
@@ -103,7 +100,6 @@ export default function ReportsQueuePanel({
     const query = search.trim().toLowerCase();
     return items.filter((report) => {
       if (filter === "flagged" && !report.hasLateFlag) return false;
-      if (filter === "overtime" && report.extraTimeStatus !== "PENDING") return false;
       if (!query) return true;
       return (
         report.teacherName.toLowerCase().includes(query) ||
@@ -173,19 +169,17 @@ export default function ReportsQueuePanel({
   const tabFilters: { key: Filter; label: string; count: number }[] = [
     { key: "all", label: t("filterAll"), count: items.length },
     { key: "flagged", label: t("filterFlagged"), count: items.filter((r) => r.hasLateFlag).length },
-    { key: "overtime", label: t("filterOvertime"), count: items.filter((r) => r.extraTimeStatus === "PENDING").length },
   ];
 
   const metricsCards = [
     { label: t("metricPending"), value: metrics.pending, icon: "hourglass_top", tone: "bg-surface-container-high text-primary", badge: t("metricPendingNote") },
     { label: t("metricFlagged"), value: metrics.flagged, icon: "flag", tone: "bg-tertiary-fixed/30 text-tertiary", badge: t("metricFlaggedNote") },
-    { label: t("metricOvertime"), value: metrics.overtime, icon: "more_time", tone: "bg-primary-fixed/50 text-primary", badge: t("metricOvertimeNote") },
     { label: t("metricApprovedToday"), value: metrics.approvedToday, icon: "verified", tone: "bg-secondary-fixed/30 text-secondary", badge: t("metricApprovedNote") },
   ] as const;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {metricsCards.map((card) => (
           <div key={card.label} className="z-card flex items-center justify-between rounded-xl p-4">
             <div className="flex flex-col">
@@ -339,11 +333,6 @@ export default function ReportsQueuePanel({
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-label-sm text-on-surface-variant">
                       <span className="rounded bg-surface-container px-2 py-0.5">{report.subjectName}</span>
                       <span>{dateTime(report.scheduledStart)}</span>
-                      {report.extraTimeStatus === "PENDING" ? (
-                        <span className="rounded bg-tertiary-fixed px-2 py-0.5 font-semibold text-on-tertiary-fixed">
-                          +{report.extraTimeMinutes}m
-                        </span>
-                      ) : null}
                       {report.hasLateFlag ? (
                         <span className="rounded bg-error-container px-2 py-0.5 font-semibold text-on-error-container">
                           {t("lateFlag")}
@@ -399,11 +388,6 @@ export default function ReportsQueuePanel({
                   <span className="rounded bg-surface-container px-2 py-1">
                     {t("sessionLabel")}: {dateTime(selected.scheduledStart)} — {dateTime(selected.scheduledEnd)}
                   </span>
-                  {selected.extraTimeStatus === "PENDING" ? (
-                    <span className="rounded bg-tertiary-fixed px-2 py-1 font-semibold text-on-tertiary-fixed">
-                      {t("overtimeClaim")}: +{selected.extraTimeMinutes}m — {t("overtimePending")}
-                    </span>
-                  ) : null}
                   {selected.hasLateFlag ? (
                     <span className="rounded bg-error-container px-2 py-1 font-semibold text-on-error-container">
                       {t("lateFlag")}

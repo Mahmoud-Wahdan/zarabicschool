@@ -11,13 +11,15 @@ import SessionManagementPanel from "./session-management-panel";
 import JoinWindowSetting from "../../../_components/sessions/join-window-setting";
 import { getJoinWindowMinutes } from "../../../../lib/sessions/join-window";
 
-export default async function SessionsPage() {
+export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
   const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
+  const { session } = await searchParams;
+  const sessionId = typeof session === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session) ? session : undefined;
   const locale = await getLocale();
   const t = await getTranslations("sessionsAdmin");
   const [sessions, seriesList, changeRequests, today] = await Promise.all([
     prisma.session.findMany({
-      where: { academyId: user.academyId },
+      where: { academyId: user.academyId, id: sessionId },
       orderBy: { scheduledStart: "asc" },
       take: 100,
       select: {
@@ -81,7 +83,7 @@ export default async function SessionsPage() {
         <MetricTile label={t("metrics.linkOverlaps")} icon="warning" iconTone="error" value={linkOverlap ? linkOverlap.sessionIds.length : 0} valueLabel={t("metrics.sessions")} />
       </section>
       {joinWindowMinutes !== null ? <JoinWindowSetting initialMinutes={joinWindowMinutes} /> : null}
-      <SessionManagementPanel
+      <SessionManagementPanel key={sessionId ?? "all"}
         viewerTimezone={user.timezone}
         locale={locale}
         // The links stay on the server (overlap check above); the editor loads them on

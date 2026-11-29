@@ -80,8 +80,6 @@ export default async function ReportsQueuePage({
         summary: true,
         homework: true,
         notes: true,
-        extraTimeMinutes: true,
-        extraTimeStatus: true,
         operationalEvents: true,
         ...(session1Ready ? { language: true, rejectionCount: true } : {}),
         session: {
@@ -154,8 +152,6 @@ export default async function ReportsQueuePage({
     summary: report.summary,
     homework: report.homework,
     notes: report.notes,
-    extraTimeMinutes: report.extraTimeMinutes,
-    extraTimeStatus: report.extraTimeStatus,
     operationalEvents: (report.operationalEvents as Record<string, unknown> | null) ?? null,
     hasLateFlag: flaggedSessionIds.has(report.sessionId),
     clickTimeline: clickTimelines.get(report.sessionId) ?? [],
@@ -217,7 +213,6 @@ export default async function ReportsQueuePage({
   const metrics = {
     pending: reports.length,
     flagged: reports.filter((report) => report.hasLateFlag).length,
-    overtime: reports.filter((report) => report.extraTimeStatus === "PENDING").length,
     approvedToday,
   };
 

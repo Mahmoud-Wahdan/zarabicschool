@@ -366,7 +366,7 @@ export default function SessionManagementPanel({ viewerTimezone, locale, session
 
       <section className="space-y-3">
         {sessions.map((session) => (
-          <article key={session.id} className="z-card lift-card rounded-xl p-5">
+          <article id={`session-${session.id}`} key={session.id} className="z-card lift-card rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="font-bold text-primary">{subjectLabel(session.subject)} · {session.teacher.user.displayName}</p>

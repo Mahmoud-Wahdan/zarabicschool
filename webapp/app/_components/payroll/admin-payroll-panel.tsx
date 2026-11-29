@@ -22,12 +22,12 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
   const [adjustment, setAdjustment] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "", category: "BONUS" });
   // S-12: the ledger list reloads after each new entry.
   const [ledgerVersion, setLedgerVersion] = useState(0);
-  // D14: a fine takes money away, a bonus or overtime adds it — the Admin types the
+  // D14: a fine takes money away, a bonus adds it — the Admin types the
   // amount and the category gives the sign; only "other" is typed with its sign.
   const signedAmount = (value: string, category: string) => {
     const amount = Number(value);
     if (category === "FINE") return -Math.abs(amount);
-    if (category === "BONUS" || category === "OVERTIME") return Math.abs(amount);
+    if (category === "BONUS") return Math.abs(amount);
     return amount;
   };
   const [disbursement, setDisbursement] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "" });
@@ -147,7 +147,7 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
             ))}
           </select>
           <select aria-label={t("categoryLabel")} value={adjustment.category} onChange={(e) => setAdjustment({ ...adjustment, category: e.target.value })} className="z-input">
-            {["BONUS", "FINE", "OVERTIME", "OTHER"].map((value) => <option key={value} value={value}>{t(`category.${value}`)}</option>)}
+            {["BONUS", "FINE", "OTHER"].map((value) => <option key={value} value={value}>{t(`category.${value}`)}</option>)}
           </select>
           <input required type="number" min={adjustment.category === "OTHER" ? undefined : 1} value={adjustment.amountMinor} onChange={(e) => setAdjustment({ ...adjustment, amountMinor: e.target.value })} placeholder={adjustment.category === "OTHER" ? t("amountSignedPlaceholder") : t("colAmount")} aria-describedby="adjustment-sign-hint" className="z-input" />
           <select aria-label={t("currencyLabel")} value={adjustment.currency} onChange={(e) => setAdjustment({ ...adjustment, currency: e.target.value })} className="z-input">

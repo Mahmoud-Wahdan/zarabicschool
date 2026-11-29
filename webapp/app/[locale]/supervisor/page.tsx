@@ -6,6 +6,8 @@ import EmptyState from "../../_components/ui/empty-state";
 import PageHeader from "../../_components/ui/page-header";
 import { ActionRow, TodayCard } from "../../_components/dashboard/ops-sections";
 import { Link } from "../../../i18n/navigation";
+import { prisma } from "../../../lib/prisma";
+import { validateZoomUrl } from "../../../lib/validation/zoom-url";
 import { requireRole } from "../../../lib/dal";
 import { getAdminActionCounts, getTeacherAlerts } from "../../../lib/dashboard/admin-overview";
 import { calendarPeriod, getOperationsCalendar } from "../../../lib/dashboard/calendar-range";
@@ -38,12 +40,23 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
   const view = parseView(params.view);
   const month = parseMonthParam(params.month, now, viewerZone);
   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
-  const [actions, flagCounts, alerts, calendar] = await Promise.all([
+  const [actions, flagCounts, alerts, calendar, upcoming] = await Promise.all([
     getAdminActionCounts(user.academyId),
     getTeacherFlagCounts(user.academyId),
     getTeacherAlerts(user.academyId),
     getOperationsCalendar(user.academyId, period.range, now, viewerZone),
+    prisma.session.findMany({
+      where: {
+        academyId: user.academyId,
+        status: "SCHEDULED",
+        scheduledStart: { gte: now, lt: new Date(now.getTime() + 24 * 60 * 60 * 1000) },
+      },
+      orderBy: { scheduledStart: "asc" },
+      select: { id: true, scheduledStart: true, zoomJoinUrl: true, teacher: { select: { user: { select: { displayName: true } } } } },
+    }),
   ]);
+  const needsZoom = upcoming.filter(session => !validateZoomUrl(session.zoomJoinUrl).ok);
+  const sessionTime = new Intl.DateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
   const actionTotal = actions.reports + actions.sessionRequests + actions.complaints;
 
   return (
@@ -54,6 +67,20 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
       navBadges={{ reports: actions.reports, requests: actions.sessionRequests }}
     >
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
+
+      {needsZoom.length > 0 && (
+        <section className="z-card mb-4 rounded-xl p-4" aria-labelledby="zoom-alerts">
+          <h2 id="zoom-alerts" className="text-title-md font-semibold">{t("zoomAlerts")}</h2>
+          <ul className="divide-y divide-outline-variant">
+            {needsZoom.map(session => (
+              <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{session.teacher.user.displayName} · {sessionTime.format(session.scheduledStart)}</span>
+                <Link className="btn btn-outline" href={`/admin/sessions?session=${session.id}#session-${session.id}`}>{t("fixZoom")}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <TodayCard sessions={calendar.todaySessions} now={now} />

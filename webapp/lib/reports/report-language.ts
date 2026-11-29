@@ -104,7 +104,6 @@ export type SessionReportContent = {
   notesLabel: string;
   notesPlaceholder: string;
   optionalLabel: string;
-  extraTimeLabel: string;
   operationalEventsLabel: string;
   operationalEventsHint: string;
   operationalEventsPlaceholder: string;
@@ -132,7 +131,6 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "ملاحظات",
     notesPlaceholder: "ملاحظات إضافية…",
     optionalLabel: "اختياري",
-    extraTimeLabel: "وقت إضافي (بالدقائق)",
     operationalEventsLabel: "أحداث تشغيلية",
     operationalEventsHint: "حقائق للاطلاع فقط (دخول متأخر، انقطاع…) — لا تحدد الحضور تلقائيًا.",
     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
@@ -158,7 +156,6 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notes",
     notesPlaceholder: "Optional notes…",
     optionalLabel: "optional",
-    extraTimeLabel: "Extra time (minutes)",
     operationalEventsLabel: "Operational events",
     operationalEventsHint: "Facts for review only (late entry, disconnection…) — never decides attendance automatically.",
     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
@@ -184,7 +181,6 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Remarques",
     notesPlaceholder: "Remarques facultatives…",
     optionalLabel: "facultatif",
-    extraTimeLabel: "Temps supplémentaire (minutes)",
     operationalEventsLabel: "Événements opérationnels",
     operationalEventsHint: "Faits pour examen uniquement (retard, déconnexion…) — ne détermine jamais la présence automatiquement.",
     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
@@ -210,7 +206,6 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notizen",
     notesPlaceholder: "Optionale Notizen…",
     optionalLabel: "optional",
-    extraTimeLabel: "Zusatzzeit (Minuten)",
     operationalEventsLabel: "Betriebliche Ereignisse",
     operationalEventsHint: "Nur Fakten zur Prüfung (Verspätung, Verbindungsabbruch…) — entscheidet nie automatisch über die Anwesenheit.",
     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
@@ -236,7 +231,6 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notlar",
     notesPlaceholder: "İsteğe bağlı notlar…",
     optionalLabel: "isteğe bağlı",
-    extraTimeLabel: "Ek süre (dakika)",
     operationalEventsLabel: "Operasyonel olaylar",
     operationalEventsHint: "Yalnızca inceleme amaçlı bilgiler (geç giriş, bağlantı kesintisi…) — devamsızlığı otomatik belirlemez.",
     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',

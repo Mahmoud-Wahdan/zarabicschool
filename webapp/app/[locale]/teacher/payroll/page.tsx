@@ -51,7 +51,7 @@ export default async function TeacherPayrollPage() {
           },
         }),
         prisma.report.findMany({
-          where: { academyId: user.academyId, teacherId: teacher.id, status: "SUBMITTED", attendanceOutcome: "ATTENDED", extraTimeStatus: { not: "PENDING" } },
+          where: { academyId: user.academyId, teacherId: teacher.id, status: "SUBMITTED", attendanceOutcome: "ATTENDED" },
           select: { sessionId: true, session: { select: { durationMinutes: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } } },
           take: 50,
         }),

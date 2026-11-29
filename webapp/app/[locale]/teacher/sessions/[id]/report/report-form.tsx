@@ -18,7 +18,7 @@ const ALLOWED_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "applicat
 const isAllowedUpload = (file: File) => ALLOWED_UPLOAD_TYPES.includes(file.type) || file.type.startsWith("audio/");
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_FILES = 10;
-const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "extraTimeMinutes", "operationalEvents", "language"] as const;
+const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "operationalEvents", "language"] as const;
 const KNOWN_ERROR_CODES = new Set([
   "SESSION_NOT_FINISHED",
   "SESSION_NOT_REPORTABLE",
@@ -43,7 +43,6 @@ export type ExistingReport = {
   summary: string;
   homework: string;
   notes: string;
-  extraTimeMinutes: number;
   operationalEvents: string;
   rejectionReason: string | null;
   language?: ReportLanguageCode;
@@ -94,7 +93,6 @@ export default function ReportForm({
     summary: initial?.summary ?? "",
     homework: initial?.homework ?? "",
     notes: initial?.notes ?? "",
-    extraTimeMinutes: initial?.extraTimeMinutes ?? 0,
     operationalEvents: initial?.operationalEvents ?? "",
   });
   const [status, setStatus] = useState(initial?.status ?? null);
@@ -334,20 +332,6 @@ export default function ReportForm({
           placeholder={content ? content.notesPlaceholder : undefined}
           className="z-textarea min-h-20 w-full"
         />
-      </label>
-
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">{label("extraTimeLabel", "extraTime")}</span>
-        <input
-          type="number"
-          min={0}
-          max={600}
-          disabled={!editable}
-          value={form.extraTimeMinutes}
-          onChange={(event) => setForm({ ...form, extraTimeMinutes: Number(event.target.value) })}
-          className="z-input w-full"
-        />
-        <span className="text-label-sm text-on-surface-variant">{t("extraTimeHint")}</span>
       </label>
 
       <label className="flex flex-col gap-1 text-body-sm">

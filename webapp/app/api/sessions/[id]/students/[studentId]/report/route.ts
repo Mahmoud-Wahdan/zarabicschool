@@ -93,9 +93,8 @@ export async function POST(
   if (existing && (existing.status === "APPROVED" || existing.status === "ARCHIVED")) {
     return NextResponse.json({ error: { code: "REPORT_IMMUTABLE", message: "This report has already been approved and can no longer be changed." } }, { status: 409 });
   }
-  // Only evidence/text fields may change on resubmission. The attendance outcome and the
-  // claimed extra time are frozen from the first submission (CONTEXT §7 protection 4;
-  // owner decision 2026-10-14) — a rejected report returns with its original outcome.
+  // Only evidence/text fields may change on resubmission. A rejected report retains
+  // its original attendance outcome.
   // The report language follows the teacher's selector (Session 1, CONTEXT §9); it is
   // written only once the Session 1 migration is applied (self-healing readiness).
   const session1Ready = await isSession1ReportsReady();
@@ -138,8 +137,6 @@ export async function POST(
             teacherId: teacherId!,
             reportType: "SESSION_COMPLETION_REPORT",
             attendanceOutcome: parsed.data.attendanceOutcome,
-            extraTimeMinutes: parsed.data.extraTimeMinutes,
-            extraTimeStatus: parsed.data.extraTimeMinutes > 0 ? "PENDING" : "NONE",
             ...editableData,
           },
           select: rowSelect,

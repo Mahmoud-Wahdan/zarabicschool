@@ -86,7 +86,6 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { key: "paymentAudit", icon: "history", href: "/admin/payment-audit" },
     { key: "whatsapp", icon: "chat", href: "/admin/whatsapp" },
     { key: "payroll", icon: "payments", href: "/admin/payroll" },
-    { key: "overtime", icon: "more_time", href: "/admin/overtime" },
     { key: "performance", icon: "insights", href: "/admin/performance" },
     { key: "accounts", icon: "manage_accounts", href: "/admin/users" },
   ],

@@ -188,7 +188,6 @@ export const sessionReportSchema = z.object({
   homework: z.string().trim().min(1).max(5000),
   notes: z.string().trim().max(5000).optional().or(z.literal("")),
   operationalEvents: z.record(z.string(), z.unknown()).optional(),
-  extraTimeMinutes: z.number().int().min(0).max(600).default(0),
   // Session 1 (owner, 2026-10-18): the language this report is written in
   // (default = the student's report_language; the teacher can change it per report).
   language: z.enum(["ar", "en", "fr", "de", "tr"]).default("ar"),
