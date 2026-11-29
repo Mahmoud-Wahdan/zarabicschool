@@ -501,3 +501,15 @@ The Stitch export has 31 screen folders (screenshot + `code.html`; `zarabicschoo
 | `zarabicschool_17`, `18`, `19` | Student: session evaluation, dashboard |
 
 Where a feature has no screen (e.g. the monthly-report form, the report-language selector), derive it from the closest screen and the same tokens — do not invent a new style. Conflict rules (confirmed decisions beat the screens): there is **no Dean role and no override** — approval is Admin/Supervisor only (`submitted → approved/rejected`), keep the stepped-progress look but relabel to our states; the "Enter Classroom" T-minus figure comes from `lib/config/session-join.ts` (currently 15; the owner changes it to 30 in Phase 9 item 9.10), never hardcoded in UI text; student screens must not show prices/invoices/balances/pay actions for a student with a guardian (remaining-sessions count allowed); money widgets on Supervisor screens are removed; demo names/numbers are placeholders — render real data.
+
+### 21.7 Deferred dashboard improvements (owner, 2026-11-29)
+
+**Status: Recorded for future work. Implementation is deferred.** See [Deferred dashboard improvements](specs/deferred-dashboard-improvements.md).
+
+- **Teacher:** My Day view for the next class, Zoom, latest homework, outstanding and returned reports, draft recovery, personal earnings, and class change or issue requests.
+- **Supervisor:** Daily Operations view for upcoming classes missing Zoom links, overdue reports, and pending rescheduling requests, with direct links to resolve them. Financial fields remain Admin-only on staff dashboards.
+- **Admin:** Academy Dashboard for overdue invoices, low lesson credits, teacher payouts, and recorded WhatsApp delivery failures.
+- **Admin and Supervisor:** session history for schedule and Zoom edits, report reviews, and recorded WhatsApp notification status.
+- **Student and Guardian:** a single view for the next class, homework, and remaining lesson credits, subject to the existing account and billing permissions.
+
+Proposed starting point: the Supervisor's missing-Zoom-link queue, followed by Admin financial follow-up. Start the Teacher view with the next class and reports requiring action.
