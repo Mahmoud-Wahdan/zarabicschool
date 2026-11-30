@@ -72,6 +72,7 @@ export default function ReportsQueuePanel({
   metrics,
   teachers,
   filters,
+  role,
   locale,
   timeZone,
   classRemarkOptions = [],
@@ -80,6 +81,7 @@ export default function ReportsQueuePanel({
   metrics: QueueMetrics;
   teachers: { id: string; name: string }[];
   filters: QueueFilter;
+  role: "ADMIN" | "SUPERVISOR";
   locale: string;
   timeZone: string;
   classRemarkOptions?: ClassRemarkOptionLike[];
@@ -153,7 +155,7 @@ export default function ReportsQueuePanel({
     setPendingId(null);
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      setError(body?.error?.message ?? t("actionError"));
+      setError(body?.error?.code === "NO_TEACHER_RATE" ? "NO_TEACHER_RATE" : body?.error?.message ?? t("actionError"));
       return;
     }
     setItems((current) => current.filter((report) => report.id !== selected.id));
@@ -496,7 +498,18 @@ export default function ReportsQueuePanel({
 
                 {error ? (
                   <p role="alert" className="rounded-lg bg-error-container px-3.5 py-2.5 text-body-sm text-on-error-container">
-                    {error}
+                    {error === "NO_TEACHER_RATE" ? (
+                      role === "ADMIN" ? (
+                        <>
+                          {t("noTeacherRateAdmin")}{" "}
+                          <Link href="/admin/payroll#teacher-rate-settings" className="font-semibold underline underline-offset-2">
+                            {t("configureTeacherRate")}
+                          </Link>
+                        </>
+                      ) : (
+                        t("noTeacherRateSupervisor")
+                      )
+                    ) : error}
                   </p>
                 ) : null}
 

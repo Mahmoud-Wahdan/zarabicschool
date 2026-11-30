@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../prisma";
+import { getCurrentRateForTeacher, SettlementError, type EffectiveTeacherRate } from "./rates";
 
 const ENTRY_SELECT = { id: true, teacherId: true, entryType: true, amountMinor: true, currency: true, createdAt: true } as const;
 
@@ -68,13 +69,14 @@ export async function createManualPayrollEntry(
   const replayed = await replay();
   if (replayed) return replayed;
 
-  const rate = await prisma.teacherRate.findFirst({
-    where: { teacherId: teacher.id, effectiveFrom: { lte: new Date() } },
-    orderBy: { effectiveFrom: "desc" },
-    select: { currency: true },
-  });
-  if (!rate) {
-    return NextResponse.json({ error: { code: "NO_TEACHER_RATE", message: "Set an hourly rate for this teacher first; it fixes the teacher's currency." } }, { status: 409 });
+  let rate: EffectiveTeacherRate;
+  try {
+    rate = await getCurrentRateForTeacher(prisma, admin.academyId, teacher.id, new Date());
+  } catch (cause) {
+    if (cause instanceof SettlementError && cause.code === "NO_TEACHER_RATE") {
+      return NextResponse.json({ error: { code: "NO_TEACHER_RATE", message: "Set an academy default or custom hourly rate first; it fixes the teacher's currency." } }, { status: 409 });
+    }
+    throw cause;
   }
   if (rate.currency !== entry.currency) {
     return NextResponse.json({ error: { code: "CURRENCY_MISMATCH", message: `This teacher is paid in ${rate.currency}.` } }, { status: 409 });

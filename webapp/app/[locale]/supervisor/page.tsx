@@ -10,6 +10,7 @@ import { prisma } from "../../../lib/prisma";
 import { validateZoomUrl } from "../../../lib/validation/zoom-url";
 import { requireRole } from "../../../lib/dal";
 import { getAdminActionCounts, getTeacherAlerts } from "../../../lib/dashboard/admin-overview";
+import { getPendingSessionChangeRequestCount } from "../../../lib/dashboard/supervisor-change-requests";
 import { calendarPeriod, getOperationsCalendar } from "../../../lib/dashboard/calendar-range";
 import { parseMonthParam, parseView } from "../../../lib/calendar/month";
 import SessionsCalendar from "../../_components/calendar/sessions-calendar";
@@ -40,7 +41,7 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
   const view = parseView(params.view);
   const month = parseMonthParam(params.month, now, viewerZone);
   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
-  const [actions, flagCounts, alerts, calendar, upcoming] = await Promise.all([
+  const [actions, flagCounts, alerts, calendar, upcoming, pendingSessionChanges] = await Promise.all([
     getAdminActionCounts(user.academyId),
     getTeacherFlagCounts(user.academyId),
     getTeacherAlerts(user.academyId),
@@ -54,10 +55,11 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
       orderBy: { scheduledStart: "asc" },
       select: { id: true, scheduledStart: true, zoomJoinUrl: true, teacher: { select: { user: { select: { displayName: true } } } } },
     }),
+    getPendingSessionChangeRequestCount(user.academyId),
   ]);
   const needsZoom = upcoming.filter(session => !validateZoomUrl(session.zoomJoinUrl).ok);
   const sessionTime = new Intl.DateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
-  const actionTotal = actions.reports + actions.sessionRequests + actions.complaints;
+  const actionTotal = actions.reports + actions.sessionRequests + actions.complaints + pendingSessionChanges;
 
   return (
     <DashboardShell
@@ -93,6 +95,7 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
           <ul className="mt-2 -mx-2 flex flex-col">
             <ActionRow href="/supervisor/reports" icon="fact_check" label={tAdmin("actionReports")} count={actions.reports} tone="honor" />
             <ActionRow href="/supervisor/session-requests" icon="event" label={tAdmin("actionRequests")} count={actions.sessionRequests} tone="pending" />
+            <ActionRow href="/admin/sessions" icon="edit_calendar" label={t("actionSessionChanges")} count={pendingSessionChanges} tone="pending" />
             <ActionRow href="/admin/complaints" icon="feedback" label={tAdmin("actionComplaints")} count={actions.complaints} tone="danger" />
           </ul>
         </section>

@@ -1,0 +1,119 @@
+--- a/webapp/app/[locale]/supervisor/page.tsx
++++ b/webapp/app/[locale]/supervisor/page.tsx
+@@ -6,6 +6,8 @@
+ import PageHeader from "../../_components/ui/page-header";
+ import { ActionRow, TodayCard } from "../../_components/dashboard/ops-sections";
+ import { Link } from "../../../i18n/navigation";
++import { prisma } from "../../../lib/prisma";
++import { validateZoomUrl } from "../../../lib/validation/zoom-url";
+ import { requireRole } from "../../../lib/dal";
+ import { getAdminActionCounts, getTeacherAlerts } from "../../../lib/dashboard/admin-overview";
+ import { calendarPeriod, getOperationsCalendar } from "../../../lib/dashboard/calendar-range";
+@@ -38,12 +40,23 @@
+   const view = parseView(params.view);
+   const month = parseMonthParam(params.month, now, viewerZone);
+   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
+-  const [actions, flagCounts, alerts, calendar] = await Promise.all([
++  const [actions, flagCounts, alerts, calendar, upcoming] = await Promise.all([
+     getAdminActionCounts(user.academyId),
+     getTeacherFlagCounts(user.academyId),
+     getTeacherAlerts(user.academyId),
+     getOperationsCalendar(user.academyId, period.range, now, viewerZone),
++    prisma.session.findMany({
++      where: {
++        academyId: user.academyId,
++        status: "SCHEDULED",
++        scheduledStart: { gte: now, lt: new Date(now.getTime() + 24 * 60 * 60 * 1000) },
++      },
++      orderBy: { scheduledStart: "asc" },
++      select: { id: true, scheduledStart: true, zoomJoinUrl: true, teacher: { select: { user: { select: { displayName: true } } } } },
++    }),
+   ]);
++  const needsZoom = upcoming.filter(session => !validateZoomUrl(session.zoomJoinUrl).ok);
++  const sessionTime = new Intl.DateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
+   const actionTotal = actions.reports + actions.sessionRequests + actions.complaints;
+ 
+   return (
+@@ -54,6 +67,20 @@
+       navBadges={{ reports: actions.reports, requests: actions.sessionRequests }}
+     >
+       <PageHeader title={t("title")} subtitle={t("subtitle")} />
++
++      {needsZoom.length > 0 && (
++        <section className="z-card mb-4 rounded-xl p-4" aria-labelledby="zoom-alerts">
++          <h2 id="zoom-alerts" className="text-title-md font-semibold">{t("zoomAlerts")}</h2>
++          <ul className="divide-y divide-outline-variant">
++            {needsZoom.map(session => (
++              <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
++                <span>{session.teacher.user.displayName} · {sessionTime.format(session.scheduledStart)}</span>
++                <Link className="btn btn-outline" href={`/admin/sessions?session=${session.id}#session-${session.id}`}>{t("fixZoom")}</Link>
++              </li>
++            ))}
++          </ul>
++        </section>
++      )}
+ 
+       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+         <TodayCard sessions={calendar.todaySessions} now={now} />
+--- a/webapp/app/[locale]/admin/sessions/page.tsx
++++ b/webapp/app/[locale]/admin/sessions/page.tsx
+@@ -11,13 +11,15 @@
+ import JoinWindowSetting from "../../../_components/sessions/join-window-setting";
+ import { getJoinWindowMinutes } from "../../../../lib/sessions/join-window";
+ 
+-export default async function SessionsPage() {
++export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
+   const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
++  const { session } = await searchParams;
++  const sessionId = typeof session === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session) ? session : undefined;
+   const locale = await getLocale();
+   const t = await getTranslations("sessionsAdmin");
+   const [sessions, seriesList, changeRequests, today] = await Promise.all([
+     prisma.session.findMany({
+-      where: { academyId: user.academyId },
++      where: { academyId: user.academyId, id: sessionId },
+       orderBy: { scheduledStart: "asc" },
+       take: 100,
+       select: {
+@@ -81,7 +83,7 @@
+         <MetricTile label={t("metrics.linkOverlaps")} icon="warning" iconTone="error" value={linkOverlap ? linkOverlap.sessionIds.length : 0} valueLabel={t("metrics.sessions")} />
+       </section>
+       {joinWindowMinutes !== null ? <JoinWindowSetting initialMinutes={joinWindowMinutes} /> : null}
+-      <SessionManagementPanel
++      <SessionManagementPanel key={sessionId ?? "all"}
+         viewerTimezone={user.timezone}
+         locale={locale}
+         // The links stay on the server (overlap check above); the editor loads them on
+--- a/webapp/app/[locale]/admin/sessions/session-management-panel.tsx
++++ b/webapp/app/[locale]/admin/sessions/session-management-panel.tsx
+@@ -366,7 +366,7 @@
+ 
+       <section className="space-y-3">
+         {sessions.map((session) => (
+-          <article key={session.id} className="z-card lift-card rounded-xl p-5">
++          <article id={`session-${session.id}`} key={session.id} className="z-card lift-card rounded-xl p-5">
+             <div className="flex flex-wrap items-center justify-between gap-4">
+               <div>
+                 <p className="font-bold text-primary">{subjectLabel(session.subject)} · {session.teacher.user.displayName}</p>
+--- a/webapp/messages/en.json
++++ b/webapp/messages/en.json
+@@ -689,6 +689,8 @@
+     "calendarSubtitle": "Switch between week, month and table."
+   },
+   "supervisorDash": {
++    "zoomAlerts": "Classes needing a Zoom link in the next 24 hours",
++    "fixZoom": "Manage class link",
+     "eyebrow": "Academic monitoring room",
+     "title": "Academy Operations Dashboard",
+     "subtitle": "Live monitoring of sessions, reports, and teaching staff — with no financial access.",
+--- a/webapp/messages/ar.json
++++ b/webapp/messages/ar.json
+@@ -689,6 +689,8 @@
+     "calendarSubtitle": "بدّل بين الأسبوع والشهر والجدول."
+   },
+   "supervisorDash": {
++    "zoomAlerts": "حصص تحتاج إلى رابط Zoom خلال ٢٤ ساعة",
++    "fixZoom": "إدارة رابط الحصة",
+     "eyebrow": "غرفة الرصد الأكاديمي",
+     "title": "لوحة العمليات الأكاديمية",
+     "subtitle": "رصد مباشر للحصص والتقارير والكادر التعليمي — دون أي وصول مالي.",

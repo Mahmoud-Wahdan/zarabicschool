@@ -64,7 +64,7 @@ export const studentCreateSchema = z.object({
   reportLanguage: reportLanguageSchema.optional(),
 });
 
-/** D9: the Admin adds a teacher WITH a rate; a Supervisor never sends one (route-enforced). */
+/** D9: Admin may set a custom rate; otherwise the academy default applies. */
 export const teacherInitialRateSchema = z.object({
   hourlyRateMinor: z.number().int().positive().max(100_000_000),
   currency: z.enum(["EGP", "USD"]),

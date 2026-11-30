@@ -329,6 +329,16 @@ enum PayrollLedgerEntryType {
   DISBURSEMENT
 }
 
+enum TeacherRatePolicyType {
+  CUSTOM
+  ACADEMY_DEFAULT
+}
+
+enum TeacherRateSource {
+  TEACHER_CUSTOM
+  ACADEMY_DEFAULT
+}
+
 enum PaymentProofStatus {
   PENDING
   CONFIRMED
@@ -365,6 +375,8 @@ model Academy {
   academySettings           AcademySetting[]           @relation("AcademySettingAcademy")
   sessionRequests           SessionRequest[]           @relation("SessionRequestAcademy")
   teacherRates              TeacherRate[]              @relation("TeacherRateAcademy")
+  academyTeacherRates       AcademyTeacherRate[]       @relation("AcademyTeacherRateAcademy")
+  teacherRatePolicyEvents   TeacherRatePolicyEvent[]   @relation("TeacherRatePolicyAcademy")
   payrollLedger             PayrollLedger[]            @relation("PayrollLedgerAcademy")
   paymentProofs             PaymentProof[]             @relation("PaymentProofAcademy")
   monthlyReports            MonthlyReport[]
@@ -442,6 +454,8 @@ model User {
   sessionRequests               SessionRequest[]           @relation("SessionRequestRequestedBy")
   reviewedSessionRequests       SessionRequest[]           @relation("SessionRequestReviewedBy")
   createdTeacherRates           TeacherRate[]              @relation("TeacherRateCreatedBy")
+  createdAcademyTeacherRates    AcademyTeacherRate[]       @relation("AcademyTeacherRateCreatedBy")
+  createdTeacherRatePolicyEvents TeacherRatePolicyEvent[]  @relation("TeacherRatePolicyCreatedBy")
   createdPayrollEntries         PayrollLedger[]            @relation("PayrollLedgerCreatedBy")
   uploadedPaymentProofs         PaymentProof[]             @relation("PaymentProofUploadedBy")
   reviewedPaymentProofs         PaymentProof[]             @relation("PaymentProofReviewedBy")
@@ -461,6 +475,7 @@ model User {
   securityEventsAsTarget UserSecurityEvent[]    @relation("SecurityEventTarget")
 
   @@unique([academyId, username])
+  @@unique([academyId, id], map: "users_academy_id_id_key")
   @@index([academyId])
   @@map("users")
 }
@@ -937,10 +952,12 @@ model Teacher {
   teacherFlags     TeacherFlag[]
   assignments      StudentTeacherAssignment[]
   rates            TeacherRate[]              @relation("TeacherRateTeacher")
+  ratePolicyEvents TeacherRatePolicyEvent[]    @relation("TeacherRatePolicyTeacher")
   payrollEntries   PayrollLedger[]            @relation("PayrollLedgerTeacher")
   monthlyReports   MonthlyReport[]
 
   @@index([academyId])
+  @@unique([academyId, id], map: "teachers_academy_id_id_key")
   @@map("teachers")
 }
 
@@ -1055,10 +1072,49 @@ model TeacherRate {
   teacher         Teacher         @relation("TeacherRateTeacher", fields: [teacherId], references: [id], onDelete: Restrict, map: "teacher_rates_teacher_fkey")
   createdBy       User            @relation("TeacherRateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   payrollEntries  PayrollLedger[]
+  policyEvents    TeacherRatePolicyEvent[] @relation("TeacherRatePolicyCustomRate")
 
   @@unique([teacherId, effectiveFrom], map: "teacher_rates_teacher_effective_from_key")
+  @@unique([academyId, id, teacherId], map: "teacher_rates_academy_id_teacher_key")
   @@index([teacherId, effectiveFrom], map: "teacher_rates_teacher_effective_idx")
   @@map("teacher_rates")
+}
+
+model AcademyTeacherRate {
+  id              String         @id @default(uuid()) @db.Uuid
+  academyId       String         @map("academy_id") @db.Uuid
+  hourlyRateMinor Int            @map("hourly_rate_minor")
+  currency        String         @db.VarChar(3)
+  effectiveFrom   DateTime       @map("effective_from") @db.Timestamptz(6)
+  createdById     String         @map("created_by") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy         Academy        @relation("AcademyTeacherRateAcademy", fields: [academyId], references: [id], onDelete: Restrict)
+  createdBy       User           @relation("AcademyTeacherRateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  payrollEntries  PayrollLedger[] @relation("PayrollLedgerAcademyDefaultTeacherRate")
+
+  @@unique([academyId, effectiveFrom], map: "academy_teacher_rates_academy_effective_from_key")
+  @@unique([academyId, id], map: "academy_teacher_rates_academy_id_key")
+  @@index([academyId, effectiveFrom], map: "academy_teacher_rates_academy_effective_idx")
+  @@map("academy_teacher_rates")
+}
+
+model TeacherRatePolicyEvent {
+  id              String                @id @default(uuid()) @db.Uuid
+  academyId       String                @map("academy_id") @db.Uuid
+  teacherId       String                @map("teacher_id") @db.Uuid
+  effectiveFrom   DateTime              @map("effective_from") @db.Timestamptz(6)
+  policyType      TeacherRatePolicyType @map("policy_type")
+  teacherRateId   String?               @map("teacher_rate_id") @db.Uuid
+  createdById     String                @map("created_by") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy         Academy               @relation("TeacherRatePolicyAcademy", fields: [academyId], references: [id], onDelete: Restrict)
+  teacher         Teacher               @relation("TeacherRatePolicyTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  teacherRate     TeacherRate?          @relation("TeacherRatePolicyCustomRate", fields: [academyId, teacherRateId, teacherId], references: [academyId, id, teacherId], onDelete: Restrict)
+  createdBy       User                  @relation("TeacherRatePolicyCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, effectiveFrom], map: "teacher_rate_policy_events_teacher_effective_from_key")
+  @@index([academyId, teacherId, effectiveFrom], map: "teacher_rate_policy_events_academy_teacher_effective_idx")
+  @@map("teacher_rate_policy_events")
 }
 
 model PayrollLedger {
@@ -1068,6 +1124,8 @@ model PayrollLedger {
   sessionId               String?                @map("session_id") @db.Uuid
   reportId                String?                @map("report_id") @db.Uuid
   teacherRateId           String?                @map("teacher_rate_id") @db.Uuid
+  academyDefaultTeacherRateId String?            @map("academy_default_teacher_rate_id") @db.Uuid
+  rateSource              TeacherRateSource      @default(TEACHER_CUSTOM) @map("rate_source")
   entryType               PayrollLedgerEntryType @map("entry_type")
   // SESSION_CREDIT > 0; ADMIN_ADJUSTMENT may be signed (bonus/fine); DISBURSEMENT < 0
   // (money leaving the balance). CHECK constraints in the migration enforce this.
@@ -1090,6 +1148,7 @@ model PayrollLedger {
   session                 Session?               @relation("PayrollLedgerSession", fields: [sessionId], references: [id], onDelete: Restrict, map: "payroll_ledger_session_fkey")
   report                  Report?                @relation("PayrollLedgerReport", fields: [reportId], references: [id], onDelete: Restrict, map: "payroll_ledger_report_fkey")
   teacherRate             TeacherRate?           @relation(fields: [teacherRateId], references: [id], onDelete: Restrict, map: "payroll_ledger_teacher_rate_fkey")
+  academyDefaultTeacherRate AcademyTeacherRate?  @relation("PayrollLedgerAcademyDefaultTeacherRate", fields: [academyId, academyDefaultTeacherRateId], references: [academyId, id], onDelete: Restrict, map: "payroll_ledger_academy_default_teacher_rate_fkey")
   createdBy               User?                  @relation("PayrollLedgerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@index([teacherId, currency, createdAt], map: "payroll_ledger_teacher_currency_idx")

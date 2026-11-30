@@ -1,0 +1,808 @@
+diff --git a/webapp/app/[locale]/admin/overtime/page.tsx b/webapp/app/[locale]/admin/overtime/page.tsx
+deleted file mode 100644
+--- a/webapp/app/[locale]/admin/overtime/page.tsx
++++ /dev/null
+@@ -1,51 +0,0 @@
+-import { getLocale, getTranslations } from "next-intl/server";
+-
+-import DashboardShell from "../../../_components/dashboard-shell";
+-import OvertimeQueuePanel from "../../../_components/payroll/overtime-queue-panel";
+-import PageHeader from "../../../_components/ui/page-header";
+-import { requireRole } from "../../../../lib/dal";
+-import { prisma } from "../../../../lib/prisma";
+-import { formatSessionDateTime } from "../../../../lib/schedules/display";
+-
+-export async function generateMetadata() {
+-  const t = await getTranslations("overtime");
+-  return { title: `${t("title")} | Zarabicschool` };
+-}
+-
+-/** Admin overtime review queue (Admin-only: CONTEXT §7 — Supervisor sees no money). */
+-export default async function AdminOvertimePage() {
+-  const user = await requireRole("ADMIN");
+-  const [t, locale] = await Promise.all([getTranslations("overtime"), getLocale()]);
+-
+-  const reports = await prisma.report.findMany({
+-    where: { academyId: user.academyId, extraTimeStatus: "PENDING", extraTimeMinutes: { gt: 0 }, status: { in: ["APPROVED", "ARCHIVED"] } },
+-    orderBy: { submittedAt: "desc" },
+-    take: 50,
+-    select: {
+-      id: true,
+-      extraTimeMinutes: true,
+-      attendanceOutcome: true,
+-      teacher: { select: { user: { select: { displayName: true } } } },
+-      student: { select: { user: { select: { displayName: true } } } },
+-      session: { select: { scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } },
+-    },
+-  });
+-
+-  return (
+-    <DashboardShell role={user.role} userName={user.displayName}>
+-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+-      <div>
+-        <OvertimeQueuePanel
+-          initialRows={reports.map((report) => ({
+-            reportId: report.id,
+-            teacherName: report.teacher.user.displayName,
+-            studentName: report.student.user.displayName,
+-            sessionLabel: `${locale === "ar" ? report.session.subject.nameAr : report.session.subject.nameEn} · ${formatSessionDateTime(report.session.scheduledStart, user.timezone, locale)}`,
+-            minutes: report.extraTimeMinutes,
+-            outcome: report.attendanceOutcome === "ATTENDED" ? t("attended") : t("absent"),
+-          }))}
+-        />
+-      </div>
+-    </DashboardShell>
+-  );
+-}
+diff --git a/webapp/app/[locale]/teacher/payroll/page.tsx b/webapp/app/[locale]/teacher/payroll/page.tsx
+--- a/webapp/app/[locale]/teacher/payroll/page.tsx
++++ b/webapp/app/[locale]/teacher/payroll/page.tsx
+@@ -51,7 +51,7 @@
+           },
+         }),
+         prisma.report.findMany({
+-          where: { academyId: user.academyId, teacherId: teacher.id, status: "SUBMITTED", attendanceOutcome: "ATTENDED", extraTimeStatus: { not: "PENDING" } },
++          where: { academyId: user.academyId, teacherId: teacher.id, status: "SUBMITTED", attendanceOutcome: "ATTENDED" },
+           select: { sessionId: true, session: { select: { durationMinutes: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } } },
+           take: 50,
+         }),
+diff --git a/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx b/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
+--- a/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
++++ b/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
+@@ -136,7 +136,6 @@
+         summary: true,
+         homework: true,
+         notes: true,
+-        extraTimeMinutes: true,
+         operationalEvents: true,
+         rejectionReason: true,
+         ...(session1Ready ? { language: true } : {}),
+@@ -170,7 +169,6 @@
+                 summary: existing.summary,
+                 homework: existing.homework,
+                 notes: existing.notes ?? "",
+-                extraTimeMinutes: existing.extraTimeMinutes,
+                 operationalEvents: existing.operationalEvents === null ? "" : JSON.stringify(existing.operationalEvents, null, 2),
+                 rejectionReason: existing.rejectionReason,
+                 ...(session1Ready ? { language: resolveReportLanguage(existing.language) } : {}),
+diff --git a/webapp/app/[locale]/teacher/sessions/[id]/report/report-form.tsx b/webapp/app/[locale]/teacher/sessions/[id]/report/report-form.tsx
+--- a/webapp/app/[locale]/teacher/sessions/[id]/report/report-form.tsx
++++ b/webapp/app/[locale]/teacher/sessions/[id]/report/report-form.tsx
+@@ -18,7 +18,7 @@
+ const isAllowedUpload = (file: File) => ALLOWED_UPLOAD_TYPES.includes(file.type) || file.type.startsWith("audio/");
+ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+ const MAX_UPLOAD_FILES = 10;
+-const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "extraTimeMinutes", "operationalEvents", "language"] as const;
++const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "operationalEvents", "language"] as const;
+ const KNOWN_ERROR_CODES = new Set([
+   "SESSION_NOT_FINISHED",
+   "SESSION_NOT_REPORTABLE",
+@@ -43,7 +43,6 @@
+   summary: string;
+   homework: string;
+   notes: string;
+-  extraTimeMinutes: number;
+   operationalEvents: string;
+   rejectionReason: string | null;
+   language?: ReportLanguageCode;
+@@ -94,7 +93,6 @@
+     summary: initial?.summary ?? "",
+     homework: initial?.homework ?? "",
+     notes: initial?.notes ?? "",
+-    extraTimeMinutes: initial?.extraTimeMinutes ?? 0,
+     operationalEvents: initial?.operationalEvents ?? "",
+   });
+   const [status, setStatus] = useState(initial?.status ?? null);
+@@ -334,20 +332,6 @@
+           placeholder={content ? content.notesPlaceholder : undefined}
+           className="z-textarea min-h-20 w-full"
+         />
+-      </label>
+-
+-      <label className="flex flex-col gap-1 text-body-sm">
+-        <span className="font-semibold text-on-surface">{label("extraTimeLabel", "extraTime")}</span>
+-        <input
+-          type="number"
+-          min={0}
+-          max={600}
+-          disabled={!editable}
+-          value={form.extraTimeMinutes}
+-          onChange={(event) => setForm({ ...form, extraTimeMinutes: Number(event.target.value) })}
+-          className="z-input w-full"
+-        />
+-        <span className="text-label-sm text-on-surface-variant">{t("extraTimeHint")}</span>
+       </label>
+ 
+       <label className="flex flex-col gap-1 text-body-sm">
+diff --git a/webapp/app/_components/dashboard-shell.tsx b/webapp/app/_components/dashboard-shell.tsx
+--- a/webapp/app/_components/dashboard-shell.tsx
++++ b/webapp/app/_components/dashboard-shell.tsx
+@@ -86,7 +86,6 @@
+     { key: "paymentAudit", icon: "history", href: "/admin/payment-audit" },
+     { key: "whatsapp", icon: "chat", href: "/admin/whatsapp" },
+     { key: "payroll", icon: "payments", href: "/admin/payroll" },
+-    { key: "overtime", icon: "more_time", href: "/admin/overtime" },
+     { key: "performance", icon: "insights", href: "/admin/performance" },
+     { key: "accounts", icon: "manage_accounts", href: "/admin/users" },
+   ],
+diff --git a/webapp/app/_components/payroll/admin-payroll-panel.tsx b/webapp/app/_components/payroll/admin-payroll-panel.tsx
+--- a/webapp/app/_components/payroll/admin-payroll-panel.tsx
++++ b/webapp/app/_components/payroll/admin-payroll-panel.tsx
+@@ -22,12 +22,12 @@
+   const [adjustment, setAdjustment] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "", category: "BONUS" });
+   // S-12: the ledger list reloads after each new entry.
+   const [ledgerVersion, setLedgerVersion] = useState(0);
+-  // D14: a fine takes money away, a bonus or overtime adds it — the Admin types the
++  // D14: a fine takes money away, a bonus adds it — the Admin types the
+   // amount and the category gives the sign; only "other" is typed with its sign.
+   const signedAmount = (value: string, category: string) => {
+     const amount = Number(value);
+     if (category === "FINE") return -Math.abs(amount);
+-    if (category === "BONUS" || category === "OVERTIME") return Math.abs(amount);
++    if (category === "BONUS") return Math.abs(amount);
+     return amount;
+   };
+   const [disbursement, setDisbursement] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "" });
+@@ -147,7 +147,7 @@
+             ))}
+           </select>
+           <select aria-label={t("categoryLabel")} value={adjustment.category} onChange={(e) => setAdjustment({ ...adjustment, category: e.target.value })} className="z-input">
+-            {["BONUS", "FINE", "OVERTIME", "OTHER"].map((value) => <option key={value} value={value}>{t(`category.${value}`)}</option>)}
++            {["BONUS", "FINE", "OTHER"].map((value) => <option key={value} value={value}>{t(`category.${value}`)}</option>)}
+           </select>
+           <input required type="number" min={adjustment.category === "OTHER" ? undefined : 1} value={adjustment.amountMinor} onChange={(e) => setAdjustment({ ...adjustment, amountMinor: e.target.value })} placeholder={adjustment.category === "OTHER" ? t("amountSignedPlaceholder") : t("colAmount")} aria-describedby="adjustment-sign-hint" className="z-input" />
+           <select aria-label={t("currencyLabel")} value={adjustment.currency} onChange={(e) => setAdjustment({ ...adjustment, currency: e.target.value })} className="z-input">
+diff --git a/webapp/app/_components/payroll/overtime-queue-panel.tsx b/webapp/app/_components/payroll/overtime-queue-panel.tsx
+deleted file mode 100644
+--- a/webapp/app/_components/payroll/overtime-queue-panel.tsx
++++ /dev/null
+@@ -1,91 +0,0 @@
+-"use client";
+-
+-import { useState } from "react";
+-import { useTranslations } from "next-intl";
+-
+-import DataTable, { type DataRow } from "../ui/data-table";
+-
+-type OvertimeRow = {
+-  reportId: string;
+-  teacherName: string;
+-  studentName: string;
+-  sessionLabel: string;
+-  minutes: number;
+-  outcome: string;
+-};
+-
+-/**
+- * Admin-only overtime queue. Approve writes the per-minute adjustment (the route
+- * does the money math server-side); reject records the decision only. PENDING-only
+- * conditional updates make repeated clicks idempotent.
+- */
+-export default function OvertimeQueuePanel({ initialRows }: { initialRows: OvertimeRow[] }) {
+-  const t = useTranslations("overtime");
+-  const [rows, setRows] = useState(initialRows);
+-  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+-  const [busy, setBusy] = useState(false);
+-
+-  async function review(reportId: string, action: "APPROVE" | "REJECT") {
+-    setMessage(null);
+-    setBusy(true);
+-    try {
+-      const response = await fetch(`/api/reports/${reportId}/overtime`, {
+-        method: "POST",
+-        headers: { "content-type": "application/json" },
+-        body: JSON.stringify({ action }),
+-      });
+-      if (!response.ok) {
+-        setMessage({ tone: "error", text: t("failed") });
+-        return;
+-      }
+-      setRows((current) => current.filter((row) => row.reportId !== reportId));
+-      setMessage({ tone: "success", text: t("done") });
+-    } catch {
+-      setMessage({ tone: "error", text: t("failed") });
+-    } finally {
+-      setBusy(false);
+-    }
+-  }
+-
+-  return (
+-    <section className="z-card overflow-hidden rounded-xl pt-4 sm:pt-6" aria-label={t("title")}>
+-      {message ? (
+-        <p role={message.tone === "error" ? "alert" : "status"} className={`mx-4 mb-3 rounded-lg px-3 py-2 text-body-sm sm:mx-6 ${message.tone === "success" ? "bg-secondary-fixed/30 text-on-surface" : "bg-error-container/60 text-on-error-container"}`}>
+-          {message.text}
+-        </p>
+-      ) : null}
+-      <DataTable
+-        caption={t("title")}
+-        columns={[
+-          { key: "teacher", label: t("colTeacher") },
+-          { key: "student", label: t("colStudent") },
+-          { key: "session", label: t("colSession") },
+-          { key: "minutes", label: t("colMinutes") },
+-          { key: "outcome", label: t("colOutcome") },
+-        ]}
+-        rows={rows.map((row): DataRow => ({
+-          id: row.reportId,
+-          cells: {
+-            teacher: { text: row.teacherName, strong: true },
+-            student: { text: row.studentName },
+-            session: { text: row.sessionLabel },
+-            minutes: { text: String(row.minutes), sort: row.minutes, numeric: true },
+-            outcome: { text: row.outcome },
+-          },
+-        }))}
+-        emptyTitle={t("empty")}
+-        emptyIcon="task_alt"
+-        actions={{
+-          label: t("colActions"),
+-          render: (id) => (
+-            <>
+-              <button type="button" disabled={busy} onClick={() => void review(id, "APPROVE")} className="btn btn-primary">{t("approve")}</button>
+-              <button type="button" disabled={busy} onClick={() => void review(id, "REJECT")} className="btn btn-ghost-danger">{t("reject")}</button>
+-            </>
+-          ),
+-        }}
+-      />
+-      <p className="border-t border-outline-variant px-4 py-3 text-label-sm text-on-surface-variant sm:px-6">{t("doneNote")}</p>
+-    </section>
+-  );
+-}
+diff --git a/webapp/app/_components/reports-queue/reports-queue-page.tsx b/webapp/app/_components/reports-queue/reports-queue-page.tsx
+--- a/webapp/app/_components/reports-queue/reports-queue-page.tsx
++++ b/webapp/app/_components/reports-queue/reports-queue-page.tsx
+@@ -80,8 +80,6 @@
+         summary: true,
+         homework: true,
+         notes: true,
+-        extraTimeMinutes: true,
+-        extraTimeStatus: true,
+         operationalEvents: true,
+         ...(session1Ready ? { language: true, rejectionCount: true } : {}),
+         session: {
+@@ -154,8 +152,6 @@
+     summary: report.summary,
+     homework: report.homework,
+     notes: report.notes,
+-    extraTimeMinutes: report.extraTimeMinutes,
+-    extraTimeStatus: report.extraTimeStatus,
+     operationalEvents: (report.operationalEvents as Record<string, unknown> | null) ?? null,
+     hasLateFlag: flaggedSessionIds.has(report.sessionId),
+     clickTimeline: clickTimelines.get(report.sessionId) ?? [],
+@@ -217,7 +213,6 @@
+   const metrics = {
+     pending: reports.length,
+     flagged: reports.filter((report) => report.hasLateFlag).length,
+-    overtime: reports.filter((report) => report.extraTimeStatus === "PENDING").length,
+     approvedToday,
+   };
+ 
+diff --git a/webapp/app/_components/reports-queue/reports-queue-panel.tsx b/webapp/app/_components/reports-queue/reports-queue-panel.tsx
+--- a/webapp/app/_components/reports-queue/reports-queue-panel.tsx
++++ b/webapp/app/_components/reports-queue/reports-queue-panel.tsx
+@@ -42,8 +42,6 @@
+   summary: string;
+   homework: string;
+   notes: string | null;
+-  extraTimeMinutes: number;
+-  extraTimeStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
+   operationalEvents: Record<string, unknown> | null;
+   hasLateFlag: boolean;
+   attachments: QueueAttachment[];
+@@ -60,11 +58,10 @@
+ export type QueueMetrics = {
+   pending: number;
+   flagged: number;
+-  overtime: number;
+   approvedToday: number;
+ };
+ 
+-type Filter = "all" | "flagged" | "overtime";
++type Filter = "all" | "flagged";
+ 
+ function initials(name: string) {
+   return name.trim().slice(0, 1).toUpperCase() || "?";
+@@ -103,7 +100,6 @@
+     const query = search.trim().toLowerCase();
+     return items.filter((report) => {
+       if (filter === "flagged" && !report.hasLateFlag) return false;
+-      if (filter === "overtime" && report.extraTimeStatus !== "PENDING") return false;
+       if (!query) return true;
+       return (
+         report.teacherName.toLowerCase().includes(query) ||
+@@ -173,19 +169,17 @@
+   const tabFilters: { key: Filter; label: string; count: number }[] = [
+     { key: "all", label: t("filterAll"), count: items.length },
+     { key: "flagged", label: t("filterFlagged"), count: items.filter((r) => r.hasLateFlag).length },
+-    { key: "overtime", label: t("filterOvertime"), count: items.filter((r) => r.extraTimeStatus === "PENDING").length },
+   ];
+ 
+   const metricsCards = [
+     { label: t("metricPending"), value: metrics.pending, icon: "hourglass_top", tone: "bg-surface-container-high text-primary", badge: t("metricPendingNote") },
+     { label: t("metricFlagged"), value: metrics.flagged, icon: "flag", tone: "bg-tertiary-fixed/30 text-tertiary", badge: t("metricFlaggedNote") },
+-    { label: t("metricOvertime"), value: metrics.overtime, icon: "more_time", tone: "bg-primary-fixed/50 text-primary", badge: t("metricOvertimeNote") },
+     { label: t("metricApprovedToday"), value: metrics.approvedToday, icon: "verified", tone: "bg-secondary-fixed/30 text-secondary", badge: t("metricApprovedNote") },
+   ] as const;
+ 
+   return (
+     <div className="flex flex-col gap-6">
+-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
++      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+         {metricsCards.map((card) => (
+           <div key={card.label} className="z-card flex items-center justify-between rounded-xl p-4">
+             <div className="flex flex-col">
+@@ -339,11 +333,6 @@
+                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-label-sm text-on-surface-variant">
+                       <span className="rounded bg-surface-container px-2 py-0.5">{report.subjectName}</span>
+                       <span>{dateTime(report.scheduledStart)}</span>
+-                      {report.extraTimeStatus === "PENDING" ? (
+-                        <span className="rounded bg-tertiary-fixed px-2 py-0.5 font-semibold text-on-tertiary-fixed">
+-                          +{report.extraTimeMinutes}m
+-                        </span>
+-                      ) : null}
+                       {report.hasLateFlag ? (
+                         <span className="rounded bg-error-container px-2 py-0.5 font-semibold text-on-error-container">
+                           {t("lateFlag")}
+@@ -399,11 +388,6 @@
+                   <span className="rounded bg-surface-container px-2 py-1">
+                     {t("sessionLabel")}: {dateTime(selected.scheduledStart)} — {dateTime(selected.scheduledEnd)}
+                   </span>
+-                  {selected.extraTimeStatus === "PENDING" ? (
+-                    <span className="rounded bg-tertiary-fixed px-2 py-1 font-semibold text-on-tertiary-fixed">
+-                      {t("overtimeClaim")}: +{selected.extraTimeMinutes}m — {t("overtimePending")}
+-                    </span>
+-                  ) : null}
+                   {selected.hasLateFlag ? (
+                     <span className="rounded bg-error-container px-2 py-1 font-semibold text-on-error-container">
+                       {t("lateFlag")}
+diff --git a/webapp/app/api/reports/[id]/overtime/route.ts b/webapp/app/api/reports/[id]/overtime/route.ts
+deleted file mode 100644
+--- a/webapp/app/api/reports/[id]/overtime/route.ts
++++ /dev/null
+@@ -1,127 +0,0 @@
+-import { NextResponse } from "next/server";
+-import { z } from "zod";
+-
+-import { requireApiRoles } from "../../../../../lib/dal";
+-import { prisma } from "../../../../../lib/prisma";
+-import { SettlementError, creditAmountMinor, getRateForSession } from "../../../../../lib/payroll/rates";
+-import { requireSameOrigin } from "../../../../../lib/request";
+-
+-const overtimeSchema = z.object({
+-  action: z.enum(["APPROVE", "REJECT"]),
+-});
+-
+-function isUuid(value: string) {
+-  return z.guid().safeParse(value).success;
+-}
+-
+-/**
+- * Admin-only overtime review (CONTEXT §7: Admin decides overtime; Supervisor never
+- * sees or moves money). The claim (extraTimeMinutes) was frozen at submission; an
+- * approval writes ONE PayrollLedger ADMIN_ADJUSTMENT at the same per-minute rate —
+- * it never re-settles the session credit. PENDING-only conditional update makes
+- * double clicks and concurrent reviews idempotent.
+- */
+-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+-  const crossOrigin = requireSameOrigin(request);
+-  if (crossOrigin) return crossOrigin;
+-  const { user, error } = await requireApiRoles(["ADMIN"]);
+-  if (error) return error;
+-  const { id } = await params;
+-  if (!isUuid(id)) {
+-    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid report identifier." } }, { status: 400 });
+-  }
+-  const parsed = overtimeSchema.safeParse(await request.json().catch(() => null));
+-  if (!parsed.success) {
+-    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid overtime decision.", fields: parsed.error.flatten().fieldErrors } }, { status: 400 });
+-  }
+-
+-  const report = await prisma.report.findFirst({
+-    where: { id, academyId: user.academyId },
+-    select: { id: true, status: true, extraTimeStatus: true, extraTimeMinutes: true, teacherId: true, session: { select: { scheduledStart: true, durationMinutes: true } } },
+-  });
+-  if (!report) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Report not found." } }, { status: 404 });
+-  if (report.extraTimeStatus !== "PENDING" || report.extraTimeMinutes <= 0) {
+-    const current = await prisma.report.findUniqueOrThrow({ where: { id }, select: { extraTimeStatus: true } });
+-    if (current.extraTimeStatus === "APPROVED" || current.extraTimeStatus === "REJECTED") {
+-      return NextResponse.json({ data: current, alreadyHandled: true });
+-    }
+-    return NextResponse.json({ error: { code: "NO_OVERTIME_CLAIM", message: "This report has no pending overtime claim." } }, { status: 409 });
+-  }
+-  if (report.status !== "APPROVED" && report.status !== "ARCHIVED") {
+-    return NextResponse.json({ error: { code: "REPORT_NOT_APPROVED", message: "Overtime is reviewed only after the report is approved." } }, { status: 409 });
+-  }
+-
+-  // A3 (P6): the PENDING claim and its payroll entry commit or roll back TOGETHER.
+-  // A missing teacher rate (NO_TEACHER_RATE) rolls the claim back, so the claim stays
+-  // PENDING and the Admin can retry after setting the rate. The partial unique index
+-  // payroll_ledger_one_overtime_per_report_key is the DB backstop: one overtime
+-  // entry per report, whatever happens.
+-  const reviewedAt = new Date();
+-  let claimedNow = false;
+-  try {
+-    claimedNow = await prisma.$transaction(async (tx) => {
+-      const claimed = await tx.report.updateMany({
+-        where: { id, extraTimeStatus: "PENDING" },
+-        data: parsed.data.action === "APPROVE"
+-          ? { extraTimeStatus: "APPROVED", extraTimeReviewedById: user.id, extraTimeReviewedAt: reviewedAt }
+-          : { extraTimeStatus: "REJECTED", extraTimeReviewedById: user.id, extraTimeReviewedAt: reviewedAt },
+-      });
+-      if (claimed.count === 0) return false;
+-      if (parsed.data.action === "APPROVE") {
+-        const rate = await getRateForSession(tx, report.teacherId, report.session.scheduledStart);
+-        const amountMinor = creditAmountMinor(report.extraTimeMinutes, rate.hourlyRateMinor);
+-        if (amountMinor !== 0) {
+-          await tx.payrollLedger.create({
+-            data: {
+-              academyId: user.academyId,
+-              teacherId: report.teacherId,
+-              sessionId: null,
+-              reportId: report.id,
+-              teacherRateId: rate.id,
+-              entryType: "ADMIN_ADJUSTMENT",
+-              amountMinor,
+-              currency: rate.currency,
+-              minutesCredited: report.extraTimeMinutes,
+-              hourlyRateSnapshotMinor: rate.hourlyRateMinor,
+-              reason: `Approved overtime (${report.extraTimeMinutes} min) — report ${report.id}`,
+-              createdById: user.id,
+-            },
+-          });
+-        }
+-      }
+-      return true;
+-    });
+-  } catch (cause) {
+-    if (cause instanceof SettlementError) {
+-      return NextResponse.json({ error: { code: cause.code, message: cause.message } }, { status: cause.status });
+-    }
+-    throw cause;
+-  }
+-  if (!claimedNow) {
+-    const current = await prisma.report.findUniqueOrThrow({ where: { id }, select: { extraTimeStatus: true } });
+-    return NextResponse.json({ data: current, alreadyHandled: true });
+-  }
+-
+-  // Post-commit teacher notice (never rolls the decision back; no amounts included).
+-  try {
+-    const teacherUser = await prisma.teacher.findUnique({ where: { id: report.teacherId }, select: { userId: true, academyId: true } });
+-    if (teacherUser) {
+-      await prisma.notificationJob.create({
+-        data: {
+-          academyId: teacherUser.academyId,
+-          sessionId: null,
+-          recipientUserId: teacherUser.userId,
+-          kind: "OVERTIME_DECISION",
+-          dedupKey: `OVERTIME_DECISION:${report.id}:${parsed.data.action}`,
+-          scheduledFor: new Date(),
+-        },
+-        select: { id: true },
+-      });
+-    }
+-  } catch {
+-    // Notification bookkeeping must never fail the overtime decision.
+-  }
+-
+-  const updated = await prisma.report.findUniqueOrThrow({ where: { id }, select: { id: true, extraTimeStatus: true, extraTimeMinutes: true, extraTimeReviewedAt: true } });
+-  return NextResponse.json({ data: updated });
+-}
+diff --git a/webapp/app/api/sessions/[id]/students/[studentId]/report/route.ts b/webapp/app/api/sessions/[id]/students/[studentId]/report/route.ts
+--- a/webapp/app/api/sessions/[id]/students/[studentId]/report/route.ts
++++ b/webapp/app/api/sessions/[id]/students/[studentId]/report/route.ts
+@@ -93,9 +93,8 @@
+   if (existing && (existing.status === "APPROVED" || existing.status === "ARCHIVED")) {
+     return NextResponse.json({ error: { code: "REPORT_IMMUTABLE", message: "This report has already been approved and can no longer be changed." } }, { status: 409 });
+   }
+-  // Only evidence/text fields may change on resubmission. The attendance outcome and the
+-  // claimed extra time are frozen from the first submission (CONTEXT §7 protection 4;
+-  // owner decision 2026-10-14) — a rejected report returns with its original outcome.
++  // Only evidence/text fields may change on resubmission. A rejected report retains
++  // its original attendance outcome.
+   // The report language follows the teacher's selector (Session 1, CONTEXT §9); it is
+   // written only once the Session 1 migration is applied (self-healing readiness).
+   const session1Ready = await isSession1ReportsReady();
+@@ -138,8 +137,6 @@
+             teacherId: teacherId!,
+             reportType: "SESSION_COMPLETION_REPORT",
+             attendanceOutcome: parsed.data.attendanceOutcome,
+-            extraTimeMinutes: parsed.data.extraTimeMinutes,
+-            extraTimeStatus: parsed.data.extraTimeMinutes > 0 ? "PENDING" : "NONE",
+             ...editableData,
+           },
+           select: rowSelect,
+diff --git a/webapp/lib/reports/report-language.ts b/webapp/lib/reports/report-language.ts
+--- a/webapp/lib/reports/report-language.ts
++++ b/webapp/lib/reports/report-language.ts
+@@ -104,7 +104,6 @@
+   notesLabel: string;
+   notesPlaceholder: string;
+   optionalLabel: string;
+-  extraTimeLabel: string;
+   operationalEventsLabel: string;
+   operationalEventsHint: string;
+   operationalEventsPlaceholder: string;
+@@ -132,7 +131,6 @@
+     notesLabel: "ملاحظات",
+     notesPlaceholder: "ملاحظات إضافية…",
+     optionalLabel: "اختياري",
+-    extraTimeLabel: "وقت إضافي (بالدقائق)",
+     operationalEventsLabel: "أحداث تشغيلية",
+     operationalEventsHint: "حقائق للاطلاع فقط (دخول متأخر، انقطاع…) — لا تحدد الحضور تلقائيًا.",
+     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+@@ -158,7 +156,6 @@
+     notesLabel: "Notes",
+     notesPlaceholder: "Optional notes…",
+     optionalLabel: "optional",
+-    extraTimeLabel: "Extra time (minutes)",
+     operationalEventsLabel: "Operational events",
+     operationalEventsHint: "Facts for review only (late entry, disconnection…) — never decides attendance automatically.",
+     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+@@ -184,7 +181,6 @@
+     notesLabel: "Remarques",
+     notesPlaceholder: "Remarques facultatives…",
+     optionalLabel: "facultatif",
+-    extraTimeLabel: "Temps supplémentaire (minutes)",
+     operationalEventsLabel: "Événements opérationnels",
+     operationalEventsHint: "Faits pour examen uniquement (retard, déconnexion…) — ne détermine jamais la présence automatiquement.",
+     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+@@ -210,7 +206,6 @@
+     notesLabel: "Notizen",
+     notesPlaceholder: "Optionale Notizen…",
+     optionalLabel: "optional",
+-    extraTimeLabel: "Zusatzzeit (Minuten)",
+     operationalEventsLabel: "Betriebliche Ereignisse",
+     operationalEventsHint: "Nur Fakten zur Prüfung (Verspätung, Verbindungsabbruch…) — entscheidet nie automatisch über die Anwesenheit.",
+     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+@@ -236,7 +231,6 @@
+     notesLabel: "Notlar",
+     notesPlaceholder: "İsteğe bağlı notlar…",
+     optionalLabel: "isteğe bağlı",
+-    extraTimeLabel: "Ek süre (dakika)",
+     operationalEventsLabel: "Operasyonel olaylar",
+     operationalEventsHint: "Yalnızca inceleme amaçlı bilgiler (geç giriş, bağlantı kesintisi…) — devamsızlığı otomatik belirlemez.",
+     operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+diff --git a/webapp/lib/validation/financial.ts b/webapp/lib/validation/financial.ts
+--- a/webapp/lib/validation/financial.ts
++++ b/webapp/lib/validation/financial.ts
+@@ -50,7 +50,7 @@
+ const PAYROLL_AMOUNT_LIMIT = 2_147_483_647;
+ 
+ /** S-12 / D14: every new Admin adjustment names its category (SQL S-5). */
+-export const payrollAdjustmentCategorySchema = z.enum(["BONUS", "FINE", "OVERTIME", "OTHER"]);
++export const payrollAdjustmentCategorySchema = z.enum(["BONUS", "FINE", "OTHER"]);
+ 
+ export const payrollAdjustmentSchema = z.object({
+   teacherId: z.guid(),
+@@ -61,7 +61,7 @@
+ }).superRefine((value, ctx) => {
+   // A fine takes money away; a bonus or overtime adds it; "other" may go either way.
+   if (value.category === "FINE" && value.amountMinor > 0) ctx.addIssue({ code: "custom", path: ["amountMinor"], message: "A fine must be negative." });
+-  if ((value.category === "BONUS" || value.category === "OVERTIME") && value.amountMinor < 0) ctx.addIssue({ code: "custom", path: ["amountMinor"], message: "A bonus or overtime must be positive." });
++  if (value.category === "BONUS" && value.amountMinor < 0) ctx.addIssue({ code: "custom", path: ["amountMinor"], message: "A bonus must be positive." });
+ });
+ 
+ /** Admin records a payout/disbursement — an internal ledger record, never proof of an external transfer. */
+diff --git a/webapp/lib/validation/management.ts b/webapp/lib/validation/management.ts
+--- a/webapp/lib/validation/management.ts
++++ b/webapp/lib/validation/management.ts
+@@ -188,7 +188,6 @@
+   homework: z.string().trim().min(1).max(5000),
+   notes: z.string().trim().max(5000).optional().or(z.literal("")),
+   operationalEvents: z.record(z.string(), z.unknown()).optional(),
+-  extraTimeMinutes: z.number().int().min(0).max(600).default(0),
+   // Session 1 (owner, 2026-10-18): the language this report is written in
+   // (default = the student's report_language; the teacher can change it per report).
+   language: z.enum(["ar", "en", "fr", "de", "tr"]).default("ar"),
+diff --git a/webapp/messages/ar.json b/webapp/messages/ar.json
+--- a/webapp/messages/ar.json
++++ b/webapp/messages/ar.json
+@@ -185,7 +185,6 @@
+       "paymentAudit": "سجل مدفوعات",
+       "whatsapp": "واتساب",
+       "payroll": "الرواتب",
+-      "overtime": "مراجعة الوقت الإضافي",
+       "sessionReports": "تقارير الحصص",
+       "complaints": "الشكاوى",
+       "evaluations": "ملخص التقييمات",
+@@ -317,7 +316,6 @@
+     "queueSubtitle": "اختر تقريراً من القائمة لعرض تفاصيله واتخاذ قرار الاعتماد أو الرفض.",
+     "filterAll": "كل المعلقة",
+     "filterFlagged": "معلَّم متأخر",
+-    "filterOvertime": "طلبات وقت إضافي",
+     "filterLabel": "تصفية التقارير",
+     "searchPlaceholder": "تصفية باسم المعلمة أو الطالب أو المادة...",
+     "newestFirst": "الأحدث أولاً",
+@@ -325,8 +323,6 @@
+     "attended": "حاضر",
+     "absent": "غائب",
+     "lateFlag": "تقرير متأخر",
+-    "overtimeClaim": "وقت إضافي",
+-    "overtimePending": "بانتظار قرار الإدارة",
+     "sessionLabel": "موعد الحصة",
+     "submittedLabel": "رُفع في",
+     "classRemark": "تقدير الحصة",
+@@ -347,8 +343,6 @@
+     "metricPendingNote": "في طابور التدقيق",
+     "metricFlagged": "معلَّمة متأخرة",
+     "metricFlaggedNote": "تتطلب انتباهاً",
+-    "metricOvertime": "وقت إضافي مطالب",
+-    "metricOvertimeNote": "قرار الإدارة مطلوب",
+     "metricApprovedToday": "معتمدة اليوم",
+     "metricApprovedNote": "تمت المراجعة",
+     "operationalEvents": "أحداث تشغيلية (للاطلاع فقط — لا تحدد الحضور تلقائياً)",
+@@ -1580,15 +1574,13 @@
+     "attendance": "حضور الطالب",
+     "attended": "حضر",
+     "absent": "غائب",
+-    "frozenHint": "تُثبَّت نتيجة الحضور والوقت الإضافي من أول إرسال ولا يمكن تعديلهما.",
++    "frozenHint": "تُثبَّت نتيجة الحضور من أول إرسال ولا يمكن تعديلهما.",
+     "classRemark": "تقييم الحصة",
+     "summary": "ملخص الحصة",
+     "homework": "الواجب",
+     "homeworkHint": "مطلوب — يظهر للطالب فور إرسال التقرير.",
+     "notes": "ملاحظات",
+     "optional": "اختياري",
+-    "extraTime": "وقت إضافي (دقائق)",
+-    "extraTimeHint": "مطالبة فقط — اعتمادها قرار إداري لاحق.",
+     "operationalEvents": "أحداث تشغيلية",
+     "operationalEventsHint": "حقائق للمراجعة فقط (تأخير، انقطاع...) — لا تحدد الحضور تلقائياً.",
+     "operationalEventsInvalid": "يجب أن تكون الأحداث التشغيلية بصيغة JSON صحيحة.",
+@@ -1603,7 +1595,7 @@
+     "awaitingReview": "التقرير مُرسل وفي انتظار مراجعة الإدارة.",
+     "approvedReadOnly": "التقرير معتمد ومقروء فقط.",
+     "rejectedBanner": "سبب الرفض:",
+-    "rejectedHint": "عدّل الحقول النصية وأعد الإرسال. نتيجة الحضور والوقت الإضافي مثبتان من الإرسال الأول.",
++    "rejectedHint": "عدّل الحقول النصية وأعد الإرسال. نتيجة الحضور مثبتان من الإرسال الأول.",
+     "errorGeneric": "تعذر إتمام العملية. حاول مرة أخرى.",
+     "attachments": {
+       "title": "المرفقات",
+@@ -1643,7 +1635,6 @@
+         "summary": "ملخص الحصة مطلوب (حرفان على الأقل).",
+         "homework": "الواجب مطلوب.",
+         "notes": "الملاحظات أطول من المسموح (5000 حرف).",
+-        "extraTimeMinutes": "الوقت الإضافي يجب أن يكون بين 0 و600 دقيقة.",
+         "operationalEvents": "الأحداث التشغيلية يجب أن تكون بصيغة JSON صحيحة.",
+         "language": "لغة التقرير غير صالحة."
+       }
+@@ -2558,24 +2549,6 @@
+     "adjustmentsLedgerTitle": "الخصومات والمكافآت",
+     "currencyLabel": "العملة"
+   },
+-  "overtime": {
+-    "title": "مراجعة الوقت الإضافي",
+-    "subtitle": "المسؤول يقرر مطالبات الوقت الإضافي التي تضيفها المعلمة في تقاريرها.",
+-    "colTeacher": "المعلم",
+-    "colStudent": "الطالب",
+-    "colSession": "الحصة",
+-    "colMinutes": "الدقائق المطلوبة",
+-    "colOutcome": "الحضور",
+-    "colActions": "إجراءات",
+-    "approve": "اعتماد وصرف",
+-    "reject": "رفض",
+-    "empty": "لا توجد مطالبات وقت إضافي بانتظار المراجعة.",
+-    "done": "تم حفظ القرار.",
+-    "doneNote": "يُصرف الوقت الإضافي المعتمد كتعديل بنفس سعر الدقيقة — ولا يغيّر أبدًا رصيد الحصة المُسوّى.",
+-    "attended": "حاضر",
+-    "absent": "غائب",
+-    "failed": "تعذّر حفظ القرار. حدّث الصفحة وحاول مرة أخرى."
+-  },
+   "studentReports": {
+     "title": "تقارير الحصص",
+     "subtitle": "تقارير معلمتك عن حصصك المنتهية — الواجب والملاحظات والمرفقات.",
+diff --git a/webapp/messages/en.json b/webapp/messages/en.json
+--- a/webapp/messages/en.json
++++ b/webapp/messages/en.json
+@@ -185,7 +185,6 @@
+       "paymentAudit": "Payment Audit",
+       "whatsapp": "WhatsApp",
+       "payroll": "Payroll",
+-      "overtime": "Overtime Review",
+       "sessionReports": "Session reports",
+       "complaints": "Complaints",
+       "evaluations": "Evaluation Summaries",
+@@ -317,7 +316,6 @@
+     "queueSubtitle": "Select a report from the list to inspect its details and approve or reject it.",
+     "filterAll": "All pending",
+     "filterFlagged": "Late-flagged",
+-    "filterOvertime": "Overtime claims",
+     "filterLabel": "Filter reports",
+     "searchPlaceholder": "Filter by teacher, student, subject...",
+     "newestFirst": "Newest first",
+@@ -325,8 +323,6 @@
+     "attended": "Attended",
+     "absent": "Absent",
+     "lateFlag": "Late report",
+-    "overtimeClaim": "Overtime",
+-    "overtimePending": "awaiting admin decision",
+     "sessionLabel": "Session time",
+     "submittedLabel": "Submitted",
+     "classRemark": "Class remark",
+@@ -347,8 +343,6 @@
+     "metricPendingNote": "In the audit queue",
+     "metricFlagged": "Late-flagged",
+     "metricFlaggedNote": "Needs attention",
+-    "metricOvertime": "Overtime claimed",
+-    "metricOvertimeNote": "Admin decision required",
+     "metricApprovedToday": "Approved today",
+     "metricApprovedNote": "Reviewed",
+     "operationalEvents": "Operational events (evidence only — never decides attendance)",
+@@ -1580,15 +1574,13 @@
+     "attendance": "Student attendance",
+     "attended": "Attended",
+     "absent": "Absent",
+-    "frozenHint": "The attendance outcome and extra time are frozen from the first submission.",
++    "frozenHint": "The attendance outcome is frozen from the first submission.",
+     "classRemark": "Class remark",
+     "summary": "Lesson summary",
+     "homework": "Homework",
+     "homeworkHint": "Required — the student sees it as soon as you submit.",
+     "notes": "Notes",
+     "optional": "optional",
+-    "extraTime": "Extra time (minutes)",
+-    "extraTimeHint": "A claim only — approving it is an Admin decision.",
+     "operationalEvents": "Operational events",
+     "operationalEventsHint": "Review evidence only (late entry, disconnection…) — never decides attendance.",
+     "operationalEventsInvalid": "Operational events must be valid JSON.",
+@@ -1603,7 +1595,7 @@
+     "awaitingReview": "Submitted and awaiting review.",
+     "approvedReadOnly": "Approved — read only.",
+     "rejectedBanner": "Rejection reason:",
+-    "rejectedHint": "Edit the text fields and resubmit. The attendance outcome and extra time are frozen from the first submission.",
++    "rejectedHint": "Edit the text fields and resubmit. The attendance outcome is frozen from the first submission.",
+     "errorGeneric": "The operation failed. Please try again.",
+     "attachments": {
+       "title": "Attachments",
+@@ -1643,7 +1635,6 @@
+         "summary": "The lesson summary is required (at least 2 characters).",
+         "homework": "Homework is required.",
+         "notes": "Notes are longer than allowed (5000 characters).",
+-        "extraTimeMinutes": "Extra time must be between 0 and 600 minutes.",
+         "operationalEvents": "Operational events must be valid JSON.",
+         "language": "Invalid report language."
+       }
+@@ -2558,24 +2549,6 @@
+     "adjustmentsLedgerTitle": "Deductions and bonuses",
+     "currencyLabel": "Currency"
+   },
+-  "overtime": {
+-    "title": "Overtime review",
+-    "subtitle": "Admin decides the overtime claims teachers include in their reports (CONTEXT §7).",
+-    "colTeacher": "Teacher",
+-    "colStudent": "Student",
+-    "colSession": "Session",
+-    "colMinutes": "Claimed minutes",
+-    "colOutcome": "Attendance",
+-    "colActions": "Actions",
+-    "approve": "Approve & pay",
+-    "reject": "Reject",
+-    "empty": "No overtime claims are waiting for review.",
+-    "done": "Decision saved.",
+-    "doneNote": "Approved overtime is paid as an adjustment at the same per-minute rate — it never changes the settled session credit.",
+-    "attended": "Attended",
+-    "absent": "Absent",
+-    "failed": "Could not save the decision. Refresh and try again."
+-  },
+   "studentReports": {
+     "title": "Session reports",
+     "subtitle": "Your teacher's reports on your ended sessions — homework, notes and attachments.",

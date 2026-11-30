@@ -6,6 +6,8 @@ import { useLocale, useTranslations } from "next-intl";
 import StatusBadge, { type BadgeTone } from "../../_components/ui/status-badge";
 import WhatsAppPhoneLink from "../../_components/ui/whatsapp-phone-link";
 import TeacherFlagsCell, { type TeacherFlagForDisplay } from "./teacher-flags-cell";
+import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
+import { dateInputToUtcStart, todayDateInput } from "../../../lib/schedules/form-times";
 
 type ProfileType = "student" | "guardian" | "teacher";
 type PaymentStatus = "PAID" | "PENDING" | "FAILED" | "CANCELLED";
@@ -38,13 +40,13 @@ function calculateAge(dateOfBirth: string | null | undefined): number | null {
 }
 
 /** `canSetAnnouncements`: ADMIN only — the "no announcements" flag (owner, 2026-10-26). */
-export default function ProfilesPanel({ type, title, canSetAnnouncements = false, viewerRole = "ADMIN" }: { type: ProfileType; title: string; canSetAnnouncements?: boolean; viewerRole?: "ADMIN" | "SUPERVISOR" }) {
+export default function ProfilesPanel({ type, title, canSetAnnouncements = false, viewerRole = "ADMIN", timeZone = "Africa/Cairo" }: { type: ProfileType; title: string; canSetAnnouncements?: boolean; viewerRole?: "ADMIN" | "SUPERVISOR"; timeZone?: string }) {
   const t = useTranslations("management.form");
   const locale = useLocale();
   const showFinance = type === "student";
   const showTeacherFlags = type === "teacher";
   const [rows, setRows] = useState<Row[]>([]);
-const [form, setForm] = useState({ username: "", displayName: "", password: "", phone: "", relationship: "FATHER", guardianId: "", isAdult: false, rate: "", currency: "EGP", effectiveFrom: new Date().toISOString().slice(0, 10) });  // S-02: per-row rate typed by the Admin when approving a pending teacher.
+const [form, setForm] = useState({ username: "", displayName: "", password: "", phone: "", relationship: "FATHER", guardianId: "", isAdult: false, rate: "", currency: "EGP", effectiveFrom: todayDateInput(new Date(), timeZone) });  // S-02: per-row rate typed by the Admin when approving a pending teacher.
   const editor = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,9 +101,9 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
   }
 
   const [approveRates, setApproveRates] = useState<Record<string, string>>({});
+  const [approveCurrencies, setApproveCurrencies] = useState<Record<string, string>>({});
   const isAdmin = viewerRole === "ADMIN";
-  // D9: the Admin's rate is typed in major units (e.g. 150.00) and sent in minor units.
-  const rateBody = (value: string, currency: string, effectiveFrom: string) => ({ hourlyRateMinor: Math.round(Number(value) * 100), currency, effectiveFrom: new Date(`${effectiveFrom}T00:00:00Z`).toISOString() });
+  const rateBody = (hourlyRateMinor: number, currency: string, effectiveFrom: string) => ({ hourlyRateMinor, currency, effectiveFrom: dateInputToUtcStart(effectiveFrom, timeZone).toISOString() });
   const [message, setMessage] = useState("");
   const [guardians, setGuardians] = useState<GuardianOption[]>([]);
 
@@ -129,12 +131,18 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const hasCustomRate = type === "teacher" && isAdmin && Boolean(form.rate.trim());
+    const hourlyRateMinor = hasCustomRate ? parseMajorAmountToMinor(form.rate) : null;
+    if (hasCustomRate && hourlyRateMinor === null) {
+      setMessage(t("rateInvalid"));
+      return;
+    }
     const account = { username: form.username, displayName: form.displayName, password: form.password,phone:form.phone };
     const body = type === "guardian"
       ? { ...account, relationship: form.relationship }
       : type === "student"
         ? { ...account, isAdult: form.isAdult, ...(form.guardianId ? { guardianId: form.guardianId } : {}) }
-        : { ...account, ...(isAdmin ? { rate: rateBody(form.rate, form.currency, form.effectiveFrom) } : {}) };
+        : { ...account, ...(isAdmin && hourlyRateMinor !== null ? { rate: rateBody(hourlyRateMinor, form.currency, form.effectiveFrom) } : {}) };
     const response = await fetch(`/api/admin/profiles?type=${type}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const payload = await response.json();
     if (!response.ok) { setMessage(payload.error?.message ?? t("createFailed")); return; }
@@ -146,9 +154,16 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
   }
   async function approveTeacher(row: Row) {
     const teacherId = row.teacherProfile?.id;
-    const value = approveRates[row.id] ?? "";
-    if (!teacherId || !(Number(value) > 0)) { setMessage(t("rateRequired")); return; }
-    const response = await fetch(`/api/admin/teachers/${teacherId}/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rate: rateBody(value, "EGP", new Date().toISOString().slice(0, 10)) }) });
+    const value = (approveRates[row.id] ?? "").trim();
+    const hourlyRateMinor = value ? parseMajorAmountToMinor(value) : null;
+    if (!teacherId || (value && hourlyRateMinor === null)) { setMessage(t("rateInvalid")); return; }
+    const response = await fetch(`/api/admin/teachers/${teacherId}/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(hourlyRateMinor === null
+        ? {}
+        : { rate: rateBody(hourlyRateMinor, approveCurrencies[row.id] ?? "EGP", todayDateInput(new Date(), timeZone)) }),
+    });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) { setMessage(payload.error?.message ?? t("updateFailed")); return; }
     setMessage(t("teacherApproved", { name: row.displayName }));
@@ -204,7 +219,7 @@ type="tel"
 />
         {type === "guardian" ? <select aria-label={t("relationship")} value={form.relationship} onChange={(e) => setForm({ ...form, relationship: e.target.value })} className="z-input"><option value="FATHER">{t("relationshipFather")}</option><option value="MOTHER">{t("relationshipMother")}</option></select> : type === "student" ? <select aria-label={t("guardian")} value={form.guardianId} onChange={(e) => setForm({ ...form, guardianId: e.target.value })} className="z-input"><option value="">{t("noGuardian")}</option>{guardians.map((guardian) => <option key={guardian.id} value={guardian.id}>{guardian.displayName}</option>)}</select> : null}
         {type === "student" ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isAdult} onChange={(e) => setForm({ ...form, isAdult: e.target.checked })} className="h-4 w-4 accent-secondary" />{t("isAdult")}</label> : null}
-        {type === "teacher" && isAdmin ? <><input required type="number" min="0.01" step="0.01" inputMode="decimal" placeholder={t("hourlyRate")} aria-label={t("hourlyRate")} value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} className="z-input" /><select aria-label={t("rateCurrency")} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className="z-input"><option value="EGP">EGP</option><option value="USD">USD</option></select><label className="grid gap-1 text-label-sm text-on-surface-variant">{t("rateFrom")}<input required type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} className="z-input text-sm" /></label></> : null}
+        {type === "teacher" && isAdmin ? <><input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder={t("hourlyRateOptional")} aria-label={t("hourlyRateOptional")} value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} className="z-input" /><select aria-label={t("rateCurrency")} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className="z-input"><option value="EGP">EGP</option><option value="USD">USD</option></select><label className="grid gap-1 text-label-sm text-on-surface-variant">{t("rateFrom")}<input type="date" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} className="z-input text-sm" /></label></> : null}
         {type === "teacher" && !isAdmin ? <p className="text-label-sm text-on-surface-variant sm:col-span-2 lg:col-span-4">{t("teacherNeedsApproval")}</p> : null}
         <button className="btn btn-primary">{t("create")}</button>
         {message ? <p role="status" className="text-body-sm text-on-surface-variant sm:col-span-2 lg:col-span-4">{message}</p> : null}
@@ -248,7 +263,7 @@ type="tel"
                   <td className="px-3 py-3">{row.teacherProfile?.approvalStatus === "PENDING" ? <StatusBadge tone="pending">{t("pendingApproval")}</StatusBadge> : row.isActive ? t("active") : t("inactive")}</td>
                   {showTeacherFlags ? <td className="px-3 py-3"><TeacherFlagsCell flags={row.teacherProfile?.teacherFlags ?? []} /></td> : null}
                   {showAnnouncements ? <td className="px-3 py-3"><button onClick={() => toggleAnnouncements(row)} title={t("announcementsHint")} className="btn btn-outline">{row.announcementsOptOut ? t("announcementsOff") : t("announcementsOn")}</button></td> : null}
-                  <td className="px-3 py-3">{editButton(row)} {row.teacherProfile?.approvalStatus === "PENDING" ? isAdmin ? <span className="flex flex-wrap items-center gap-2"><input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={t("hourlyRateFor", { name: row.displayName })} placeholder={t("hourlyRate")} value={approveRates[row.id] ?? ""} onChange={(e) => setApproveRates((current) => ({ ...current, [row.id]: e.target.value }))} className="w-28 rounded-lg border border-outline-variant px-2 py-1 text-xs" /><button onClick={() => approveTeacher(row)} className="btn btn-primary px-3 py-1 text-xs">{t("approveTeacher")}</button></span> : <span className="text-label-sm text-on-surface-variant">{t("waitingForAdmin")}</span> : <button onClick={() => toggle(row)} className="btn btn-outline">{row.isActive ? t("deactivate") : t("activate")}</button>}</td>
+                  <td className="px-3 py-3">{editButton(row)} {row.teacherProfile?.approvalStatus === "PENDING" ? isAdmin ? <span className="flex flex-wrap items-center gap-2"><input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={t("hourlyRateOptional")} placeholder={t("hourlyRateOptional")} value={approveRates[row.id] ?? ""} onChange={(e) => setApproveRates((current) => ({ ...current, [row.id]: e.target.value }))} className="w-28 rounded-lg border border-outline-variant px-2 py-1 text-xs" /><select aria-label={t("rateCurrency")} value={approveCurrencies[row.id] ?? "EGP"} onChange={(e) => setApproveCurrencies((current) => ({ ...current, [row.id]: e.target.value }))} className="w-20 rounded-lg border border-outline-variant px-2 py-1 text-xs"><option value="EGP">EGP</option><option value="USD">USD</option></select><button onClick={() => approveTeacher(row)} className="btn btn-primary px-3 py-1 text-xs">{t("approveTeacher")}</button></span> : <span className="text-label-sm text-on-surface-variant">{t("waitingForAdmin")}</span> : <button onClick={() => toggle(row)} className="btn btn-outline">{row.isActive ? t("deactivate") : t("activate")}</button>}</td>
                 </tr>;
               })}
             </tbody>
@@ -272,7 +287,7 @@ type="tel"
               {type === "student" ? <div><span className="block text-label-sm text-on-surface-variant">{t("activeAssignments")}</span><details><summary aria-label={t("detailsFor", { name: row.displayName })} className="cursor-pointer rounded-sm py-1 font-semibold text-secondary underline decoration-secondary/50 underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary">{assignments.length ? `${t("subjects")}: ${assignments.map((item) => locale === "ar" ? item.subjectNameAr : item.subjectNameEn).filter(Boolean).join("، ")}` : t("noAssignments")}</summary><div className="mt-2 border-t border-outline-variant pt-2">{assignments.length ? <ul className="space-y-2">{assignments.map((item) => <li key={item.subjectId}><div className="font-medium">{locale === "ar" ? item.subjectNameAr : item.subjectNameEn}</div><div className="text-label-sm text-on-surface-variant">{t("teachers")}: {item.teacherName || t("notAssigned")}</div></li>)}</ul> : <p className="text-body-sm text-on-surface-variant">{t("noAssignments")}</p>}</div></details></div> : null}
               <div><span className="block text-label-sm text-on-surface-variant">{t("status")}</span>{row.teacherProfile?.approvalStatus === "PENDING" ? <StatusBadge tone="pending">{t("pendingApproval")}</StatusBadge> : row.isActive ? t("active") : t("inactive")}</div>
               {showAnnouncements ? <div><span className="block text-label-sm text-on-surface-variant">{t("announcements")}</span><button onClick={() => toggleAnnouncements(row)} title={t("announcementsHint")} className="btn btn-outline">{row.announcementsOptOut ? t("announcementsOff") : t("announcementsOn")}</button></div> : null}
-              <div><span className="block text-label-sm text-on-surface-variant">{t("action")}</span>{editButton(row)} {row.teacherProfile?.approvalStatus === "PENDING" ? isAdmin ? <span className="flex flex-wrap items-center gap-2"><input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={t("hourlyRateFor", { name: row.displayName })} placeholder={t("hourlyRate")} value={approveRates[row.id] ?? ""} onChange={(e) => setApproveRates((current) => ({ ...current, [row.id]: e.target.value }))} className="w-28 rounded-lg border border-outline-variant px-2 py-1 text-xs" /><button onClick={() => approveTeacher(row)} className="btn btn-primary px-3 py-1 text-xs">{t("approveTeacher")}</button></span> : <span className="text-label-sm text-on-surface-variant">{t("waitingForAdmin")}</span> : <button onClick={() => toggle(row)} className="btn btn-outline">{row.isActive ? t("deactivate") : t("activate")}</button>}</div>
+              <div><span className="block text-label-sm text-on-surface-variant">{t("action")}</span>{editButton(row)} {row.teacherProfile?.approvalStatus === "PENDING" ? isAdmin ? <span className="flex flex-wrap items-center gap-2"><input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={t("hourlyRateOptional")} placeholder={t("hourlyRateOptional")} value={approveRates[row.id] ?? ""} onChange={(e) => setApproveRates((current) => ({ ...current, [row.id]: e.target.value }))} className="w-28 rounded-lg border border-outline-variant px-2 py-1 text-xs" /><select aria-label={t("rateCurrency")} value={approveCurrencies[row.id] ?? "EGP"} onChange={(e) => setApproveCurrencies((current) => ({ ...current, [row.id]: e.target.value }))} className="w-20 rounded-lg border border-outline-variant px-2 py-1 text-xs"><option value="EGP">EGP</option><option value="USD">USD</option></select><button onClick={() => approveTeacher(row)} className="btn btn-primary px-3 py-1 text-xs">{t("approveTeacher")}</button></span> : <span className="text-label-sm text-on-surface-variant">{t("waitingForAdmin")}</span> : <button onClick={() => toggle(row)} className="btn btn-outline">{row.isActive ? t("deactivate") : t("activate")}</button>}</div>
             </li>;
           })}
         </ul>

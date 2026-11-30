@@ -13,6 +13,23 @@
 # testing
 /coverage
 /tests
+!/tests/
+/tests/*
+!/tests/supervisor-change-requests.test.ts
+!/tests/session-policy.test.ts
+!/tests/session-cookie-expiry.test.ts
+!/tests/login-form.test.tsx
+!/tests/login-throttle.test.ts
+!/tests/payroll-rate-resolution.test.ts
+!/tests/payroll-rate-date.test.ts
+!/tests/payroll-currency.test.ts
+!/tests/reports-approval-rate.test.ts
+!/tests/admin-teacher-rate-routes.test.ts
+!/tests/admin-default-teacher-rate-routes.test.ts
+!/tests/admin-payroll-panel.test.tsx
+!/tests/reports-queue-panel.test.tsx
+!/tests/admin-teacher-default-rate.test.ts
+!/tests/admin-profiles-panel.test.tsx
 # next.js
 /.next/
 /out/
@@ -52,6 +69,12 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+/screenshots/
+/e2e/screenshots/
+/e2e/traces/
+*.trace.zip
 
 # E2E per-run files (fixture ids, signed-in browser states, server log)
 /e2e/.run/
+/e2e/tmp/
+/tests/tmp/

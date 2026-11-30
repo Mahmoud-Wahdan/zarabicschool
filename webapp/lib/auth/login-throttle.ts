@@ -1,4 +1,9 @@
-import { clearFailures, isBlocked, recordFailure } from "../rate-limit";
+import { randomUUID } from "node:crypto";
+import {
+  clearFailures,
+  getFailureStatus,
+  recordFailure,
+} from "../rate-limit";
 import { normalizeUsername } from "../validation/auth";
 
 /**
@@ -25,8 +30,53 @@ const keys = (username: string, ip: string) => {
 };
 
 export function loginBlocked(username: string, ip: string) {
+  return getLoginBlockStatus(username, ip) !== null;
+}
+
+export function getLoginBlockStatus(username: string, ip: string) {
   const key = keys(username, ip);
-  return isBlocked(key.pair) || isBlocked(key.address) || isBlocked(key.username);
+  const buckets = [
+    {
+      key: key.pair,
+      bucket: "username_ip" as const,
+      reason: "USERNAME_AND_IP_FAILURE_THRESHOLD" as const,
+    },
+    {
+      key: key.address,
+      bucket: "ip" as const,
+      reason: "IP_FAILURE_THRESHOLD" as const,
+    },
+    {
+      key: key.username,
+      bucket: "username" as const,
+      reason: "USERNAME_FAILURE_THRESHOLD" as const,
+    },
+  ].flatMap(({ key: bucketKey, bucket, reason }) => {
+    const status = getFailureStatus(bucketKey);
+    return status
+      ? [{
+          bucket,
+          reason,
+          failedAttempts: status.failedAttempts,
+          remainingLockoutMs: status.remainingMs,
+        }]
+      : [];
+  });
+
+  return buckets.length > 0
+    ? { blocked: true as const, buckets }
+    : null;
+}
+
+export function logLoginBlock(
+  event: "[AUTH] LOGIN_BLOCKED" | "[AUTH] USER_BLOCKED",
+  status: NonNullable<ReturnType<typeof getLoginBlockStatus>>,
+) {
+  console.warn(event, {
+    requestId: randomUUID(),
+    reason: "AUTH_THROTTLE_BUCKET_ACTIVE",
+    buckets: status.buckets,
+  });
 }
 
 export function recordLoginFailure(username: string, ip: string) {

@@ -8,6 +8,8 @@
 > **Labels:** CONFIRMED (owner decided) / PROPOSAL (suggested, not yet accepted) / OPEN (undecided, do not invent) / ASSUMPTION (must be verified).
 > Section numbers are stable — INSTRUCTIONS.md references them. Do not renumber.
 > **Current work mode (2026-10-18):** implementation sessions run with "implement first, test after": NO tests are run or written until the owner authorizes the test loop; agents report "implemented, not verified" and never claim done/secure until the owner verifies in the browser.
+>
+> **Scope and policy addendum (2026-11-30):** the owner approved the free-trial lesson workflow and its eligibility, request, scheduling, attendance, credit/payroll, cancellation, conversion and account-provisioning rules. This supersedes the 2026-10-27 D15 decision. The detailed rules are in `docs/context/BUSINESS_RULES.md`; technical implementation and additive migration decisions are in the Free Trial spec/plan.
 
 ---
 

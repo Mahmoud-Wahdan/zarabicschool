@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { getStudentFinanceStatus } from "../../../../lib/billing/student-finance-status";
 import { requireApiRoles } from "../../../../lib/dal";
+import { createCustomTeacherRate } from "../../../../lib/payroll/rates";
 import { isPhase7FollowupReady } from "../../../../lib/phase7/readiness";
 import { prisma } from "../../../../lib/prisma";
 import {
@@ -208,12 +209,9 @@ export async function POST(request: Request) {
   if (type === "student" && "isAdult" in input && !input.isAdult && !("guardianId" in input && input.guardianId)) {
     return NextResponse.json({ error: { code: "GUARDIAN_REQUIRED", message: "A minor student needs a guardian." } }, { status: 400 });
   }
-  // D9 / D38: the Admin adds a teacher with a rate (approved); a Supervisor adds one
-  // without a rate → PENDING and inactive (cannot log in) until the Admin approves.
+  // Admins may optionally assign a custom rate; otherwise the academy default
+  // applies. Supervisors still create inactive teachers pending Admin approval.
   const teacherRate = type === "teacher" && "rate" in input ? input.rate : undefined;
-  if (type === "teacher" && user.role === "ADMIN" && !teacherRate) {
-    return NextResponse.json({ error: { code: "RATE_REQUIRED", message: "A teacher added by the Admin needs a rate." } }, { status: 400 });
-  }
   if (type === "teacher" && user.role !== "ADMIN" && teacherRate) {
     return NextResponse.json({ error: { code: "FORBIDDEN", message: "Only the Admin sets a teacher's rate." } }, { status: 403 });
   }
@@ -244,8 +242,13 @@ export async function POST(request: Request) {
         select: { id: true, username: true, displayName: true, role: true, isActive: true, teacherProfile: { select: { id: true } } },
       });
       if (account.teacherProfile && teacherRate) {
-        await tx.teacherRate.create({
-          data: { academyId: user.academyId, teacherId: account.teacherProfile.id, hourlyRateMinor: teacherRate.hourlyRateMinor, currency: teacherRate.currency, effectiveFrom: new Date(teacherRate.effectiveFrom), createdById: user.id },
+        await createCustomTeacherRate(tx, {
+          academyId: user.academyId,
+          teacherId: account.teacherProfile.id,
+          hourlyRateMinor: teacherRate.hourlyRateMinor,
+          currency: teacherRate.currency,
+          effectiveFrom: new Date(teacherRate.effectiveFrom),
+          createdById: user.id,
         });
       }
       if (account.teacherProfile && pendingTeacher) {

@@ -80,6 +80,7 @@ export default function LoginForm({
         redirect: false,
         username: parsed.data.username,
         password: parsed.data.password,
+        rememberMe: formData.get("rememberMe") === "on" ? "true" : "false",
       });
 
       if (!result || result.error || !result.ok) {
@@ -243,6 +244,19 @@ export default function LoginForm({
           </p>
         )}
       </div>
+
+      <label
+        htmlFor="rememberMe"
+        className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-body-sm font-medium text-on-surface"
+      >
+        <input
+          id="rememberMe"
+          name="rememberMe"
+          type="checkbox"
+          className="size-4 shrink-0 accent-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+        />
+        <span>{t("rememberMe")}</span>
+      </label>
 
       {formError ? (
         <div

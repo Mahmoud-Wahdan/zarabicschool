@@ -5,18 +5,19 @@ import { z } from "zod";
 import { generateTemporaryPassword } from "../../../../../../lib/credentials";
 import { requireApiRole } from "../../../../../../lib/dal";
 import { getMessagingProvider } from "../../../../../../lib/messaging/provider";
+import { createCustomTeacherRate } from "../../../../../../lib/payroll/rates";
 import { prisma } from "../../../../../../lib/prisma";
 import { errorResponse, isUuidParam, requireSameOrigin } from "../../../../../../lib/request";
 import { teacherInitialRateSchema } from "../../../../../../lib/validation/management";
 
 export const runtime = "nodejs";
 
-const approveSchema = z.object({ rate: teacherInitialRateSchema });
+const approveSchema = z.object({ rate: teacherInitialRateSchema.optional() });
 
 /**
  * POST /api/admin/teachers/[id]/approve — Admin only (S-02, D9/D38): a PENDING
- * teacher (added by a Supervisor) gets the rate, becomes APPROVED and active, and
- * receives fresh credentials (a new temporary password, change on first login).
+ * teacher becomes APPROVED and active, optionally receives a custom rate, and
+ * gets fresh credentials (a new temporary password, change on first login).
  * The password is never stored in plain text, logged, or returned.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid teacher identifier.");
   const parsed = approveSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "A valid rate is required to approve a teacher.");
+  if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "The optional custom rate is invalid.");
   const teacher = await prisma.teacher.findFirst({
     where: { id, academyId: user.academyId },
     select: { id: true, approvalStatus: true, user: { select: { id: true, username: true, phone: true } } },
@@ -45,9 +46,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       data: { approvalStatus: "APPROVED", approvedById: user.id, approvedAt: now },
     });
     if (moved.count === 0) return false;
-    await tx.teacherRate.create({
-      data: { academyId: user.academyId, teacherId: teacher.id, hourlyRateMinor: rate.hourlyRateMinor, currency: rate.currency, effectiveFrom: new Date(rate.effectiveFrom), createdById: user.id },
-    });
+    if (rate) {
+      await createCustomTeacherRate(tx, {
+        academyId: user.academyId,
+        teacherId: teacher.id,
+        hourlyRateMinor: rate.hourlyRateMinor,
+        currency: rate.currency,
+        effectiveFrom: new Date(rate.effectiveFrom),
+        createdById: user.id,
+      });
+    }
     await tx.user.update({
       where: { id: teacher.user.id },
       data: { isActive: true, passwordHash, mustChangePassword: true, passwordSetById: user.id, passwordSetAt: now },

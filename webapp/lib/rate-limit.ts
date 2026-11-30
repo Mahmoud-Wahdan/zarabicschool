@@ -60,6 +60,19 @@ export function isBlocked(key: string) {
   return bucket !== undefined && bucket.blockedUntil > Date.now();
 }
 
+export function getFailureStatus(key: string) {
+  const bucket = failures.get(key);
+  if (!bucket) return null;
+
+  const remainingMs = bucket.blockedUntil - Date.now();
+  if (remainingMs <= 0) return null;
+
+  return {
+    failedAttempts: bucket.count,
+    remainingMs,
+  };
+}
+
 export function clearFailures(key: string) {
   failures.delete(key);
 }

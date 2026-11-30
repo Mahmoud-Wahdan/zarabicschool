@@ -8,7 +8,8 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { toInternationalDigits } from "./messaging/phone";
 import { prisma } from "./prisma";
 import {
-  loginBlocked,
+  getLoginBlockStatus,
+  logLoginBlock,
   recordLoginFailure,
   recordLoginSuccess,
 } from "./auth/login-throttle";
@@ -17,6 +18,11 @@ import {
   loginSchema,
   normalizeUsername,
 } from "./validation/auth";
+import {
+  encodeSessionJwt,
+  getSessionMaxAge,
+  REMEMBERED_SESSION_MAX_AGE_SECONDS,
+} from "./auth/session-policy";
 
 export type SessionRole =
   | "ADMIN"
@@ -35,6 +41,7 @@ declare module "next-auth" {
       role: SessionRole;
       username: string;
       mustChangePassword: boolean;
+      rememberMe?: boolean;
     };
   }
 
@@ -43,6 +50,7 @@ declare module "next-auth" {
     role: SessionRole;
     username: string;
     mustChangePassword: boolean;
+    rememberMe?: boolean;
   }
 }
 
@@ -52,6 +60,8 @@ declare module "next-auth/jwt" {
     role?: SessionRole;
     username?: string;
     mustChangePassword?: boolean;
+    rememberMe?: boolean;
+    authSessionExpiresAt?: number;
   }
 }
 
@@ -60,7 +70,10 @@ export const authOptions: NextAuthOptions = {
 
   session: {
     strategy: "jwt",
-    maxAge: 8 * 60 * 60,
+    maxAge: REMEMBERED_SESSION_MAX_AGE_SECONDS,
+  },
+  jwt: {
+    encode: encodeSessionJwt,
   },
 
   pages: {
@@ -74,6 +87,10 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         username: {
           label: "Username",
+          type: "text",
+        },
+        rememberMe: {
+          label: "Remember me",
           type: "text",
         },
         password: {
@@ -91,10 +108,12 @@ export const authOptions: NextAuthOptions = {
         }
 
         const { username, password } = parsed.data;
+        const rememberMe = credentials?.rememberMe === "true";
         const ip = getClientIp(req.headers);
 
-        if (loginBlocked(username, ip)) {
-          console.warn("[AUTH] LOGIN_BLOCKED");
+        const loginBlock = getLoginBlockStatus(username, ip);
+        if (loginBlock) {
+          logLoginBlock("[AUTH] LOGIN_BLOCKED", loginBlock);
           return null;
         }
 
@@ -142,9 +161,12 @@ export const authOptions: NextAuthOptions = {
 
         const user = matches.length === 1 ? matches[0] : null;
 
-        if (user && loginBlocked(user.username, ip)) {
-          console.warn("[AUTH] USER_BLOCKED");
-          return null;
+        if (user) {
+          const userBlock = getLoginBlockStatus(user.username, ip);
+          if (userBlock) {
+            logLoginBlock("[AUTH] USER_BLOCKED", userBlock);
+            return null;
+          }
         }
 
         if (!user || !user.isActive) {
@@ -184,6 +206,7 @@ export const authOptions: NextAuthOptions = {
           username: user.username,
           mustChangePassword: user.mustChangePassword,
           sessionVersion: user.sessionVersion,
+          rememberMe,
         };
       },
     }),
@@ -196,7 +219,15 @@ export const authOptions: NextAuthOptions = {
         token.username = user.username;
         token.mustChangePassword = user.mustChangePassword;
         token.sessionVersion = user.sessionVersion;
+        token.rememberMe = user.rememberMe === true;
       }
+
+      const maxAge = getSessionMaxAge(
+        typeof token.role === "string" ? token.role : undefined,
+        token.rememberMe === true,
+        token.mustChangePassword === true,
+      );
+      token.authSessionExpiresAt = Date.now() + maxAge * 1000;
 
       return token;
     },
@@ -208,6 +239,16 @@ export const authOptions: NextAuthOptions = {
       session.user.mustChangePassword =
         token.mustChangePassword ?? false;
       session.user.sessionVersion = token.sessionVersion ?? 0;
+      session.expires = new Date(
+        token.authSessionExpiresAt ??
+          Date.now() +
+            getSessionMaxAge(
+              token.role,
+              token.rememberMe === true,
+              token.mustChangePassword === true,
+            ) *
+              1000,
+      ).toISOString();
 
       return session;
     },

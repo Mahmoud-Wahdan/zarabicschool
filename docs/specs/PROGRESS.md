@@ -2,7 +2,23 @@
 
 > **Protocol:** Always read this file first in any new session. After completing any meaningful chunk of work, update the status table and the current phase's spec file. Never regenerate this file from scratch — extend it.
 >
-> Last updated: 2026-10-29
+> Last updated: 2026-11-30
+
+## 2026-12-01 SUP-01 verification and Free Trial planning
+
+- SUP-01 was implemented in the original repository after transfer from `feature/free-trial-workflow`: academy-scoped pending `SessionChangeRequest` count, distinct localized Supervisor action, and regression tests.
+- Status: **IMPLEMENTED — AVAILABLE CHECKS PASSED — E2E VERIFICATION PENDING.**
+- Verified from the original checkout: focused Jest 1/1 with dummy `DATABASE_URL` and `TEST_ALLOWED_DB_HOST=127.0.0.1` (mocked DB call; no database service listening), changed-file ESLint, `git diff --check`, `npm run db:generate`, `npm run dev:clean`, and `npm run typecheck`.
+- E2E remains pending: `playwright.config.ts` references missing `e2e/support/global-setup.ts` and `global-teardown.ts`; the historical fixture is unsafe to reuse unchanged (ambient DB URL, writes to the seed academy, missing helper). No isolated local PostgreSQL fixture/service is available. `.env` points to remote Supabase and was not used for tests.
+- Corrected the transferred Supervisor E2E's corrupted Arabic accessible-name string to the current locale value; browser verification remains blocked by the infrastructure above.
+- Static locale assertion, targeted ESLint, `npm run typecheck`, `git diff --check`, and edited-file whitespace scan pass for that correction. This does not substitute for Playwright.
+- Completed Free Trial spec/plan and Data Integrity spec/preliminary plan. Free Trial Task 1 is blocked before implementation because existing Student provisioning can create duplicates and no safe identity-match policy is defined. No Trial schema, migration, helper, route, or test code was added. See `.superpowers/sdd/2026-11-30-free-trial-implementation/task-1-report.md`.
+- The existing registered-user rule is unchanged. Do not infer identity from household-shared contact data or automatically reuse/merge/delete accounts. Broader Data Integrity implementation remains deferred until trial verification and separate authorization.
+- Exact evidence and current workspace details are in `docs/context/CURRENT_STATE.md` and `.superpowers/sdd/2026-11-30-supervisor-reschedule-queue/`.
+
+## 2026-11-30 Takeover planning
+
+Initial takeover planning and historical repository evidence are tracked in [`docs/context/CURRENT_STATE.md`](../context/CURRENT_STATE.md). The master plan is [`docs/superpowers/plans/2026-11-30-zarabicschool-project-takeover.md`](../superpowers/plans/2026-11-30-zarabicschool-project-takeover.md). The initial audit preceded SUP-01 transfer and the current verification; historical phase verification below predates current branch changes.
 
 ## Phase Status
 
@@ -363,3 +379,39 @@ Brand alignment pass on 2026-10-06: reconciled the Context with the supplied log
 ## Post-delivery SaaS roadmap
 
 Documented only for now: multi-academy onboarding and billing, tenant administration, RLS and tenant switching, tenant-scoped uniqueness, provider configuration, and an optional future Zoom verification layer. No current phase creates tasks for this roadmap.
+
+## 2026-11-30 Remember Me
+
+- Implemented the optional unchecked-by-default login checkbox (`Remember me` / `تذكرني`), role-aware session policy and JWT/cookie/session expiry alignment. Existing account activation, `sessionVersion`, password-change revocation, deactivation and logout checks remain in place.
+- Session policy: 8 hours by default; 30 days only for opted-in TEACHER/STUDENT/GUARDIAN accounts not requiring a password change; ADMIN, SUPERVISOR and unknown-role sessions remain 8 hours.
+- Verification from `webapp/`: focused Jest 4 suites/22 tests passed; full Jest 14 suites/80 tests passed; `npm run typecheck`, changed-file ESLint, `npm run build` and `git diff --check` passed. Test database URL was explicitly localhost-only.
+- Playwright remains pending: the configured global setup/teardown files are missing, the main config loads `.env` which points at remote Supabase, and its server command uses unavailable `sh`. No browser run or production database access occurred.
+- Next priority: investigate the exact `[AUTH] LOGIN_BLOCKED` condition and confirmed device-specific cause. Free Trial/Data Integrity remain paused; no push or deployment.
+
+## 2026-11-30 LOGIN_BLOCKED investigation
+
+- `[AUTH] LOGIN_BLOCKED` at `webapp/lib/auth.ts` is emitted when any in-memory throttle bucket is active before database lookup/password verification; `[AUTH] USER_BLOCKED` checks the canonical username after lookup. Rules: username+IP, 3 failures/15m then 15m lockout; IP, 20/10m then 10m lockout; username across IPs, 50/60m then 15m lockout.
+- Added diagnostics on both paths: generated UUID request ID, fixed bucket/reason labels, failed-attempt count and remaining lockout milliseconds. Logger receives only these safe fields. Passwords, tokens, cookies, raw IPs, full usernames/emails/phones and request bodies are not logged. Rate-limit behavior and keys were not changed.
+- `getClientIp` selects the configured `TRUSTED_PROXY_HOPS` entry from the right of X-Forwarded-For (1–5; default 1), then `x-real-ip`, then `"unknown"`. Vercel docs identify XFF as the client public IP and say x-vercel-forwarded-for is equivalent; this helper does not directly read the latter. Shared egress or missing supported IP headers can make unrelated users share the IP bucket; username bucket intentionally spans IPs; process-local maps are not shared across Vercel instances.
+- Tests cover all three scopes, shared and unknown IP, XFF/x-real-ip derivation, normalization, simultaneous blocks, expiration/countdown and redacted UUID diagnostics. Final verification: full Jest 15 suites/88 tests passed; focused throttle Jest 1 suite/8 tests passed; TypeScript, targeted ESLint, production build and `git diff --check` passed.
+- Actual deployment headers/environment and previous active bucket remain unavailable; the mobile-specific cause is still not confirmed. Changes are local/uncommitted and await deployment approval. No production logs/data accessed, no push/deployment; do not relax limits. Free Trial remains paused.
+
+## 2026-11-30 Authentication hotfix deployment preflight
+
+- Owner approved production deployment of Remember Me and privacy-safe authentication diagnostics. Preflight confirmed production `main` at `43b2eb32036e6d148c51fd298df9269eea803e18`; active branch `remove_overTime_addsomeFetueres` at `43f0cd0621ba9b65ed4a702aaeff5ebce361ab0d` diverges (3 main-only / 35 active-only commits).
+- Current auth implementation depends on `sessionVersion`, absent from production `main`'s Prisma schema/auth baseline. The current branch is not a safe isolated production hotfix.
+- Deployment guide states pushes to `main` deploy both Vercel and Railway. No local Vercel CLI, linked `.vercel` project, or Vercel-only deployment route was found. Because the auth changes do not require Railway, no push/deployment was attempted.
+- Fresh checks on the active checkout: full Jest 15 suites/88 tests, TypeScript, targeted ESLint, production build, and `git diff --check` passed. These do not validate the production-main baseline. No migrations or new environment variables are required by the auth changes.
+- `.gitignore` now ignores generated screenshot, trace and temporary-test output while preserving permanent test source files; matching paths and `.env.test.local` were checked with `git check-ignore`.
+- No auth commit, push, deployment, production bilingual login check, or production health check was performed. Next: establish a Vercel-only release path, port and verify against `main` without unrelated changes, then complete production checks. Free Trial and Data Integrity remain paused.
+
+## 2026-11-30 Default Teacher Rate — verification update
+
+- Active workspace/branch/HEAD: `G:\programming\zarabicschool`, `remove_overTime_addsomeFetueres`, `43f0cd0621ba9b65ed4a702aaeff5ebce361ab0d`; no commit or new worktree. Unrelated existing work remains untouched.
+- Completed the optional custom-rate path for Admin teacher creation and pending-teacher approval. A blank custom rate uses the applicable academy default; an invalid supplied amount is rejected. Added an API regression test for no-custom creation/approval and invalid input, with verified red/green behavior for the creation case. Updated matching English/Arabic labels and guidance.
+- Review follow-up fixed pending teacher earnings overcount by deduplicating group reports and excluding sessions already present in the teacher's `SESSION_CREDIT` ledger; pending-teacher approval now preserves the selected EGP/USD custom-rate currency. Regression tests also cover Admin optional-rate creation/approval, invalid supplied rates, and Supervisor rejection of rate submission.
+- Fresh focused verification: 10 Jest suites / 44 tests passed. Full Jest: 25 suites / 132 tests passed. Both ran with a dummy localhost-only `DATABASE_URL` and `TEST_ALLOWED_DB_HOST=localhost`; tests use mocked Prisma and do not require or connect to a PostgreSQL service.
+- Fresh checks passed: `npm run typecheck`; targeted ESLint on teacher payroll, Admin profile/API/validation, and tests; `npx prisma validate`; `npm run build`; JSON key parity for `payroll`, `adminDash`, `reportsQueue`, and `management`; and `git diff --check`.
+- Code review is resolved with no remaining material issue. The reviewer noted a possible brief stale display if another approval creates a credit after the page reads the ledger; this is display-only and does not affect exactly-once settlement. No PostgreSQL migration execution, database-backed existing-row preservation, transaction rollback/retry or concurrency test, or Playwright verification was completed. No production database, migration, push, or deployment was used.
+- Migration `20261130171500_default_teacher_hourly_rate` is still required before release. Admin must explicitly configure the actual academy rate, currency, and effective date after migration; only unpaid sessions may be covered by an explicitly chosen historical date. Never recalculate approved earnings.
+- Free Trial and Data Integrity remain paused. Retain PostgreSQL/Playwright checks as release blockers before closing PAY-05/PAY-06 or resuming paused work.

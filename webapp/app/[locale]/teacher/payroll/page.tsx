@@ -5,7 +5,11 @@ import EmptyState from "../../../_components/ui/empty-state";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { entryCategory } from "../../../../lib/payroll/adjustments";
-import { creditAmountMinor } from "../../../../lib/payroll/rates";
+import {
+  estimatePendingEarnings,
+  getRatesForSessions,
+  getUncreditedPendingSessions,
+} from "../../../../lib/payroll/rates";
 import { formatMoney } from "../../../../lib/payments/format";
 import { formatSessionDateTime } from "../../../../lib/schedules/display";
 import PageHeader from "../../../_components/ui/page-header";
@@ -17,7 +21,7 @@ export async function generateMetadata() {
 
 /**
  * Teacher payroll (own data only): approved earnings per currency from the
- * append-only PayrollLedger, the pending-approval estimate (submitted reports ×
+ * append-only PayrollLedger, the pending-approval estimate (uncredited sessions ×
  * the effective rate), and the ledger history. Supervisor/Admin amounts never
  * appear here to anyone else, and the teacher never sees other teachers' rows.
  */
@@ -29,7 +33,7 @@ export default async function TeacherPayrollPage() {
     select: { id: true },
   });
 
-  const [entries, pendingReports, currentRate] = teacher
+  const [entries, pendingReports] = teacher
     ? await Promise.all([
         prisma.payrollLedger.findMany({
           where: { academyId: user.academyId, teacherId: teacher.id },
@@ -55,50 +59,84 @@ export default async function TeacherPayrollPage() {
           select: { sessionId: true, session: { select: { durationMinutes: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } } },
           take: 50,
         }),
-        prisma.teacherRate.findFirst({
-          where: { teacherId: teacher.id, effectiveFrom: { lte: new Date() } },
-          orderBy: { effectiveFrom: "desc" },
-          select: { hourlyRateMinor: true, currency: true },
-        }),
       ])
-    : [[], [], null];
+    : [[], []];
 
   const balanceByCurrency = new Map<string, number>();
   for (const entry of entries) {
     balanceByCurrency.set(entry.currency, (balanceByCurrency.get(entry.currency) ?? 0) + entry.amountMinor);
   }
-  const pendingByCurrency = new Map<string, number>();
-  if (currentRate) {
-    for (const report of pendingReports) {
-      const amount = creditAmountMinor(report.session.durationMinutes, currentRate.hourlyRateMinor);
-      pendingByCurrency.set(currentRate.currency, (pendingByCurrency.get(currentRate.currency) ?? 0) + amount);
-    }
+  let pendingByCurrency = new Map<string, number>();
+  let pendingWithoutRate = 0;
+  if (teacher) {
+    const pendingSessionIds = [...new Set(pendingReports.map((report) => report.sessionId))];
+    const creditedSessions = pendingSessionIds.length
+      ? await prisma.payrollLedger.findMany({
+          where: {
+            academyId: user.academyId,
+            teacherId: teacher.id,
+            entryType: "SESSION_CREDIT",
+            sessionId: { in: pendingSessionIds },
+          },
+          select: { sessionId: true },
+        })
+      : [];
+    const creditedSessionIds = new Set(
+      creditedSessions.flatMap((entry) => entry.sessionId ? [entry.sessionId] : []),
+    );
+    const pendingSessions = getUncreditedPendingSessions(
+      pendingReports.map((report) => ({
+        sessionId: report.sessionId,
+        durationMinutes: report.session.durationMinutes,
+        scheduledStart: report.session.scheduledStart,
+      })),
+      creditedSessionIds,
+    );
+    const pendingRates = await getRatesForSessions(
+      prisma,
+      user.academyId,
+      teacher.id,
+      pendingSessions.map((session) => session.scheduledStart),
+    );
+    const pending = estimatePendingEarnings(
+      pendingSessions,
+      pendingRates,
+    );
+    pendingByCurrency = pending.byCurrency;
+    pendingWithoutRate = pending.unavailableCount;
   }
 
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
+  const currencies = [...new Set([...balanceByCurrency.keys(), ...pendingByCurrency.keys()])];
 
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
       <PageHeader title={t("teacherTitle")} subtitle={t("teacherSubtitle")} />
 
       <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[...balanceByCurrency.entries()].map(([currency, total]) => (
-          <div key={currency} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-            <h2 className="text-sm font-semibold text-primary">{t("balanceLabel")} ({currency})</h2>
-            <p className="mt-2 text-2xl font-bold">{formatMoney(total, currency, locale)}</p>
-            {pendingByCurrency.get(currency) ? (
-              <p className="mt-1 text-label-sm text-on-surface-variant">
-                {t("pendingLabel")}: {formatMoney(pendingByCurrency.get(currency) ?? 0, currency, locale)}
-              </p>
-            ) : null}
-          </div>
-        ))}
-        {balanceByCurrency.size === 0 ? (
+        {currencies.map((currency) => {
+          const total = balanceByCurrency.get(currency) ?? 0;
+          return (
+            <div key={currency} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
+              <h2 className="text-sm font-semibold text-primary">{t("balanceLabel")} ({currency})</h2>
+              <p className="mt-2 text-2xl font-bold">{formatMoney(total, currency, locale)}</p>
+              {pendingByCurrency.get(currency) ? (
+                <p className="mt-1 text-label-sm text-on-surface-variant">
+                  {t("pendingLabel")}: {formatMoney(pendingByCurrency.get(currency) ?? 0, currency, locale)}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+        {currencies.length === 0 ? (
           <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5 sm:col-span-2 lg:col-span-3">
             <EmptyState icon="payments" title={t("balanceLabel")} description={t("emptyLedger")} />
           </div>
         ) : null}
       </section>
+      {pendingWithoutRate > 0 ? (
+        <p className="mt-3 text-body-sm text-on-surface-variant">{t("pendingRateUnavailable")}</p>
+      ) : null}
 
       <section className="mt-6 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
         <h2 className="font-semibold text-primary">{t("ledgerTitle")}</h2>

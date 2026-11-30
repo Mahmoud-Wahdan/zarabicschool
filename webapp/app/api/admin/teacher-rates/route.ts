@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 
 import { requireApiRoles } from "../../../../lib/dal";
+import { createCustomTeacherRate } from "../../../../lib/payroll/rates";
 import { prisma } from "../../../../lib/prisma";
+import { Prisma } from "../../../../generated/prisma/client";
 import { teacherRateCreateSchema } from "../../../../lib/validation/financial";
 import { requireSameOrigin } from "../../../../lib/request";
 
 /**
- * Admin-only effective-dated teacher rates (CONTEXT §7: rate storage = the
- * TeacherRates table; one currency per teacher). A session is paid with the row
- * whose effective_from <= the session's scheduled start.
+ * Admin-only custom rates. The effective-dated policy event is written atomically
+ * with its rate so session settlement always observes a complete policy.
  */
 export async function GET() {
   const { user, error } = await requireApiRoles(["ADMIN"]);
@@ -44,24 +45,22 @@ export async function POST(request: Request) {
     select: { id: true },
   });
   if (!teacher) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Teacher not found." } }, { status: 404 });
-  // One rate per teacher per effective instant (UNIQUE teacher_id, effective_from).
-  const duplicate = await prisma.teacherRate.findFirst({
-    where: { teacherId: teacher.id, effectiveFrom: new Date(parsed.data.effectiveFrom) },
-    select: { id: true },
-  });
-  if (duplicate) {
-    return NextResponse.json({ error: { code: "RATE_ALREADY_EXISTS", message: "A rate with this effective date already exists." } }, { status: 409 });
+  try {
+    const rate = await prisma.$transaction((tx) =>
+      createCustomTeacherRate(tx, {
+        academyId: user.academyId,
+        teacherId: teacher.id,
+        hourlyRateMinor: parsed.data.hourlyRateMinor,
+        currency: parsed.data.currency,
+        effectiveFrom: new Date(parsed.data.effectiveFrom),
+        createdById: user.id,
+      }),
+    );
+    return NextResponse.json({ data: { ...rate, teacherId: teacher.id } }, { status: 201 });
+  } catch (cause) {
+    if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === "P2002") {
+      return NextResponse.json({ error: { code: "RATE_ALREADY_EXISTS", message: "A rate with this effective date already exists." } }, { status: 409 });
+    }
+    throw cause;
   }
-  const rate = await prisma.teacherRate.create({
-    data: {
-      academyId: user.academyId,
-      teacherId: teacher.id,
-      hourlyRateMinor: parsed.data.hourlyRateMinor,
-      currency: parsed.data.currency,
-      effectiveFrom: new Date(parsed.data.effectiveFrom),
-      createdById: user.id,
-    },
-    select: { id: true, teacherId: true, hourlyRateMinor: true, currency: true, effectiveFrom: true },
-  });
-  return NextResponse.json({ data: rate }, { status: 201 });
 }

@@ -7,6 +7,7 @@ import PageHeader from "../../_components/ui/page-header";
 import { ActionRow, TodayCard } from "../../_components/dashboard/ops-sections";
 import { Link } from "../../../i18n/navigation";
 import { requireRole } from "../../../lib/dal";
+import { prisma } from "../../../lib/prisma";
 import { getAdminActionCounts, getMonthMoney } from "../../../lib/dashboard/admin-overview";
 import { calendarPeriod, getOperationsCalendar } from "../../../lib/dashboard/calendar-range";
 import { parseMonthParam, parseView } from "../../../lib/calendar/month";
@@ -35,13 +36,18 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const view = parseView(params.view);
   const month = parseMonthParam(params.month, now, viewerZone);
   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
-  const [revenue, actions, money, flagCounts, calendar] = await Promise.all([
+  const [revenue, actions, money, flagCounts, calendar, currentDefaultRate] = await Promise.all([
     getEgpRevenue(user.academyId, revenuePeriod, now, viewerZone),
     getAdminActionCounts(user.academyId),
     getMonthMoney(user.academyId, now, viewerZone),
     // Late SESSION-report flags; missing monthly reports counted separately (owner 2026-10-27).
     getTeacherFlagCounts(user.academyId),
     getOperationsCalendar(user.academyId, period.range, now, viewerZone),
+    prisma.academyTeacherRate.findFirst({
+      where: { academyId: user.academyId, effectiveFrom: { lte: now } },
+      orderBy: { effectiveFrom: "desc" },
+      select: { id: true },
+    }),
   ]);
   const monthName = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: viewerZone, month: "long", year: "numeric" }).format(now);
   const actionTotal = actions.reports + actions.applications + actions.sessionRequests + actions.complaints;
@@ -69,6 +75,15 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </>
         }
       />
+
+      {!currentDefaultRate ? (
+        <section className="mt-4 flex flex-col gap-3 rounded-xl border border-error bg-error-container p-4 text-on-error-container sm:flex-row sm:items-center sm:justify-between" role="alert">
+          <p className="font-semibold">{t("defaultTeacherRateMissing")}</p>
+          <Link href="/admin/payroll#teacher-rate-settings" className="btn btn-primary shrink-0">
+            {t("configureTeacherRate")}
+          </Link>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <TodayCard sessions={calendar.todaySessions} now={now} />

@@ -79,3 +79,14 @@ export const teacherRateCreateSchema = z.object({
   currency: currencySchema,
   effectiveFrom: isoDateTime,
 });
+
+export const academyTeacherRateCreateSchema = z.object({
+  hourlyRateMinor: z.number().int().positive().max(100_000_000),
+  currency: currencySchema,
+  effectiveFrom: isoDateTime,
+}).strict();
+
+export const teacherRatePolicyCreateSchema = z.object({
+  teacherId: z.guid(),
+  effectiveFrom: isoDateTime,
+}).strict();

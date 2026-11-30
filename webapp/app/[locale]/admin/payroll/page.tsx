@@ -22,6 +22,7 @@ export async function generateMetadata() {
 export default async function AdminPayrollPage() {
   const user = await requireRole("ADMIN");
   const [t, locale] = await Promise.all([getTranslations("payroll"), getLocale()]);
+  const now = new Date();
 
   const teachers = await prisma.teacher.findMany({
     where: { academyId: user.academyId },
@@ -30,7 +31,7 @@ export default async function AdminPayrollPage() {
   });
   const teacherNames = new Map(teachers.map((teacher) => [teacher.id, teacher.user.displayName]));
 
-  const [balances, ledger, rates] = await Promise.all([
+  const [balances, ledger, rates, defaultRateHistory, policyHistory] = await Promise.all([
     prisma.payrollLedger.groupBy({
       by: ["teacherId", "currency"],
       where: { academyId: user.academyId },
@@ -57,13 +58,59 @@ export default async function AdminPayrollPage() {
       orderBy: { effectiveFrom: "desc" },
       select: { id: true, teacherId: true, hourlyRateMinor: true, currency: true, effectiveFrom: true },
     }),
+    prisma.academyTeacherRate.findMany({
+      where: { academyId: user.academyId },
+      orderBy: { effectiveFrom: "desc" },
+      select: { id: true, hourlyRateMinor: true, currency: true, effectiveFrom: true },
+    }),
+    prisma.teacherRatePolicyEvent.findMany({
+      where: { academyId: user.academyId },
+      orderBy: { effectiveFrom: "desc" },
+      select: {
+        id: true,
+        teacherId: true,
+        policyType: true,
+        effectiveFrom: true,
+        teacherRate: { select: { id: true, hourlyRateMinor: true, currency: true, effectiveFrom: true } },
+      },
+    }),
   ]);
-  const latestRateByTeacher = new Map<string, { hourlyRateMinor: number; currency: string; effectiveFrom: Date }>();
-  for (const rate of rates) {
-    if (!latestRateByTeacher.has(rate.teacherId)) {
-      latestRateByTeacher.set(rate.teacherId, { hourlyRateMinor: rate.hourlyRateMinor, currency: rate.currency, effectiveFrom: rate.effectiveFrom });
+  const applicableDefaultRate = defaultRateHistory.find((rate) => rate.effectiveFrom <= now) ?? null;
+  const latestPolicyByTeacher = new Map<string, (typeof policyHistory)[number]>();
+  for (const policy of policyHistory) {
+    if (policy.effectiveFrom <= now && !latestPolicyByTeacher.has(policy.teacherId)) {
+      latestPolicyByTeacher.set(policy.teacherId, policy);
     }
   }
+  const ratesByTeacher = new Map<string, typeof rates>();
+  for (const rate of rates) {
+    const history = ratesByTeacher.get(rate.teacherId) ?? [];
+    history.push(rate);
+    ratesByTeacher.set(rate.teacherId, history);
+  }
+  const policiesByTeacher = new Map<string, typeof policyHistory>();
+  for (const policy of policyHistory) {
+    const history = policiesByTeacher.get(policy.teacherId) ?? [];
+    history.push(policy);
+    policiesByTeacher.set(policy.teacherId, history);
+  }
+  const teachersForPanel = teachers.map((teacher) => {
+    const policy = latestPolicyByTeacher.get(teacher.id);
+    const customRate = policy?.policyType === "CUSTOM" ? policy.teacherRate : null;
+    const currentRate = customRate
+      ? { hourlyRateMinor: customRate.hourlyRateMinor, currency: customRate.currency, source: "TEACHER_CUSTOM" as const }
+      : applicableDefaultRate
+        ? { hourlyRateMinor: applicableDefaultRate.hourlyRateMinor, currency: applicableDefaultRate.currency, source: "ACADEMY_DEFAULT" as const }
+        : null;
+    return {
+      id: teacher.id,
+      displayName: teacher.user.displayName,
+      currentRate,
+      customRates: ratesByTeacher.get(teacher.id) ?? [],
+      policyHistory: policiesByTeacher.get(teacher.id) ?? [],
+    };
+  });
+  const currentRateByTeacher = new Map(teachersForPanel.map((teacher) => [teacher.id, teacher.currentRate]));
 
   // ---- consistency checks -------------------------------------------------
   const settledAttendedReports = await prisma.report.findMany({
@@ -108,9 +155,9 @@ export default async function AdminPayrollPage() {
               <div key={`${balance.teacherId}-${balance.currency}`} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
                 <p className="text-sm font-semibold">{teacherNames.get(balance.teacherId)}</p>
                 <p className="mt-1 text-lg font-bold">{formatMoney(balance._sum.amountMinor ?? 0, balance.currency, locale)}</p>
-                {latestRateByTeacher.get(balance.teacherId) ? (
+                {currentRateByTeacher.get(balance.teacherId) ? (
                   <p className="mt-1 text-label-sm text-on-surface-variant">
-                    {t("ratesTitle")}: {latestRateByTeacher.get(balance.teacherId)!.hourlyRateMinor}/{locale === "ar" ? "ساعة" : "h"} ({latestRateByTeacher.get(balance.teacherId)!.currency})
+                    {t("currentRateLabel")}: {formatMoney(currentRateByTeacher.get(balance.teacherId)!.hourlyRateMinor, currentRateByTeacher.get(balance.teacherId)!.currency, locale)} / {t("hour")}
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-error">{t("ratesTitle")}: —</p>
@@ -122,7 +169,7 @@ export default async function AdminPayrollPage() {
       </section>
 
       <div className="mt-6">
-        <AdminPayrollPanel teachers={teachers.map((teacher) => ({ id: teacher.id, displayName: teacher.user.displayName }))} timeZone={user.timezone || "Africa/Cairo"} />
+        <AdminPayrollPanel teachers={teachersForPanel} defaultRateHistory={defaultRateHistory} timeZone={user.timezone || "Africa/Cairo"} />
       </div>
 
       <section className="mt-6 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">

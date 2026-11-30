@@ -1,24 +1,49 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 
+import { Link } from "../../../i18n/navigation";
 import AdjustmentsLedger from "./adjustments-ledger";
 
+import { formatMoney } from "../../../lib/payments/format";
+import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
 import { wallClockInputToUtc } from "../../../lib/schedules/recurrence";
 
-type TeacherOption = { id: string; displayName: string };
+type RateRecord = { id: string; hourlyRateMinor: number; currency: string; effectiveFrom: Date | string };
+type PolicyRecord = { id: string; policyType: "CUSTOM" | "ACADEMY_DEFAULT"; effectiveFrom: Date | string };
+type CurrentRate = { hourlyRateMinor: number; currency: string; source: "TEACHER_CUSTOM" | "ACADEMY_DEFAULT" };
+type TeacherOption = {
+  id: string;
+  displayName: string;
+  currentRate?: CurrentRate | null;
+  customRates?: RateRecord[];
+  policyHistory?: PolicyRecord[];
+};
 
 /**
  * Admin-only payroll mutations: effective-dated hourly rates, signed manual
  * adjustments, and payout records. Every entry lands in the append-only
  * PayrollLedger with the acting Admin as created_by — history is never edited.
  */
-export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: TeacherOption[]; timeZone: string }) {
+export default function AdminPayrollPanel({
+  teachers,
+  defaultRateHistory = [],
+  timeZone,
+}: {
+  teachers: TeacherOption[];
+  defaultRateHistory?: RateRecord[];
+  timeZone: string;
+}) {
   const t = useTranslations("payroll");
+  const locale = useLocale();
+  const router = useRouter();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [rate, setRate] = useState({ teacherId: "", hourlyRateMinor: "", currency: "EGP", effectiveFrom: "" });
+  const [rate, setRate] = useState({ teacherId: "", hourlyRate: "", currency: "EGP", effectiveFrom: "" });
+  const [defaultRate, setDefaultRate] = useState({ hourlyRate: "", currency: "EGP", effectiveFrom: "" });
+  const [returnEffectiveFrom, setReturnEffectiveFrom] = useState<Record<string, string>>({});
   const [adjustment, setAdjustment] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "", category: "BONUS" });
   // S-12: the ledger list reloads after each new entry.
   const [ledgerVersion, setLedgerVersion] = useState(0);
@@ -31,6 +56,14 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
     return amount;
   };
   const [disbursement, setDisbursement] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "" });
+
+  function formatEffectiveDate(value: Date | string) {
+    return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+      timeZone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(value));
+  }
 
   // A5: one Idempotency-Key per distinct ledger entry. A retry of the SAME entry
   // (double click, network error) reuses the key, so the server never writes it
@@ -77,23 +110,85 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
 
   return (
     <div className="space-y-6">
+      <section id="teacher-rate-settings" className="z-card scroll-mt-24 rounded-xl p-5">
+        <h2 className="font-semibold text-primary">{t("defaultRateTitle")}</h2>
+        <p className="mt-1 text-body-sm text-on-surface-variant">{t("defaultRateHistoricalNote")}</p>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const hourlyRateMinor = parseMajorAmountToMinor(defaultRate.hourlyRate);
+            if (hourlyRateMinor === null) {
+              setMessage(t("rateInvalid"));
+              return;
+            }
+            if (!window.confirm(t("confirmRateChange"))) return;
+            const ok = await post(
+              "/api/admin/teacher-rates/default",
+              {
+                hourlyRateMinor,
+                currency: defaultRate.currency,
+                effectiveFrom: wallClockInputToUtc(defaultRate.effectiveFrom, timeZone).toISOString(),
+              },
+              t("defaultRateSaved"),
+            );
+            if (ok) {
+              setDefaultRate({ hourlyRate: "", currency: defaultRate.currency, effectiveFrom: "" });
+              router.refresh();
+            }
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <input required type="number" min="0.01" step="0.01" inputMode="decimal" value={defaultRate.hourlyRate} onChange={(e) => setDefaultRate({ ...defaultRate, hourlyRate: e.target.value })} placeholder={t("defaultRateAmountLabel")} aria-label={t("defaultRateAmountLabel")} className="z-input" />
+          <select aria-label={t("currencyLabel")} value={defaultRate.currency} onChange={(e) => setDefaultRate({ ...defaultRate, currency: e.target.value })} className="z-input">
+            <option value="EGP">EGP</option>
+            <option value="USD">USD</option>
+          </select>
+          <input required type="datetime-local" value={defaultRate.effectiveFrom} onChange={(e) => setDefaultRate({ ...defaultRate, effectiveFrom: e.target.value })} aria-label={t("defaultRateEffectiveLabel")} className="z-input" />
+          <button type="submit" disabled={busy} className="btn btn-primary disabled:opacity-50">{t("saveDefaultRate")}</button>
+        </form>
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold text-primary">{t("defaultRateHistoryTitle")}</h3>
+          {defaultRateHistory.length ? (
+            <ul className="mt-2 space-y-2 text-body-sm">
+              {defaultRateHistory.map((item) => (
+                <li key={item.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-outline-variant pb-2 last:border-0">
+                  <span>{formatMoney(item.hourlyRateMinor, item.currency, locale)} / {t("hour")}</span>
+                  <time dateTime={new Date(item.effectiveFrom).toISOString()} className="text-on-surface-variant">{formatEffectiveDate(item.effectiveFrom)}</time>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-body-sm text-on-surface-variant">{t("defaultRateMissing")}</p>
+          )}
+        </div>
+      </section>
+
       <section className="z-card rounded-xl p-5">
         <h2 className="font-semibold text-primary">{t("ratesTitle")}</h2>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
+            const hourlyRateMinor = parseMajorAmountToMinor(rate.hourlyRate);
+            if (hourlyRateMinor === null) {
+              setMessage(t("rateInvalid"));
+              return;
+            }
+            if (!window.confirm(t("confirmRateChange"))) return;
             const ok = await post(
               "/api/admin/teacher-rates",
               {
                 teacherId: rate.teacherId,
-                hourlyRateMinor: Number(rate.hourlyRateMinor),
+                hourlyRateMinor,
                 currency: rate.currency,
                 // Read in the Admin's zone, not the browser's (Cairo time-input fix, 2026-10-27).
                 effectiveFrom: rate.effectiveFrom ? wallClockInputToUtc(rate.effectiveFrom, timeZone).toISOString() : undefined,
               },
               t("rateCreated"),
             );
-            if (ok) setRate({ ...rate, teacherId: "", hourlyRateMinor: "", effectiveFrom: "" });
+            if (ok) {
+              setRate({ ...rate, teacherId: "", hourlyRate: "", effectiveFrom: "" });
+              router.refresh();
+            }
           }}
           className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
@@ -103,7 +198,7 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
               <option key={teacher.id} value={teacher.id}>{teacher.displayName}</option>
             ))}
           </select>
-          <input required type="number" min={1} value={rate.hourlyRateMinor} onChange={(e) => setRate({ ...rate, hourlyRateMinor: e.target.value })} placeholder={t("rateAmountLabel")} className="z-input" />
+          <input required type="number" min="0.01" step="0.01" inputMode="decimal" value={rate.hourlyRate} onChange={(e) => setRate({ ...rate, hourlyRate: e.target.value })} placeholder={t("rateAmountLabel")} aria-label={t("rateAmountLabel")} className="z-input" />
           <select aria-label={t("currencyLabel")} value={rate.currency} onChange={(e) => setRate({ ...rate, currency: e.target.value })} className="z-input">
             <option value="EGP">EGP</option>
             <option value="USD">USD</option>
@@ -113,6 +208,85 @@ export default function AdminPayrollPanel({ teachers, timeZone }: { teachers: Te
             <button type="submit" disabled={busy} className="btn btn-primary disabled:opacity-50">{t("addRate")}</button>
           </div>
         </form>
+      </section>
+
+      <section className="z-card rounded-xl p-5">
+        <h2 className="font-semibold text-primary">{t("teacherRateManagementTitle")}</h2>
+        <div className="mt-4 space-y-4">
+          {teachers.map((teacher) => (
+            <article key={teacher.id} className="rounded-lg border border-outline-variant p-4">
+              <h3 className="font-semibold text-primary">{teacher.displayName}</h3>
+              {teacher.currentRate ? (
+                <p className="mt-1 text-body-sm text-on-surface-variant">
+                  {t("currentRateLabel")}: {formatMoney(teacher.currentRate.hourlyRateMinor, teacher.currentRate.currency, locale)} / {t("hour")} · {t(teacher.currentRate.source === "TEACHER_CUSTOM" ? "sourceCustom" : "sourceAcademyDefault")}
+                </p>
+              ) : (
+                <p className="mt-1 text-body-sm text-error">
+                  {t("currentRateMissing")}{" "}
+                  <Link href="/admin/payroll#teacher-rate-settings" className="font-semibold underline underline-offset-2">
+                    {t("configureTeacherRate")}
+                  </Link>
+                </p>
+              )}
+              <h4 className="mt-3 text-label-md font-semibold">{t("customRateHistoryTitle")}</h4>
+              {teacher.customRates?.length ? (
+                <ul className="mt-1 space-y-1 text-body-sm">
+                  {teacher.customRates.map((item) => (
+                    <li key={item.id} className="flex flex-wrap justify-between gap-x-4">
+                      <span>{formatMoney(item.hourlyRateMinor, item.currency, locale)} / {t("hour")}</span>
+                      <time dateTime={new Date(item.effectiveFrom).toISOString()} className="text-on-surface-variant">{formatEffectiveDate(item.effectiveFrom)}</time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-body-sm text-on-surface-variant">{t("noCustomRates")}</p>
+              )}
+              <h4 className="mt-3 text-label-md font-semibold">{t("policyHistoryTitle")}</h4>
+              {teacher.policyHistory?.length ? (
+                <ul className="mt-1 space-y-1 text-body-sm">
+                  {teacher.policyHistory.map((event) => (
+                    <li key={event.id} className="flex flex-wrap justify-between gap-x-4">
+                      <span>{t(event.policyType === "CUSTOM" ? "sourceCustom" : "sourceAcademyDefault")}</span>
+                      <time dateTime={new Date(event.effectiveFrom).toISOString()} className="text-on-surface-variant">{formatEffectiveDate(event.effectiveFrom)}</time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-body-sm text-on-surface-variant">{t("noPolicyHistory")}</p>
+              )}
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="datetime-local"
+                  value={returnEffectiveFrom[teacher.id] ?? ""}
+                  onChange={(event) => setReturnEffectiveFrom({ ...returnEffectiveFrom, [teacher.id]: event.target.value })}
+                  aria-label={`${t("returnEffectiveLabel")} ${teacher.displayName}`}
+                  className="z-input min-w-0 flex-1"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn btn-outline disabled:opacity-50"
+                  onClick={async () => {
+                    const effectiveValue = returnEffectiveFrom[teacher.id];
+                    if (!effectiveValue) {
+                      setMessage(t("rateEffectiveRequired"));
+                      return;
+                    }
+                    if (!window.confirm(t("confirmRateChange"))) return;
+                    const ok = await post(
+                      "/api/admin/teacher-rates/policy",
+                      { teacherId: teacher.id, effectiveFrom: wallClockInputToUtc(effectiveValue, timeZone).toISOString() },
+                      t("returnedToDefault"),
+                    );
+                    if (ok) router.refresh();
+                  }}
+                >
+                  {t("returnToDefault")}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="z-card rounded-xl p-5">

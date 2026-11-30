@@ -16,7 +16,7 @@ export default async function TeachersPage() {
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
       <PageHeader title={t("teachers.title")} subtitle={t("teachers.subtitle")} />
-      <ProfilesPanel type="teacher" title={t("teachers.title")} canSetAnnouncements={user.role === "ADMIN"} viewerRole={user.role === "ADMIN" ? "ADMIN" : "SUPERVISOR"} />
+      <ProfilesPanel type="teacher" title={t("teachers.title")} canSetAnnouncements={user.role === "ADMIN"} viewerRole={user.role === "ADMIN" ? "ADMIN" : "SUPERVISOR"} timeZone={user.timezone || "Africa/Cairo"} />
     </DashboardShell>
   );
 }

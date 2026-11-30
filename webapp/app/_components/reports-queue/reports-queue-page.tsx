@@ -233,6 +233,7 @@ export default async function ReportsQueuePage({
         metrics={metrics}
         teachers={teachers}
         filters={filters}
+        role={role}
         locale={locale}
         timeZone={user.timezone || "Africa/Cairo"}
         classRemarkOptions={session1Ready ? classRemarkOptions : []}

@@ -1,0 +1,36 @@
+# ZarabicSchool Shared Context
+
+Start here when taking over project work. These short files are a navigation and handoff layer, not a replacement for the existing source-of-truth documents.
+
+| File | Purpose |
+|---|---|
+| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Product scope, current approach, constraints |
+| [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Existing application boundaries and request/data flows |
+| [BUSINESS_RULES.md](BUSINESS_RULES.md) | Confirmed rules relevant to this scope and unresolved trial policy |
+| [FILE_MAP.md](FILE_MAP.md) | Important source and test paths |
+| [CURRENT_STATE.md](CURRENT_STATE.md) | Git snapshot, recovered work, verification evidence and progress |
+| [DECISIONS.md](DECISIONS.md) | Current scope decisions, conflicts and open questions |
+| [HANDOFF.md](HANDOFF.md) | Authorization boundary and next actions |
+
+## Active implementation documents
+
+- Free Trial design: `../superpowers/specs/2026-11-30-free-trial-design.md`
+- Free Trial implementation: `../superpowers/plans/2026-11-30-free-trial-implementation.md`
+- Data Integrity design: `../superpowers/specs/2026-11-30-data-integrity-design.md`
+- Data Integrity preliminary plan (implementation deferred): `../superpowers/plans/2026-11-30-data-integrity-preliminary-plan.md`
+- Master implementation register: `../superpowers/plans/2026-11-30-zarabicschool-project-takeover.md`
+
+## Canonical references
+
+- `../CONTEXT.md` is the canonical project and business context.
+- `../INSTRUCTIONS.md` contains the owner-control, security, database and test rules.
+- `../specs/PROGRESS.md` is the historical phase index; its last phase verification predates the current branch work.
+- `../specs/phase-03-schedules-sessions.md`, `../specs/phase-05-attendance-recordings.md`, `../specs/phase-06-financial-management.md`, `../specs/phase-07-admin-reports.md`, and `../specs/phase-09-decisions.md` describe the relevant existing contracts.
+- `../specs/deferred-dashboard-improvements.md` is the approved source for the outstanding role-dashboard improvements.
+- `../specs/test-backlog.md` records known test debt. Do not treat old test counts as evidence for the current branch.
+
+Read this index, then the relevant canonical documents and source before implementation. If current instructions conflict with historical decisions, record the conflict in `DECISIONS.md`; do not silently invent a business rule.
+
+## Current stage
+
+SUP-01 is transferred and implemented; available checks pass while Playwright remains blocked on missing support files and isolated PostgreSQL. Free Trial design and plans are complete; application implementation is next. See `CURRENT_STATE.md` for exact verification and `HANDOFF.md` for the active sequence and restrictions.

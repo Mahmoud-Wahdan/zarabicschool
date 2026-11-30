@@ -205,7 +205,7 @@ export async function settleApprovedReport(
     }
 
     // 4. One SESSION_CREDIT per session — rate snapshot from the effective-dated table.
-    const rate = await getRateForSession(tx, session.teacherId, session.scheduledStart);
+    const rate = await getRateForSession(tx, report.academyId, session.teacherId, session.scheduledStart);
     // P9: ON CONFLICT DO NOTHING against payroll_ledger_one_session_credit_key. A
     // concurrent approval of another student of the same group session that credited
     // first is "already credited" (CONTEXT §7: one credit per session) — the student
@@ -216,7 +216,9 @@ export async function settleApprovedReport(
         teacherId: session.teacherId,
         sessionId: report.sessionId,
         reportId: report.id,
-        teacherRateId: rate.id,
+        teacherRateId: rate.teacherRateId,
+        academyDefaultTeacherRateId: rate.academyDefaultTeacherRateId,
+        rateSource: rate.source,
         entryType: "SESSION_CREDIT",
         amountMinor: creditAmountMinor(session.durationMinutes, rate.hourlyRateMinor),
         currency: rate.currency,

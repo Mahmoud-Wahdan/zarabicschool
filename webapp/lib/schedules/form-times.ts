@@ -1,5 +1,13 @@
 import { utcToWallClockInput, wallClockInputToUtc } from "./recurrence";
 
+export function dateInputToUtcStart(value: string, timeZone: string): Date {
+  return wallClockInputToUtc(`${value}T00:00`, timeZone);
+}
+
+export function todayDateInput(now: Date, timeZone: string): string {
+  return utcToWallClockInput(now, timeZone).slice(0, 10);
+}
+
 /**
  * datetime-local form helpers (time-zone audit, 2026-10-27): a form pre-fills the
  * stored UTC instants as the VIEWER's wall clock and parses the inputs back in the
