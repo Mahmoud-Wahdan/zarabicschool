@@ -1189,7 +1189,7 @@ model TrialEvent {
   id               String        @id @default(uuid()) @db.Uuid
   entitlementId    String        @map("entitlement_id") @db.Uuid
   actorUserId      String?       @map("actor_user_id") @db.Uuid
-  eventType        TrialEventType
+  eventType        TrialEventType @map("event_type")
   bookingRequestId String?       @map("booking_request_id") @db.Uuid
   trialSessionId   String?       @map("trial_session_id") @db.Uuid
   invoiceId        String?       @map("invoice_id") @db.Uuid
