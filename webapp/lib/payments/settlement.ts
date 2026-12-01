@@ -5,6 +5,8 @@ import { prisma } from "../prisma";
 import { addMonthsUtc } from "../credits/period";
 import { writePaymentAudit } from "./audit";
 import { PaymentProviderError, type VerifiedPaymentEvent } from "./types";
+import { recordFirstPaidTrialConversion } from "../trials/record-conversion";
+import { logEvent } from "../observability/logger";
 
 /**
  * Webhook payloads are stored ONLY through an allowlist (Phase 6b security rule,
@@ -109,7 +111,12 @@ async function resolveInvoiceId(db: Db, event: VerifiedPaymentEvent): Promise<st
  * the Admin. Idempotent per (provider, provider_event_id); never throws —
  * observability bookkeeping must not change the webhook outcome.
  */
-async function recordIgnoredWebhookEvent(event: VerifiedPaymentEvent, status: "IGNORED" | "UNMATCHED", invoiceId: string | null): Promise<void> {
+async function recordIgnoredWebhookEvent(
+  event: VerifiedPaymentEvent,
+  status: "IGNORED" | "UNMATCHED",
+  invoiceId: string | null,
+  correlationId?: string,
+): Promise<void> {
   try {
     if (!(await isPhase6bReady())) return;
     await prisma.webhookEvent.create({
@@ -158,7 +165,15 @@ async function recordIgnoredWebhookEvent(event: VerifiedPaymentEvent, status: "I
     if (isUniqueViolation(cause)) return;
     // Names/ids only — never the payload — so a broken observability write can
     // never leak sensitive data into logs.
-    console.error(`[webhook] could not record ${status} event ${event.providerEventId}.`);
+    logEvent({
+      level: "ERROR",
+      event: "webhook.payment.ignored_event_record_failed",
+      correlationId,
+      workflowStage: "settlement",
+      errorCategory: "database",
+      databaseErrorCategory: "unknown",
+      cause,
+    });
   }
 }
 
@@ -167,7 +182,12 @@ async function recordIgnoredWebhookEvent(event: VerifiedPaymentEvent, status: "I
  * raw body as INVALID_SHAPE (field names only) so it is visible, never retried
  * forever, and never moves money. Never throws.
  */
-export async function recordInvalidSignedEvent(provider: "PAYMOB", rawEventHash: string, fieldNames: string[]): Promise<void> {
+export async function recordInvalidSignedEvent(
+  provider: "PAYMOB",
+  rawEventHash: string,
+  fieldNames: string[],
+  correlationId?: string,
+): Promise<void> {
   try {
     if (!(await isPhase6bReady())) return;
     await prisma.webhookEvent.create({
@@ -181,7 +201,15 @@ export async function recordInvalidSignedEvent(provider: "PAYMOB", rawEventHash:
     });
   } catch (cause) {
     if (isUniqueViolation(cause)) return;
-    console.error("[webhook] could not record an INVALID_SHAPE event.");
+    logEvent({
+      level: "ERROR",
+      event: "webhook.payment.invalid_shape_record_failed",
+      correlationId,
+      workflowStage: "settlement",
+      errorCategory: "database",
+      databaseErrorCategory: "unknown",
+      cause,
+    });
   }
 }
 
@@ -197,17 +225,17 @@ export type SettlementResult =
  * resolves to a PENDING invoice with exactly the invoice's provider, amount and
  * currency.
  */
-export async function settlePaidInvoice(event: VerifiedPaymentEvent): Promise<SettlementResult> {
+export async function settlePaidInvoice(event: VerifiedPaymentEvent, correlationId?: string): Promise<SettlementResult> {
   const invoiceId = await resolveInvoiceId(prisma, event);
   if (!event.succeeded) {
     // A signed non-success event (declined, pending 3-DS step, void, refund) never
     // touches the invoice; it is only recorded for observability.
-    await recordIgnoredWebhookEvent(event, "IGNORED", invoiceId);
+    await recordIgnoredWebhookEvent(event, "IGNORED", invoiceId, correlationId);
     return { status: "ignored" };
   }
   if (!invoiceId) {
     // Signed but not linkable to one of our payment attempts: recorded, no money.
-    await recordIgnoredWebhookEvent(event, "UNMATCHED", null);
+    await recordIgnoredWebhookEvent(event, "UNMATCHED", null, correlationId);
     return { status: "unmatched" };
   }
 
@@ -384,6 +412,13 @@ export async function settlePaidInvoice(event: VerifiedPaymentEvent): Promise<Se
         sessionsPurchased: invoice.sessionsPurchased,
       },
     }, tx);
+    await recordFirstPaidTrialConversion(tx, {
+      academyId: invoice.academyId,
+      studentId: invoice.studentId,
+      invoiceId: invoice.id,
+      invoiceStatus: "PAID",
+      confirmedAt: now,
+    });
     return { status: "settled", invoiceId: invoice.id, subscriptionId: subscription.id };
   });
 }
@@ -492,6 +527,13 @@ export async function settleInvoiceConfirmedByAdmin(options: {
         sessionsPurchased: invoice.sessionsPurchased,
       },
     }, tx);
+    await recordFirstPaidTrialConversion(tx, {
+      academyId: invoice.academyId,
+      studentId: invoice.studentId,
+      invoiceId: invoice.id,
+      invoiceStatus: "PAID",
+      confirmedAt: now,
+    });
     return { status: "settled" as const, invoiceId: invoice.id, subscriptionId: subscription.id };
   });
 }

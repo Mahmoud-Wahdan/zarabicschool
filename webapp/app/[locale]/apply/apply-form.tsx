@@ -5,6 +5,10 @@ import { useTranslations } from "next-intl";
 import { CheckCircle2, AlertCircle, Plus, Trash2, Video, Music, Upload, X } from "lucide-react";
 import { Link } from "../../../i18n/navigation";
 import { calculateAdultStatus, isValidBirthDate } from "../../../lib/validation/birth-date";
+import {
+  applicationErrorMessage,
+  localizeApplicationFieldErrors,
+} from "../../../lib/validation/application-errors";
 
 export type SubjectOption = {
   id: string;
@@ -191,9 +195,15 @@ export default function ApplyForm({ type, subjects, locale }: ApplyFormProps) {
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else if (res.status === 400) {
         if (data.error?.fieldErrors) {
-          setFieldErrors(data.error.fieldErrors);
+          setFieldErrors(localizeApplicationFieldErrors(data.error.fieldErrors, t("fieldValidationError")));
         }
-        setGeneralError(data.error?.message || t("validationError"));
+        setGeneralError(
+          applicationErrorMessage(
+            data.error?.code,
+            t("validationError"),
+            t("invalidAudioTypeError"),
+          ),
+        );
       } else if (res.status === 409) {
         if (data.error?.code === "APPLICATION_MEDIA_MIGRATION_PENDING") {
           setGeneralError(data.error.message || t("generalError"));

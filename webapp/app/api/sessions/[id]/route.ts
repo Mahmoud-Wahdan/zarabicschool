@@ -118,6 +118,29 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         where: { sessionId: id, status: "RESERVED" },
         data: { status: "RELEASED", releasedAt: new Date() },
       });
+      const trialSessions = await tx.trialSession.findMany({
+        where: { sessionStudent: { sessionId: id } },
+        select: { id: true, entitlementId: true },
+      });
+      for (const trialSession of trialSessions) {
+        await tx.trialSession.update({
+          where: { id: trialSession.id },
+          data: { status: "CANCELLED", cancelledAt: new Date() },
+        });
+        await tx.trialEntitlement.update({
+          where: { id: trialSession.entitlementId },
+          data: { status: "AVAILABLE" },
+        });
+        await tx.trialEvent.create({
+          data: {
+            entitlementId: trialSession.entitlementId,
+            actorUserId: user.id,
+            eventType: "SESSION_CANCELLED",
+            trialSessionId: trialSession.id,
+            reason: data.cancellationReason ?? null,
+          },
+        });
+      }
       await tx.notificationJob.updateMany({
         where: { sessionId: id, status: { in: ["PENDING", "PROCESSING"] } },
         data: { status: "CANCELLED" },
@@ -126,6 +149,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (data.scheduledStart && !isCancellationTransition && existing.status === "SCHEDULED") {
       const deltaMs = start.getTime() - existing.scheduledStart.getTime();
       if (deltaMs !== 0) {
+        const trialSessions = await tx.trialSession.findMany({
+          where: { sessionStudent: { sessionId: id }, status: "SCHEDULED" },
+          select: { id: true, entitlementId: true },
+        });
+        for (const trialSession of trialSessions) {
+          await tx.trialEvent.create({
+            data: {
+              entitlementId: trialSession.entitlementId,
+              actorUserId: user.id,
+              eventType: "SESSION_RESCHEDULED",
+              trialSessionId: trialSession.id,
+            },
+          });
+        }
         const pendingJobs = await tx.notificationJob.findMany({
           where: { sessionId: id, status: "PENDING" },
           select: { id: true, scheduledFor: true },

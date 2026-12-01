@@ -1,4 +1,12 @@
 {
+  "trial": {
+    "preferredTime": "الوقت المفضل للحصة التجريبية",
+    "timezone": "المنطقة الزمنية IANA",
+    "requestTrial": "طلب حصة تجريبية",
+    "submitting": "جارٍ الإرسال...",
+    "requestSubmitted": "تم إرسال طلب الحصة التجريبية.",
+    "requestFailed": "تعذر إرسال طلب الحصة التجريبية."
+  },
   "activity": {
     "returning": "من بين {prior} طالبًا سُجّل حضورهم في {previous}، سُجّل حضور {count} منهم أيضًا في {month}.",
     "noCohort": "لم يُسجّل حضور أي طالب في {month} لإجراء المقارنة.",
@@ -162,6 +170,7 @@
     },
     "nav": {
       "dashboard": "لوحة التحكم",
+      "trialManagement": "الحصص التجريبية",
       "applications": "طلبات الالتحاق",
       "students": "الطلاب",
       "teachers": "المعلمات",
@@ -1264,6 +1273,8 @@
     "duplicateError": "يوجد طلب مسجل بهذا الرقم خلال آخر 24 ساعة. سنتواصل معك قريباً.",
     "rateLimitError": "تم إرسال عدد كبير من الطلبات مؤخراً. يرجى الانتظار قليلاً ثم المحاولة.",
     "validationError": "يرجى مراجعة وتصحيح الحقول المحددة أدناه.",
+    "invalidAudioTypeError": "يرجى اختيار ملف صوتي بصيغة MP3 أو M4A أو OGG أو WAV.",
+    "fieldValidationError": "يرجى مراجعة هذا الحقل.",
     "dataConsentGuardian": "أقر بصفتي ولي الأمر بموافقتي على معالجة بياناتي وبيانات أبنائي وفقاً لـ",
     "dataConsentGeneral": "أوافق على معالجة بياناتي الشخصية وفقاً لـ",
     "privacyPolicyLink": "سياسة الخصوصية",

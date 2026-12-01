@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "../prisma";
 import { runSerializable } from "../credits/reservation";
+import { logEvent } from "../observability/logger";
 
 /**
  * Monthly credit EXPIRY — "no rollover" (CONFIRMED — CONTEXT §7): unused monthly
@@ -26,7 +27,7 @@ import { runSerializable } from "../credits/reservation";
  * never write a duplicate entry. The terminal status transition is conditional
  * (only from ACTIVE), so exactly one pass finalizes each subscription.
  */
-export async function processMonthlyCreditExpiry(now = new Date(), academyId?: string) {
+export async function processMonthlyCreditExpiry(now = new Date(), academyId?: string, correlationId?: string) {
   const ended = await prisma.subscription.findMany({
     where: {
       status: "ACTIVE",
@@ -94,10 +95,18 @@ export async function processMonthlyCreditExpiry(now = new Date(), academyId?: s
         }
         return null;
       });
-    } catch {
+    } catch (cause) {
       // One bad subscription must never stop the batch (same isolation pattern
-      // as extendDueSeries). No payload is logged — ids stay in the DB only.
-      console.error(`[worker] credit expiry pass failed for subscription ${subscription.id}.`);
+      // as extendDueSeries). No subscription id or exception message is logged.
+      logEvent({
+        level: "ERROR",
+        event: "worker.credit_expiry.failed",
+        correlationId,
+        workflowStage: "credit_expiry",
+        errorCategory: "database",
+        databaseErrorCategory: "unknown",
+        cause,
+      });
     }
   }
 }

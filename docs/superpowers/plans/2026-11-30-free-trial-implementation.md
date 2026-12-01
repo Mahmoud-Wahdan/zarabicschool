@@ -10,6 +10,18 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-free-trial-design.md`
 
+## Identity-resolution update (owner directive, 2026-12-01)
+
+- Public applicants may submit a trial request without creating or activating a paid Student account.
+- Existing accounts are never duplicated.
+- A public Application is never automatically linked to an existing Student or Guardian. Linking requires verified identity or explicit authorized staff review.
+- Existing Guardians may request trials for new children, but public submission must not overwrite existing user names, phone numbers, emails or other profile data.
+- Duplicate active trial requests for the same Student are forbidden by application checks and database constraints.
+- Conflicting phone and email identities are retained as review signals and routed to staff; they are not used to infer a match or merge accounts.
+- Academy isolation, role authorization and minimum necessary data/privacy remain mandatory.
+
+The public Application identity-link field is therefore not a pre-approval requirement. Staff may create or provision a new paid Student only through the existing approved account flow after an identity decision is recorded. Public trial requests remain separate from paid account creation.
+
 ## Global Constraints
 
 - "No OTP implementation."
@@ -210,3 +222,12 @@
 ## Migration and operational safety
 
 Schema migration is additive only. Generate/apply it only against the isolated local test database or an explicitly approved non-production target. Never reset a shared DB, use the configured Supabase URL, backfill existing students, or run production deployment. Keep Playwright provider doubles local and inert.
+
+## 2026-12-01 implementation status
+
+- Task 1: implementation started and focused entitlement/identity tests pass.
+- Task 2: request helper and schedule helper implemented with academy/self/guardian checks.
+- Task 3: persisted TrialSession settlement branch and no-show disposition implemented.
+- Task 4: conversion recording integrated into signed webhook and manual Admin confirmation transactions.
+- Task 5: Student, Guardian, Admin and Supervisor surfaces added using existing dashboard shells.
+- Database-backed migration execution and Playwright remain owner-environment verification.

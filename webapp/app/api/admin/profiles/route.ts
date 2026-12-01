@@ -15,6 +15,7 @@ import {
 
 import { requireSameOrigin } from "../../../../lib/request";
 import { mapProfileRelations } from "../../../../lib/admin/profile-relations";
+import { grantAutomaticTrialEntitlement } from "../../../../lib/trials/grant-entitlement";
 const roleConfig = {
   guardian: { role: "GUARDIAN" as const, schema: guardianCreateSchema },
   student: { role: "STUDENT" as const, schema: studentCreateSchema },
@@ -239,8 +240,23 @@ export async function POST(request: Request) {
                 : { academyId: user.academyId, approvalStatus: "APPROVED", approvedById: user.id, approvedAt: new Date() } } }
             : {}),
         },
-        select: { id: true, username: true, displayName: true, role: true, isActive: true, teacherProfile: { select: { id: true } } },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          isActive: true,
+          teacherProfile: { select: { id: true } },
+          studentProfile: { select: { id: true } },
+        },
       });
+      if (type === "student" && account.studentProfile) {
+        await grantAutomaticTrialEntitlement(tx, {
+          academyId: user.academyId,
+          studentId: account.studentProfile.id,
+          actorId: user.id,
+        });
+      }
       if (account.teacherProfile && teacherRate) {
         await createCustomTeacherRate(tx, {
           academyId: user.academyId,

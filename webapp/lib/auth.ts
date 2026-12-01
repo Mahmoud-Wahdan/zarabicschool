@@ -1,4 +1,5 @@
 
+import { randomUUID } from "node:crypto";
 import "server-only";
 
 import bcrypt from "bcrypt";
@@ -14,6 +15,7 @@ import {
   recordLoginSuccess,
 } from "./auth/login-throttle";
 import { getClientIp } from "./request";
+import { logEvent } from "./observability/logger";
 import {
   loginSchema,
   normalizeUsername,
@@ -100,10 +102,17 @@ export const authOptions: NextAuthOptions = {
       },
 
       async authorize(credentials, req) {
+        const requestId = randomUUID();
         const parsed = loginSchema.safeParse(credentials ?? {});
 
         if (!parsed.success) {
-          console.warn("[AUTH] VALIDATION_FAILED");
+          logEvent({
+            level: "WARN",
+            event: "auth.login.validation_failed",
+            requestId,
+            errorCategory: "authentication",
+            authFailureCategory: "unauthenticated",
+          });
           return null;
         }
 
@@ -113,7 +122,7 @@ export const authOptions: NextAuthOptions = {
 
         const loginBlock = getLoginBlockStatus(username, ip);
         if (loginBlock) {
-          logLoginBlock("[AUTH] LOGIN_BLOCKED", loginBlock);
+          logLoginBlock("[AUTH] LOGIN_BLOCKED", requestId);
           return null;
         }
 
@@ -164,15 +173,18 @@ export const authOptions: NextAuthOptions = {
         if (user) {
           const userBlock = getLoginBlockStatus(user.username, ip);
           if (userBlock) {
-            logLoginBlock("[AUTH] USER_BLOCKED", userBlock);
+            logLoginBlock("[AUTH] USER_BLOCKED", requestId);
             return null;
           }
         }
 
         if (!user || !user.isActive) {
-          console.warn("[AUTH] USER_CHECK_FAILED", {
-            matchCount: matches.length,
-            active: user?.isActive ?? null,
+          logEvent({
+            level: "WARN",
+            event: "auth.login.user_unavailable",
+            requestId,
+            errorCategory: "authentication",
+            authFailureCategory: "unauthenticated",
           });
 
           recordLoginFailure(username, ip);
@@ -185,7 +197,13 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!passwordValid) {
-          console.warn("[AUTH] PASSWORD_MISMATCH");
+          logEvent({
+            level: "WARN",
+            event: "auth.login.password_mismatch",
+            requestId,
+            errorCategory: "authentication",
+            authFailureCategory: "unauthenticated",
+          });
 
           recordLoginFailure(user.username, ip);
           return null;
@@ -193,9 +211,10 @@ export const authOptions: NextAuthOptions = {
 
         recordLoginSuccess(user.username, ip);
 
-        console.info("[AUTH] LOGIN_SUCCESS", {
-          role: user.role,
-          mustChangePassword: user.mustChangePassword,
+        logEvent({
+          level: "INFO",
+          event: "auth.login.succeeded",
+          requestId,
         });
 
         return {

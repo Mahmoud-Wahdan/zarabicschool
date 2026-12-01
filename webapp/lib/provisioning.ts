@@ -8,6 +8,7 @@ import { prisma } from "./prisma";
 import { normalizeUsername, usernameSchema } from "./validation/auth";
 import { normalizePhone } from "./validation/application";
 import { calculateAdultStatus, isAdultAge } from "./validation/birth-date";
+import { grantAutomaticTrialEntitlement } from "./trials/grant-entitlement";
 
 const bcryptRounds = 12;
 const maxUsernameAttempts = 5;
@@ -277,10 +278,46 @@ async function resolveUsername(
 export async function approveApplication(input: ApproveInput): Promise<ProvisionedAccount[]> {
   const application = await prisma.application.findUnique({
     where: { id: input.applicationId },
-    select: { id: true, academyId: true, applicationType: true, details: true },
+    select: {
+      id: true,
+      academyId: true,
+      applicationType: true,
+      details: true,
+      identityReviewStatus: true,
+      identityReviewReason: true,
+      identityResolvedUserId: true,
+    },
   });
   if (!application || application.academyId !== input.academyId) {
     throw new ProvisioningError(404, "APPLICATION_NOT_FOUND", "Application not found.");
+  }
+  if (application.identityReviewStatus === "REVIEW_REQUIRED") {
+    throw new ProvisioningError(
+      409,
+      "IDENTITY_REVIEW_REQUIRED",
+      "This application has conflicting or matching identity signals and requires authorized staff review before account creation.",
+      { identityReview: ["Resolve the existing-account identity conflict before approval."] },
+    );
+  }
+  if (application.identityReviewStatus === "VERIFIED_LINKED") {
+    if (!application.identityResolvedUserId) {
+      throw new ProvisioningError(
+        409,
+        "IDENTITY_LINK_MISSING",
+        "The verified account link is incomplete and cannot create a duplicate account.",
+      );
+    }
+    const resolvedUser = await prisma.user.findFirst({
+      where: { id: application.identityResolvedUserId, academyId: input.academyId, role: "STUDENT", isActive: true },
+      select: { id: true, studentProfile: { select: { id: true } } },
+    });
+    if (!resolvedUser?.studentProfile) {
+      throw new ProvisioningError(
+        409,
+        "IDENTITY_LINK_INVALID",
+        "The verified existing Student could not be found in this academy.",
+      );
+    }
   }
 
   const appType = application.applicationType as ApplicationTypeValue;
@@ -444,6 +481,11 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
           },
           select: { id: true },
         });
+        await grantAutomaticTrialEntitlement(tx, {
+          academyId: input.academyId,
+          studentId: childStudentProfile.id,
+          actorId: input.adminId,
+        });
         await createStudentSubjectsAndAssignments(tx, input, studentPlans, key, childStudentProfile.id);
 
         accounts.push({
@@ -553,6 +595,11 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
           enrollmentDate: new Date(),
         },
         select: { id: true },
+      });
+      await grantAutomaticTrialEntitlement(tx, {
+        academyId: input.academyId,
+        studentId: studentProfile.id,
+        actorId: input.adminId,
       });
       await createStudentSubjectsAndAssignments(tx, input, studentPlans, "student", studentProfile.id);
 

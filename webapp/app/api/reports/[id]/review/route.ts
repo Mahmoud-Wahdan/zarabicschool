@@ -10,6 +10,7 @@ import { settleApprovedReport } from "../../../../../lib/reports/settlement-seam
 import { SettlementError } from "../../../../../lib/payroll/rates";
 import { reportReviewSchema } from "../../../../../lib/validation/management";
 import { requireSameOrigin } from "../../../../../lib/request";
+import { completeTrialOccurrence } from "../../../../../lib/trials/settlement";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const crossOrigin = requireSameOrigin(request);
@@ -102,6 +103,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         sessionId: report.sessionId,
         studentId: report.studentId,
         teacherId: report.teacherId,
+        attendanceOutcome: report.attendanceOutcome,
+      });
+      await completeTrialOccurrence(tx, {
+        reportId: report.id,
+        reviewerId: user.id,
+        sessionId: report.sessionId,
+        studentId: report.studentId,
         attendanceOutcome: report.attendanceOutcome,
       });
       return tx.report.findUnique({ where: { id }, select: await reportRowSelect() });

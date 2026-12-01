@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import type { NotificationJob, Prisma } from "../../generated/prisma/client";
 
 import {
@@ -31,6 +32,7 @@ import { isSession1ReportsReady } from "../reports/session1-ready";
 import { buildDailyScheduleMessage, DAILY_SCHEDULE_KIND, planDailySchedules, withinDailyScheduleWindow } from "../notifications/daily-schedule";
 import { addWeeksInTimeZone } from "../schedules/recurrence";
 import { generateSeriesWeek, parseSeriesRule, SeriesRuleError, type SeriesForGeneration } from "../schedules/series";
+import { logEvent } from "../observability/logger";
 
 const POLL_BATCH = 50;
 const EXTENSION_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
@@ -1031,7 +1033,7 @@ export async function processLateStartAlerts(now = new Date(), academyId?: strin
   }
 }
 
-export async function extendDueSeries(now = new Date(), academyId?: string) {
+export async function extendDueSeries(now = new Date(), academyId?: string, correlationId?: string) {
   const seriesList = await prisma.recurrenceSeries.findMany({
     where: { status: { in: ["ACTIVE", "PAUSED"] }, ...(academyId ? { academyId } : {}) },
   });
@@ -1072,10 +1074,22 @@ export async function extendDueSeries(now = new Date(), academyId?: string) {
       });
     } catch (cause) {
       if (cause instanceof SeriesRuleError) {
-        console.error(`[worker] recurring series ${series.id} has a malformed rule and was skipped (${cause.message}).`);
+        logEvent({
+          level: "WARN",
+          event: "worker.recurrence.invalid_rule",
+          correlationId,
+          workflowStage: "series_extension",
+          errorCategory: "validation",
+        });
         continue;
       }
-      console.error("[worker] a recurring series extension attempt failed.");
+      logEvent({
+        level: "ERROR",
+        event: "worker.recurrence.extension_failed",
+        correlationId,
+        workflowStage: "series_extension",
+        cause,
+      });
     }
   }
 }
@@ -1086,7 +1100,7 @@ export async function extendDueSeries(now = new Date(), academyId?: string) {
  * tick; then due jobs are sent — ordinary kinds before the throttled announcements.
  * `academyId` limits every step to one academy (tests use per-run academies only).
  */
-export async function runWorkerTick(now = new Date(), academyId?: string) {
+export async function runWorkerTick(now = new Date(), academyId?: string, correlationId = randomUUID()) {
   const steps: [string, () => Promise<unknown>][] = [
     ["stale job recovery", () => recoverStaleProcessingJobs(now, academyId)],
     ["late report processing", () => processLateReportNotifications(now, academyId)],
@@ -1094,16 +1108,22 @@ export async function runWorkerTick(now = new Date(), academyId?: string) {
     ["monthly report reminder processing", () => processMonthlyReportReminders(now, academyId)],
     ["daily teacher schedule planning", () => planDailySchedules(now, academyId)],
     // Automatic renewal (D56/D58): re-fetch due renewals, then grace and period-end cancel.
-    ["automatic renewal", () => processRenewals(now, { academyId })],
-    ["monthly credit expiry", () => processMonthlyCreditExpiry(now, academyId)],
-    ["series extension", () => extendDueSeries(now, academyId)],
+    ["automatic renewal", () => processRenewals(now, { academyId, correlationId })],
+    ["monthly credit expiry", () => processMonthlyCreditExpiry(now, academyId, correlationId)],
+    ["series extension", () => extendDueSeries(now, academyId, correlationId)],
     ["notification job processing", () => processDueNotificationJobs(now, academyId)],
   ];
   for (const [name, step] of steps) {
     try {
       await step();
     } catch (cause) {
-      console.error(`[worker] ${name} failed.`, cause instanceof Error ? cause.message : cause);
+      logEvent({
+        level: "ERROR",
+        event: "worker.step.failed",
+        correlationId,
+        workflowStage: name.toLowerCase().replace(/ /g, "_"),
+        cause,
+      });
     }
   }
 }

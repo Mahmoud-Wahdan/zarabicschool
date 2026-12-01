@@ -173,6 +173,54 @@ enum ApplicationStatus {
   REJECTED
 }
 
+enum ApplicationIdentityReviewStatus {
+  NOT_REQUIRED
+  REVIEW_REQUIRED
+  VERIFIED_NO_LINK
+  VERIFIED_LINKED
+}
+
+enum TrialEntitlementSource {
+  AUTOMATIC_NEW_STUDENT
+  ADMIN_AUTHORIZED
+}
+
+enum TrialEntitlementStatus {
+  AVAILABLE
+  SCHEDULED
+  REVIEW_REQUIRED
+  COMPLETED
+  CLOSED
+}
+
+enum TrialBookingRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+enum TrialSessionStatus {
+  SCHEDULED
+  CANCELLED
+  REVIEW_REQUIRED
+  COMPLETED
+}
+
+enum TrialEventType {
+  ENTITLEMENT_GRANTED
+  BOOKING_REQUESTED
+  BOOKING_APPROVED
+  BOOKING_DECLINED
+  SESSION_SCHEDULED
+  SESSION_RESCHEDULED
+  SESSION_CANCELLED
+  REPORT_APPROVED
+  NO_SHOW_CLOSED
+  ADDITIONAL_OPPORTUNITY_GRANTED
+  CONVERSION_CONFIRMED
+}
+
 enum GuardianRelationship {
   FATHER
   MOTHER
@@ -393,6 +441,8 @@ model Academy {
   attendanceResolutions     AttendanceResolution[]     @relation("AttendanceResolutionAcademy")
   invoiceRefunds            InvoiceRefund[]            @relation("InvoiceRefundAcademy")
   userSecurityEvents        UserSecurityEvent[]
+  trialEntitlements         TrialEntitlement[]
+  trialConversions          TrialConversion[]
 
   @@map("academies")
 }
@@ -431,6 +481,7 @@ model User {
   reviewedApplications          Application[]              @relation("ApplicationReviewer")
   approvedApplications          Application[]              @relation("ApplicationApprover")
   approvedByApplications        Application[]              @relation("ApplicationApprovedBy")
+  identityReviewedApplications  Application[]              @relation("ApplicationIdentityReviewer")
   guardianProfile               Guardian?                  @relation("GuardianUser")
   studentProfile                Student?                   @relation("StudentUser")
   teacherProfile                Teacher?                   @relation("TeacherUser")
@@ -473,6 +524,10 @@ model User {
   attendanceResolutions  AttendanceResolution[] @relation("AttendanceResolutionResolvedBy")
   securityEventsAsActor  UserSecurityEvent[]    @relation("SecurityEventActor")
   securityEventsAsTarget UserSecurityEvent[]    @relation("SecurityEventTarget")
+  grantedTrialEntitlements TrialEntitlement[]    @relation("TrialEntitlementGrantedBy")
+  requestedTrialBookings   TrialBookingRequest[]  @relation("TrialBookingRequestedBy")
+  reviewedTrialBookings    TrialBookingRequest[]  @relation("TrialBookingReviewedBy")
+  trialEventsAsActor       TrialEvent[]           @relation("TrialEventActor")
 
   @@unique([academyId, username])
   @@unique([academyId, id], map: "users_academy_id_id_key")
@@ -512,6 +567,13 @@ model Application {
   details         Json
   contactPhone    String              @map("contact_phone")
   contactEmail    String?             @map("contact_email")
+  identityReviewStatus ApplicationIdentityReviewStatus @default(NOT_REQUIRED) @map("identity_review_status")
+  identityReviewReason String?        @map("identity_review_reason")
+  identityReviewedById String?        @map("identity_reviewed_by") @db.Uuid
+  identityReviewedAt DateTime?        @map("identity_reviewed_at") @db.Timestamptz(6)
+  identityResolvedUserId String?      @map("identity_resolved_user_id") @db.Uuid
+  trialRequestedAt DateTime?          @map("trial_requested_at") @db.Timestamptz(6)
+  trialPreferredTime String?          @map("trial_preferred_time")
   status          ApplicationStatus   @default(NEW)
   reviewedById    String?             @map("reviewed_by") @db.Uuid
   reviewedAt      DateTime?           @map("reviewed_at") @db.Timestamptz(6)
@@ -531,6 +593,7 @@ model Application {
   reviewedBy      User?               @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
   approvedBy      User?               @relation("ApplicationApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   approvedUser    User?               @relation("ApplicationApprover", fields: [approvedUserId], references: [id], onDelete: Restrict)
+  identityReviewedBy User?           @relation("ApplicationIdentityReviewer", fields: [identityReviewedById], references: [id], onDelete: Restrict)
   createdRecords  ApplicationRecord[]
 
   @@index([academyId, status, createdAt])
@@ -579,6 +642,8 @@ model Student {
   billingSubscriptions  BillingSubscription[]      @relation("BillingSubscriptionStudent")
   evaluations           SessionEvaluation[]
   attendanceResolutions AttendanceResolution[]     @relation("AttendanceResolutionStudent")
+  trialEntitlements    TrialEntitlement[]
+  trialConversions     TrialConversion[]
 
   @@index([academyId])
   @@index([guardianId])
@@ -675,6 +740,7 @@ model SessionStudent {
   session          Session          @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   student          Student          @relation("SessionStudentStudent", fields: [studentId], references: [id], onDelete: Restrict)
   overriddenBy     User?            @relation("SessionStudentOverride", fields: [overriddenById], references: [id], onDelete: Restrict)
+  trialSession     TrialSession?
 
   @@unique([sessionId, studentId])
   @@index([studentId, attendanceStatus])
@@ -749,6 +815,8 @@ model Invoice {
   paymentProofs         PaymentProof[]
   auditEvents           PaymentAudit[]          @relation("PaymentAuditInvoice")
   refunds               InvoiceRefund[]         @relation("InvoiceRefundInvoice")
+  trialEvents           TrialEvent[]
+  trialConversions      TrialConversion[]
 
   @@index([academyId, status, createdAt])
   @@index([provider, providerReference])
@@ -1057,6 +1125,100 @@ model ApplicationRecord {
   @@index([applicationId])
   @@index([academyId])
   @@map("application_created_records")
+}
+
+model TrialEntitlement {
+  id             String                @id @default(uuid()) @db.Uuid
+  academyId      String                @map("academy_id") @db.Uuid
+  studentId      String                @map("student_id") @db.Uuid
+  source         TrialEntitlementSource
+  status         TrialEntitlementStatus @default(AVAILABLE)
+  grantReason    String?               @map("grant_reason")
+  grantedById    String?               @map("granted_by") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  academy        Academy               @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  student        Student               @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  grantedBy      User?                 @relation("TrialEntitlementGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+  bookingRequests TrialBookingRequest[]
+  trialSessions  TrialSession[]
+  events         TrialEvent[]
+
+  @@index([academyId, status, createdAt])
+  @@index([studentId, createdAt])
+  @@map("trial_entitlements")
+}
+
+model TrialBookingRequest {
+  id               String                   @id @default(uuid()) @db.Uuid
+  entitlementId    String                   @map("entitlement_id") @db.Uuid
+  requestedByUserId String                  @map("requested_by") @db.Uuid
+  preferredStartAt DateTime                 @map("preferred_start_at") @db.Timestamptz(6)
+  timezone         String
+  status           TrialBookingRequestStatus @default(PENDING)
+  reviewedById     String?                  @map("reviewed_by") @db.Uuid
+  decisionReason   String?                  @map("decision_reason")
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  entitlement      TrialEntitlement         @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  requestedBy      User                     @relation("TrialBookingRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy       User?                    @relation("TrialBookingReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  events           TrialEvent[]
+
+  @@index([entitlementId, status, createdAt])
+  @@map("trial_booking_requests")
+}
+
+model TrialSession {
+  id             String            @id @default(uuid()) @db.Uuid
+  entitlementId  String            @map("entitlement_id") @db.Uuid
+  sessionStudentId String          @unique @map("session_student_id") @db.Uuid
+  status         TrialSessionStatus @default(SCHEDULED)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  completedAt    DateTime?         @map("completed_at") @db.Timestamptz(6)
+  entitlement    TrialEntitlement  @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  sessionStudent SessionStudent    @relation(fields: [sessionStudentId], references: [id], onDelete: Restrict)
+  events         TrialEvent[]
+
+  @@index([entitlementId, status, createdAt])
+  @@map("trial_sessions")
+}
+
+model TrialEvent {
+  id               String        @id @default(uuid()) @db.Uuid
+  entitlementId    String        @map("entitlement_id") @db.Uuid
+  actorUserId      String?       @map("actor_user_id") @db.Uuid
+  eventType        TrialEventType
+  bookingRequestId String?       @map("booking_request_id") @db.Uuid
+  trialSessionId   String?       @map("trial_session_id") @db.Uuid
+  invoiceId        String?       @map("invoice_id") @db.Uuid
+  reason           String?
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  entitlement      TrialEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  actor            User?         @relation("TrialEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  bookingRequest   TrialBookingRequest? @relation(fields: [bookingRequestId], references: [id], onDelete: Restrict)
+  trialSession     TrialSession? @relation(fields: [trialSessionId], references: [id], onDelete: Restrict)
+  invoice          Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([entitlementId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("trial_events")
+}
+
+model TrialConversion {
+  id          String   @id @default(uuid()) @db.Uuid
+  academyId   String   @map("academy_id") @db.Uuid
+  studentId   String   @unique @map("student_id") @db.Uuid
+  invoiceId   String   @unique @map("invoice_id") @db.Uuid
+  confirmedAt DateTime @map("confirmed_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy     Academy  @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([academyId, confirmedAt])
+  @@map("trial_conversions")
 }
 
 model TeacherRate {

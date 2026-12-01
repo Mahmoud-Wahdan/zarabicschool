@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
+
 import { runWorkerTick } from "./notifications";
+import { logEvent } from "../observability/logger";
 
 /**
  * The worker as its own process (`npm run worker`, staging D95): the same ticks as the
@@ -21,11 +24,18 @@ function wait(ms: number, signal?: AbortSignal) {
 export async function runWorkerLoop(options: { once?: boolean; intervalMs?: number; signal?: AbortSignal } = {}) {
   const interval = options.intervalMs ?? POLL_INTERVAL_MS;
   do {
+    const correlationId = randomUUID();
     try {
-      await runWorkerTick(new Date());
+      await runWorkerTick(new Date(), undefined, correlationId);
     } catch (cause) {
       // runWorkerTick isolates each step; this only guards the loop itself.
-      console.error("[worker] tick failed.", cause instanceof Error ? cause.message : cause);
+      logEvent({
+        level: "ERROR",
+        event: "worker.tick.failed",
+        correlationId,
+        workflowStage: "tick",
+        cause,
+      });
     }
     if (options.once || options.signal?.aborted) return;
     await wait(interval, options.signal);

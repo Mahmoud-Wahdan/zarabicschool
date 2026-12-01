@@ -157,22 +157,20 @@ test.each(["[AUTH] LOGIN_BLOCKED", "[AUTH] USER_BLOCKED"] as const)(
     if (!status) throw new Error("Expected the test login to be blocked.");
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    logLoginBlock(event, status);
+    logLoginBlock(event);
 
-    expect(warn).toHaveBeenCalledWith(event, {
+    const record = JSON.parse(String(warn.mock.calls[0][0]));
+    expect(record).toMatchObject({
+      level: "WARN",
+      event: event === "[AUTH] LOGIN_BLOCKED" ? "auth.login.blocked" : "auth.user.blocked",
       requestId: expect.stringMatching(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
       ),
-      reason: "AUTH_THROTTLE_BUCKET_ACTIVE",
-      buckets: [
-        {
-          bucket: "username_ip",
-          reason: "USERNAME_AND_IP_FAILURE_THRESHOLD",
-          failedAttempts: 3,
-          remainingLockoutMs: 15 * minute,
-        },
-      ],
+      errorCategory: "authentication",
+      authFailureCategory: "rate_limited",
     });
+    expect(String(warn.mock.calls[0][0])).not.toContain("private-user@example.test");
+    expect(String(warn.mock.calls[0][0])).not.toContain("203.0.113.5");
     expect(JSON.stringify(warn.mock.calls)).not.toContain("private-user");
     expect(JSON.stringify(warn.mock.calls)).not.toContain("203.0.113.5");
     warn.mockRestore();

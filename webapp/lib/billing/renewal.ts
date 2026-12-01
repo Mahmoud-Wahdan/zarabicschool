@@ -9,6 +9,7 @@ import { PaymentProviderError } from "../payments/types";
 import { prisma } from "../prisma";
 import { wallClockInputToUtc } from "../schedules/recurrence";
 import { firstPeriod, nextPeriodAfter, type RenewalPeriod } from "./renewal-dates";
+import { logEvent } from "../observability/logger";
 
 /**
  * Automatic monthly renewal (D44, D51-D58; docs/specs/slices/S-RENEW-automatic-renewal.md).
@@ -237,9 +238,9 @@ const lastSweepAt = new Map<string, number>();
  * Worker step: sweep every renewing subscription whose period has ended (at most every
  * `sweepIntervalMs` each), then apply D58 grace and D52 period-end cancellation.
  */
-export async function processRenewals(now = new Date(), options: { client?: RenewalClient; academyId?: string; sweepIntervalMs?: number } = {}) {
+export async function processRenewals(now = new Date(), options: { client?: RenewalClient; academyId?: string; sweepIntervalMs?: number; correlationId?: string } = {}) {
   const interval = options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
-  await processIncompleteSignups(now, { client: options.client, academyId: options.academyId, sweepIntervalMs: interval });
+  await processIncompleteSignups(now, { client: options.client, academyId: options.academyId, sweepIntervalMs: interval, correlationId: options.correlationId });
   const due = await prisma.billingSubscription.findMany({
     where: {
       status: { in: ["ACTIVE", "PAST_DUE"] },
@@ -281,8 +282,14 @@ export async function processRenewals(now = new Date(), options: { client?: Rene
       }
     } catch (cause) {
       // Paymob unreachable or not configured: nothing is marked past due this tick.
-      const code = cause instanceof PaymentProviderError ? cause.code : "ERROR";
-      console.error(`[renewal] subscription ${sub.id} skipped this tick (${code}).`);
+      logEvent({
+        level: "ERROR",
+        event: "worker.renewal.subscription_failed",
+        correlationId: options.correlationId,
+        workflowStage: "automatic_renewal",
+        ...(cause instanceof PaymentProviderError ? { service: "paymob" as const, errorCode: cause.code } : {}),
+        cause,
+      });
     }
   }
 }
@@ -402,7 +409,7 @@ const ABANDONED_SIGNUP_MS = 24 * 60 * 60 * 1000;
  * open attempts FAILED (no money ever moved). A late payment for a closed invoice is
  * refused by the settlement as not payable and flagged for the Admin.
  */
-async function processIncompleteSignups(now: Date, options: { client?: RenewalClient; academyId?: string; sweepIntervalMs: number }) {
+async function processIncompleteSignups(now: Date, options: { client?: RenewalClient; academyId?: string; sweepIntervalMs: number; correlationId?: string }) {
   const rows = await prisma.billingSubscription.findMany({
     where: { status: "INCOMPLETE", ...(options.academyId ? { academyId: options.academyId } : {}) },
     take: 100,
@@ -430,8 +437,14 @@ async function processIncompleteSignups(now: Date, options: { client?: RenewalCl
         }
       });
     } catch (cause) {
-      const code = cause instanceof PaymentProviderError ? cause.code : "ERROR";
-      console.error(`[renewal] sign-up ${sub.id} skipped this tick (${code}).`);
+      logEvent({
+        level: "ERROR",
+        event: "worker.renewal.signup_failed",
+        correlationId: options.correlationId,
+        workflowStage: "signup_activation",
+        ...(cause instanceof PaymentProviderError ? { service: "paymob" as const, errorCode: cause.code } : {}),
+        cause,
+      });
     }
   }
 }

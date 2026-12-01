@@ -47,6 +47,8 @@ export default async function AdminApplicationDetailPage({
       introVideoUrl: true,
       recitationAudioPath: true,
       recitationAudioFormat: true,
+      identityReviewStatus: true,
+      identityReviewReason: true,
     },
   });
 
@@ -112,6 +114,19 @@ export default async function AdminApplicationDetailPage({
       <Link href="/admin/applications" className="text-sm font-semibold text-secondary hover:underline">
         ← {label("back")}
       </Link>
+      {application.identityReviewStatus === "REVIEW_REQUIRED" ? (
+        <section className="mt-4 rounded-xl border border-warning bg-warning-container p-4" role="alert">
+          <h2 className="font-semibold text-on-warning-container">Identity review required</h2>
+          <p className="mt-1 text-body-sm text-on-warning-container">
+            {application.identityReviewReason === "PHONE_EMAIL_CONFLICT"
+              ? "Phone and email identities conflict."
+              : "This application matches existing identity information."}
+          </p>
+          <p className="mt-1 text-body-sm text-on-warning-container">
+            Do not create or link an account until identity is verified or staff explicitly authorizes the outcome.
+          </p>
+        </section>
+      ) : null}
       <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-headline-md font-bold text-primary">

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { routing, type AppLocale } from "../../../../../i18n/routing";
@@ -8,6 +9,7 @@ import { getJoinWindowMinutes } from "../../../../../lib/sessions/join-window";
 import { platformUrl } from "../../../../../lib/config/platform-url";
 import { validateZoomUrl } from "../../../../../lib/validation/zoom-url";
 import { isUuidParam } from "../../../../../lib/request";
+import { logEvent } from "../../../../../lib/observability/logger";
 
 // I-1 (owner, 2026-10-27): this URL is opened from WhatsApp in a browser. Browsers
 // (Accept: text/html) are redirected to readable pages on the PUBLIC origin
@@ -33,6 +35,8 @@ function joinError(request: Request, status: number, code: string, message: stri
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const requestId = randomUUID();
+  const requestStartedAt = Date.now();
   const { id } = await params;
   const wantsHost = new URL(request.url).searchParams.get("host") === "1";
   const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR", "TEACHER", "STUDENT", "GUARDIAN"]);
@@ -97,10 +101,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     await prisma.sessionJoinClick.create({ data: { academyId: user.academyId, sessionId: session.id, userId: user.id } });
   } catch (cause) {
-    console.error(
-      "[join] click logging failed.",
-      cause instanceof Error ? cause.message : "unknown error",
-    );
+    logEvent({
+      level: "WARN",
+      event: "api.session_join.audit_write_failed",
+      requestId,
+      route: "/api/sessions/:id/join",
+      method: "GET",
+      status: 307,
+      durationMs: Date.now() - requestStartedAt,
+      errorCategory: "database",
+      databaseErrorCategory: "unknown",
+      cause,
+    });
   }
   return NextResponse.redirect(targetUrl);
 }

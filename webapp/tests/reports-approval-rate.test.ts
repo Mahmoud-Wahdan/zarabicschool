@@ -25,6 +25,7 @@ function settlementTransaction(academyRate: { id: string; hourlyRateMinor: numbe
     },
     attendanceResolution: { findUnique: jest.fn().mockResolvedValue(null) },
     sessionReservation: { findUnique: jest.fn().mockResolvedValue(null) },
+    trialSession: { findFirst: jest.fn().mockResolvedValue(null) },
     subscription: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),

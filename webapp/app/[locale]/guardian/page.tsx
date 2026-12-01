@@ -12,6 +12,7 @@ import { Link } from "../../../i18n/navigation";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
 import EvaluationPromptCard from "../../_components/evaluations/evaluation-prompt-card";
+import TrialRequestForm from "../../_components/trials/trial-request-form";
 export async function generateMetadata() {
   const t = await getTranslations("dashboard");
   return { title: `${t("guardian.title")} | Zarabicschool` };
@@ -42,6 +43,12 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
   });
   const latest = student?.reports[0];
   const feedback = latest && await getReportForViewer({ userId: user.id, role: user.role, academyId: user.academyId }, latest.sessionId, child.id);
+  const trialEntitlement = child
+    ? await prisma.trialEntitlement.findFirst({
+        where: { academyId: user.academyId, studentId: child.id, status: "AVAILABLE" },
+        select: { id: true },
+      })
+    : null;
 
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
@@ -54,6 +61,12 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
         </Link>)}
       </nav>}
       {student ? <>
+        {trialEntitlement ? (
+          <section className="z-card mb-4 rounded-xl p-4 sm:p-6">
+            <h2 className="text-title-md font-semibold text-primary">Free trial</h2>
+            <TrialRequestForm studentId={child.id} entitlementId={trialEntitlement.id} />
+          </section>
+        ) : null}
         <section className="activity-panel">
           <h2 className="text-headline-sm font-semibold text-primary">{child.user.displayName} · {t("guardian.sections.schedule")}</h2>
           <p className="mt-1 text-body-sm text-on-surface-variant">

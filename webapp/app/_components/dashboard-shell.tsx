@@ -63,6 +63,7 @@ function BellLink({ inboxHref, total }: { inboxHref: string; total: number }) {
 const NAV_BY_ROLE: Record<string, NavItem[]> = {
   ADMIN: [
     { key: "dashboard", icon: "grid_view", href: "/admin" },
+    { key: "trialManagement", icon: "event_available", href: "/admin/trials" },
     { key: "applications", icon: "mark_email_unread", href: "/admin/applications", badgeKey: "applications" },
     { key: "students", icon: "school", href: "/admin/students" },
     { key: "teachers", icon: "co_present", href: "/admin/teachers" },
@@ -91,6 +92,7 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
   ],
   SUPERVISOR: [
     { key: "dashboard", icon: "grid_view", href: "/supervisor" },
+    { key: "trialManagement", icon: "event_available", href: "/admin/trials" },
     { key: "accounts", icon: "manage_accounts", href: "/admin/users" },
     { key: "students", icon: "school", href: "/admin/students" },
     { key: "teachers", icon: "co_present", href: "/admin/teachers" },

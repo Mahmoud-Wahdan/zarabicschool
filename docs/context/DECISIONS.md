@@ -37,6 +37,19 @@
 
 The approved outcome in TD-TR-07 remains binding, but the code has no safe identity-matching policy to implement it. `approveApplication` creates a Student after username checks; `User.email` and `User.phone` are nullable and non-unique, and contact details may be shared within a family. No approved rule identifies which evidence establishes that an application belongs to an existing Student. Do not infer identity or automatically reuse, merge or delete accounts. Hold automatic-entitlement integration into account-creation paths until a safe identity-resolution rule/flow is defined. Evidence and scope are recorded in `.superpowers/sdd/2026-11-30-free-trial-implementation/task-1-report.md`.
 
+## Public trial identity resolution (2026-12-01)
+
+| Rule | Decision |
+|---|---|
+| Public applicants | May submit a trial request without creating or activating a paid Student account. |
+| Existing accounts | Are never duplicated and are never linked from public contact details alone. |
+| Verified identity | Account linking requires verified identity or authorized staff review. |
+| Existing Guardians | May request trials for new children through the existing Guardian-to-Student relationship. |
+| Duplicate requests | Active trial requests for the same Student are blocked. |
+| Public data | Public submissions never overwrite existing User information. |
+| Identity conflicts | Conflicting phone/email identities are flagged for staff review, not inferred or merged. |
+| Privacy | Trial records and staff review remain academy-scoped and role-authorized. |
+
 ## Other dashboard decisions already approved
 
 - **Credit warning threshold:** two or fewer remaining paid credits.

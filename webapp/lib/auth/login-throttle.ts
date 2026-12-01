@@ -4,6 +4,7 @@ import {
   getFailureStatus,
   recordFailure,
 } from "../rate-limit";
+import { logEvent } from "../observability/logger";
 import { normalizeUsername } from "../validation/auth";
 
 /**
@@ -70,12 +71,14 @@ export function getLoginBlockStatus(username: string, ip: string) {
 
 export function logLoginBlock(
   event: "[AUTH] LOGIN_BLOCKED" | "[AUTH] USER_BLOCKED",
-  status: NonNullable<ReturnType<typeof getLoginBlockStatus>>,
+  requestId = randomUUID(),
 ) {
-  console.warn(event, {
-    requestId: randomUUID(),
-    reason: "AUTH_THROTTLE_BUCKET_ACTIVE",
-    buckets: status.buckets,
+  logEvent({
+    level: "WARN",
+    event: event === "[AUTH] LOGIN_BLOCKED" ? "auth.login.blocked" : "auth.user.blocked",
+    requestId,
+    errorCategory: "authentication",
+    authFailureCategory: "rate_limited",
   });
 }
 

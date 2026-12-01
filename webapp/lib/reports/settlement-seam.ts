@@ -145,9 +145,19 @@ export async function settleApprovedReport(
     });
   }
 
+  const persistedTrial = await tx.trialSession.findFirst({
+    where: {
+      sessionStudent: { sessionId: report.sessionId, studentId: report.studentId },
+      status: { in: ["SCHEDULED", "REVIEW_REQUIRED"] },
+    },
+    select: { id: true },
+  });
+
   const reservation = resolution
     ? null
-    : await tx.sessionReservation.findUnique({
+    : persistedTrial
+      ? null
+      : await tx.sessionReservation.findUnique({
         where: { sessionId_studentId: { sessionId: report.sessionId, studentId: report.studentId } },
         select: { id: true, status: true, subscriptionId: true },
       });
@@ -167,12 +177,12 @@ export async function settleApprovedReport(
     // A RELEASED reservation no longer holds credit, so it does not pick the package.
     const heldSubscriptionId = reservation && reservation.status !== "RELEASED" ? reservation.subscriptionId : null;
     // A manual resolution already settled the student side: skip steps 2–3 entirely.
-    const fallback = heldSubscriptionId || resolution ? null : await fallbackSubscriptionId(tx, report, session.scheduledStart);
-    const subscriptionId = resolution ? null : heldSubscriptionId ?? fallback?.id ?? null;
+    const fallback = heldSubscriptionId || resolution || persistedTrial ? null : await fallbackSubscriptionId(tx, report, session.scheduledStart);
+    const subscriptionId = resolution || persistedTrial ? null : heldSubscriptionId ?? fallback?.id ?? null;
     if (fallback?.outsidePeriod) {
       await enqueueAdminFlag(tx, report.academyId, "SETTLED_OUTSIDE_PACKAGE_PERIOD", `SETTLED_OUTSIDE_PACKAGE_PERIOD:${report.id}`, { reportId: report.id });
     }
-    if (!subscriptionId && !resolution) {
+    if (!subscriptionId && !resolution && !persistedTrial) {
       // P8: nothing to deduct from — the teacher side still settles (the session
       // happened); the Admin decides what to do with the student side.
       await enqueueAdminFlag(tx, report.academyId, "SETTLED_WITHOUT_SUBSCRIPTION", `SETTLED_WITHOUT_SUBSCRIPTION:${report.id}`, { reportId: report.id });

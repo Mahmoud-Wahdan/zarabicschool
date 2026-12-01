@@ -17,6 +17,7 @@ import { Link } from "../../../i18n/navigation";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
 import EvaluationPromptCard from "../../_components/evaluations/evaluation-prompt-card";
+import TrialRequestForm from "../../_components/trials/trial-request-form";
 export async function generateMetadata() {
   const t = await getTranslations("dashboard");
   return { title: `${t("student.title")} | Zarabicschool` };
@@ -43,6 +44,12 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
     student ? getCalendarRangeSessions({ studentId: student.id }, period.range) : [],
     student ? getStudentLatestHomework(student.id) : null,
   ]);
+  const trialEntitlement = student
+    ? await prisma.trialEntitlement.findFirst({
+        where: { academyId: user.academyId, studentId: student.id, status: "AVAILABLE" },
+        select: { id: true },
+      })
+    : null;
 
   const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
   const timeFormat = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, hour: "numeric", minute: "2-digit" });
@@ -54,6 +61,13 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone} hideNavKeys={financeHidden ? ["invoices"] : undefined}>
       <PageHeader title={t("student.title")} subtitle={t("student.welcome", { name: user.displayName })} />
+
+      {trialEntitlement ? (
+        <section className="z-card mb-4 rounded-xl p-4 sm:p-6">
+          <h2 className="text-title-md font-semibold text-primary">Free trial</h2>
+          <TrialRequestForm studentId={student!.id} entitlementId={trialEntitlement.id} />
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <section className="z-card flex flex-col rounded-xl p-4 sm:p-6 lg:col-span-3" aria-labelledby="student-next">

@@ -1,4 +1,12 @@
 {
+  "trial": {
+    "preferredTime": "Preferred trial time",
+    "timezone": "IANA time zone",
+    "requestTrial": "Request trial",
+    "submitting": "Submitting...",
+    "requestSubmitted": "Your trial request was submitted.",
+    "requestFailed": "The trial request could not be submitted."
+  },
   "activity": {
     "returning": "Of {prior} students marked present in {previous}, {count} were also marked present in {month}.",
     "noCohort": "No students were marked present in {month} to compare with this month.",
@@ -162,6 +170,7 @@
     },
     "nav": {
       "dashboard": "Dashboard Overview",
+      "trialManagement": "Free Trials",
       "applications": "Applications Inbox",
       "students": "Students",
       "teachers": "Teachers",
@@ -1264,6 +1273,8 @@
     "duplicateError": "An application with this phone number was recently submitted within the last 24 hours. We will contact you soon.",
     "rateLimitError": "Too many applications submitted recently. Please wait a moment and try again.",
     "validationError": "Please review and correct the highlighted fields below.",
+    "invalidAudioTypeError": "Please choose a valid MP3, M4A, OGG, or WAV audio file.",
+    "fieldValidationError": "Please review this field.",
     "dataConsentGuardian": "As a parent/guardian, I consent to the processing of my and my child's personal data in accordance with the",
     "dataConsentGeneral": "I consent to the processing of my personal data in accordance with the",
     "privacyPolicyLink": "Privacy Policy",

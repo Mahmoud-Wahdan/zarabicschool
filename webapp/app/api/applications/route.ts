@@ -10,10 +10,16 @@ import {
   normalizeApplication,
   validateApplicationSubjects,
 } from "../../../lib/validation/application";
+import {
+  applicationFieldErrors,
+  applicationValidationDiagnostics,
+} from "../../../lib/validation/application-errors";
 import { getStorageProvider } from "../../../lib/storage";
 import { isApplicationMediaReady } from "../../../lib/storage/application-media-ready";
 import { detectAllowedMime, MAX_ATTACHMENT_BYTES } from "../../../lib/storage/mime";
 import type { StoredObject } from "../../../lib/storage/provider";
+import { logEvent } from "../../../lib/observability/logger";
+import { resolveApplicationIdentityReview } from "../../../lib/trials/identity-review";
 
 export const runtime = "nodejs";
 
@@ -90,6 +96,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const requestId = randomUUID();
+  const requestStartedAt = Date.now();
+
   // The ONE shared origin guard (Host in dev, ALLOWED_ORIGINS in production). The old
   // duplicate "Origin === request.url origin" check refused every request behind a
   // proxy/tunnel, where request.url is internal (review #8, 2026-10-27).
@@ -143,7 +152,20 @@ export async function POST(request: Request) {
 
   const parsed = applicationSchema.safeParse(raw);
   if (!parsed.success) {
-    const fieldErrors = parsed.error.flatten().fieldErrors as Record<string, string[]>;
+    const issues = applicationValidationDiagnostics(parsed.error.issues);
+    logEvent({
+      level: "WARN",
+      event: "api.application.validation_failed",
+      requestId,
+      route: "/api/applications",
+      method: "POST",
+      status: 400,
+      durationMs: Date.now() - requestStartedAt,
+      errorCode: "VALIDATION_ERROR",
+      errorCategory: "validation",
+      issues,
+    });
+    const fieldErrors = applicationFieldErrors(parsed.error.issues);
     return errorResponse(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", fieldErrors);
   }
 
@@ -249,24 +271,45 @@ export async function POST(request: Request) {
   // Save the application row (status defaults to NEW in Prisma schema)
   let application;
   try {
-    application = await prisma.application.create({
-      data: {
+    application = await prisma.$transaction(async (tx) => {
+      const identityReview = await resolveApplicationIdentityReview(tx, {
         academyId: academy.id,
-        applicationType: input.type,
-        contactPhone: input.phone_whatsapp,
-        contactEmail: input.email,
-        details: input,
-        introVideoUrl: input.type === "TEACHER" ? input.intro_video_url : null,
-        recitationAudioPath: storedAudio?.key ?? null,
-        recitationAudioStorageProvider: storedAudio ? storageProvider?.name ?? "cloudinary" : null,
-        recitationAudioResourceType: storedAudio?.resourceType ?? null,
-        recitationAudioFormat: storedAudio?.format ?? null,
-        recitationAudioSizeBytes: storedAudio ? BigInt(storedAudio.bytes) : null,
-        dataConsentAt: new Date(),
-      },
-      select: { id: true },
+        phone: input.phone_whatsapp,
+        email: input.email,
+      });
+      return tx.application.create({
+        data: {
+          academyId: academy.id,
+          applicationType: input.type,
+          contactPhone: input.phone_whatsapp,
+          contactEmail: input.email,
+          identityReviewStatus: identityReview.status,
+          identityReviewReason: identityReview.reason,
+          details: input,
+          introVideoUrl: input.type === "TEACHER" ? input.intro_video_url : null,
+          recitationAudioPath: storedAudio?.key ?? null,
+          recitationAudioStorageProvider: storedAudio ? storageProvider?.name ?? "cloudinary" : null,
+          recitationAudioResourceType: storedAudio?.resourceType ?? null,
+          recitationAudioFormat: storedAudio?.format ?? null,
+          recitationAudioSizeBytes: storedAudio ? BigInt(storedAudio.bytes) : null,
+          dataConsentAt: new Date(),
+        },
+        select: { id: true },
+      });
     });
     } catch (dbError) {
+    logEvent({
+      level: "ERROR",
+      event: "api.application.persistence_failed",
+      requestId,
+      route: "/api/applications",
+      method: "POST",
+      status: 500,
+      durationMs: Date.now() - requestStartedAt,
+      errorCategory: "database",
+      databaseErrorCategory: "unknown",
+      cause: dbError,
+    });
     // Compensation: if DB insert fails after successful upload, delete the object to avoid half-state / orphan
     if (storedAudio && storageProvider) {
       await storageProvider.remove({
@@ -274,7 +317,18 @@ export async function POST(request: Request) {
         resourceType: storedAudio.resourceType,
         format: storedAudio.format,
       }).catch((removeErr) => {
-        console.error("[application] Failed to compensate audio upload after DB error", removeErr);
+        logEvent({
+          level: "ERROR",
+          event: "api.application.audio_compensation_failed",
+          requestId,
+          route: "/api/applications",
+          method: "POST",
+          status: 500,
+          errorCategory: "external_service",
+          service: "storage",
+          serviceFailureCategory: "unknown",
+          cause: removeErr,
+        });
       });
     }
     return errorResponse(500, "SUBMISSION_FAILED", "Failed to submit application. Please try again.");

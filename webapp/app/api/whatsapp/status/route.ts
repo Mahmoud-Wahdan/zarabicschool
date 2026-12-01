@@ -1,11 +1,12 @@
 import { openWaSessions } from "../../../../lib/messaging/openwa-sessions";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
 import { isWhatsAppDeliveryReady } from "../../../../lib/messaging/readiness";
 import { prisma } from "../../../../lib/prisma";
 import { errorResponse } from "../../../../lib/request";
+import { logEvent } from "../../../../lib/observability/logger";
 
 /**
  * POST /api/whatsapp/status — OpenWA delivery webhook (slice d).
@@ -39,6 +40,8 @@ function toDeliveryStatus(value: unknown): "SENT" | "DELIVERED" | "READ" | "FAIL
 }
 
 export async function POST(request: Request) {
+  const requestId = randomUUID();
+  const requestStartedAt = Date.now();
   const sessions = openWaSessions();
   if (!sessions.length) return errorResponse(401, "UNAUTHORIZED", "Webhook signature required.");
 
@@ -67,9 +70,22 @@ export async function POST(request: Request) {
   }
 
   if (event === "session.status") {
-    // Status word only (e.g. "ready", "disconnected") — no ids, no content.
-    const status = typeof envelope?.data?.status === "string" ? envelope.data.status.slice(0, 32) : "unknown";
-    console.info(`[whatsapp] OpenWA session status: ${status}`);
+    const status = envelope?.data?.status;
+    const eventName = status === "ready"
+      ? "webhook.openwa.session_ready"
+      : status === "disconnected"
+        ? "webhook.openwa.session_disconnected"
+        : "webhook.openwa.session_status_received";
+    logEvent({
+      level: "INFO",
+      event: eventName,
+      requestId,
+      route: "/api/whatsapp/status",
+      method: "POST",
+      status: 200,
+      durationMs: Date.now() - requestStartedAt,
+      service: "openwa",
+    });
     return NextResponse.json({ ok: true });
   }
 

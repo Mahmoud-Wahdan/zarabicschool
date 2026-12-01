@@ -28,6 +28,16 @@ The directive supersedes historical D15 only as to trial scope. Implement these 
 8. Preserve trial history, attendance outcomes, exceptions and administrative decisions. No automatic account merge/deletion. OTP is deferred.
 9. Reuse existing WhatsApp notification jobs and locale preference where an existing notification event fits; do not send a live message in tests or create duplicate notification infrastructure.
 
+### Public application identity rules (owner directive, 2026-12-01)
+
+- Public applicants may request a trial without an automatic paid Student account.
+- Existing accounts must not be duplicated.
+- Public Applications must not be linked to existing accounts without verified identity or authorized staff review.
+- Existing Guardians may request trials for new children.
+- Duplicate active trial requests for the same Student are blocked.
+- Public submissions must not overwrite existing user information.
+- Conflicting phone/email identities are marked for staff review, not inferred or merged.
+
 ## Other approved dashboard rules (owner directive)
 
 - Low-credit alert threshold: two or fewer remaining paid credits.
