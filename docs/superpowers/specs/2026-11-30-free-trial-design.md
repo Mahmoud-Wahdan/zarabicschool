@@ -2,11 +2,11 @@
 
 ## Intent
 
-Give each eligible new student one auditable free-trial opportunity, let the student or authorized Guardian request a preferred time, and let Admin/Supervisor arrange and review a lesson without creating paid credits or an invoice. The workflow serves prospective and newly registered families while preserving the existing scheduling, reporting, authorization and payroll boundaries.
+Give each eligible Student—whether registered before or after deployment—one auditable free-trial opportunity, let the Student or authorized Guardian request a preferred time, and let Admin/Supervisor arrange and review a lesson without creating paid credits or an invoice. Preserve existing scheduling, reporting, authorization and payroll boundaries.
 
 ## Goals
 
-- Grant one automatic entitlement when an eligible new Student profile is created; do not backfill existing profiles.
+- Grant one automatic entitlement to each eligible Student, including existing registered Students; registration date is not an eligibility boundary.
 - Require an explicit Student or linked, authorized Guardian request before scheduling.
 - Let Admin/Supervisor assign the teacher, approve duration, set the final time and manage the Zoom link.
 - Reuse ordinary Session, SessionStudent and Report behavior; retain per-student attendance and teacher evidence.
@@ -18,17 +18,17 @@ Give each eligible new student one auditable free-trial opportunity, let the stu
 
 - No OTP, authentication redesign, auto-scheduling, Zoom API, attendance inference, account merge/deletion, new teacher incentive, overtime compensation, automatic subscription/invoice, or separate notification system.
 - No implementation of the broader Data Integrity phase in this project.
-- No backfill or destructive data change.
+- No bulk entitlement backfill or destructive data change.
 
 ## Confirmed product rules
 
-The approved rules in `docs/context/BUSINESS_RULES.md` and `DECISIONS.md` are normative: one automatic entitlement per eligible new Student; existing registered/paid Students are not silently given one; additional opportunities require an Admin authorization and reason; cancellation/rescheduling preserves the opportunity; trials do not deduct paid credit or create invoices/subscriptions; teacher reports are evidence and Admin/Supervisor approval is required; conversion follows confirmed payment for the first subscription; public applications require Admin approval before account provisioning.
+The approved rules in `docs/context/BUSINESS_RULES.md` and `DECISIONS.md` are normative: one automatic entitlement per eligible Student, including existing registered Students; eligibility excludes prior paid enrollment/paid lessons or previous trials, not a zero credit balance by itself; additional opportunities require an Admin authorization and reason; cancellation/rescheduling preserves the opportunity; trials do not deduct paid credit or create invoices/subscriptions; teacher reports are evidence and Admin/Supervisor approval is required; conversion follows confirmed payment for the first subscription; public applications require Admin approval before account provisioning.
 
 An absent/no-show report does not automatically grant another opportunity. The Admin/Supervisor records the disposition; granting another opportunity creates a separately auditable entitlement with the Admin's reason. Existing attendance and payroll semantics remain authoritative.
 
 ## Policy boundaries and implementation defaults
 
-- "New Student" means a Student profile created through the existing account-provisioning transaction after this feature is deployed. Do not backfill existing Student profiles or automatically grant an opportunity to an already registered user. Public Student/Guardian applications still require Admin approval before account creation.
+- A new eligible Student receives an entitlement in the existing account-provisioning transaction. An eligible existing Student receives the same entitlement idempotently at first authenticated dashboard/request use; do not bulk-write existing rows or mutate an existing migration. Eligibility is determined from persisted per-Student paid-enrollment/paid-lesson and trial history, never from remaining credit balance alone. Public Student/Guardian applications still require Admin approval before account creation and safe identity review.
 - A Student may request their own opportunity. A Guardian may request only for a Student linked through the existing Guardian relationship. Do not add a different age gate or account flow.
 - Capture one preferred start timestamp and its IANA timezone. Use existing session validation for future times, conflicts and the current 1-720 minute duration bound; Admin/Supervisor selects the final start and duration. Do not add a new scheduling horizon, fixed trial duration, or time-window policy.
 - A reviewed `STUDENT_ABSENT` outcome enters an explicit staff-disposition state. Staff must either close that opportunity or create a separate Admin-authorized opportunity with a reason; the system does not decide whether a no-show merits another chance.
@@ -66,14 +66,15 @@ Lifecycle:
 3. Admin/Supervisor reviews the request and creates or updates the normal session with the trial Student roster association. The trial Student receives no `SessionReservation`; any other paid roster members retain normal reservations.
 4. Rescheduling retains the trial association. Cancellation releases paid reservations as today, records the cancelled trial occurrence and returns the entitlement to requestable state; no opportunity is consumed.
 5. Teacher submits the existing per-student report. Admin/Supervisor review is explicit. Attended approval uses the existing duration/rate payroll rule but skips paid-credit deduction for the trial Student. An absent outcome requires an explicit staff disposition; an extra opportunity is a new Admin-authorized entitlement with a reason.
-6. Only the authoritative first paid-subscription settlement may create conversion tracking. A pending invoice, account creation, trial request, scheduled lesson or report approval is not conversion.
+6. A public applicant may submit through the existing Application workflow without automatic Student-account creation. Any conflict with a possible existing account stays in authorized identity review; only verified identity or explicit staff review may connect the request to a persisted Student. Do not infer identity from phone/email or create, merge, delete, reactivate or reuse conflicting accounts automatically. Continue trial handling only after an authorized Student identity/account decision.
+7. Only the authoritative first paid-subscription settlement may create conversion tracking. A pending invoice, account creation, trial request, scheduled lesson or report approval is not conversion.
 
 ## Security, privacy and migration constraints
 
-- Every read/write is academy-scoped and server-authorized. Student access is self-only; Guardian access requires the existing Guardian-to-Student relationship. Only Admin/Supervisor manage trial decisions; only the assigned Teacher submits the existing report.
+- Every read/write is academy-scoped and server-authorized. Student access is self-only; Guardian access requires the existing Guardian-to-Student relationship. Only Admin/Supervisor manage trial decisions; only the assigned Teacher submits the existing report. Exceptional entitlement grants are Admin-only.
 - Supervisor responses contain no finance fields. Trial users must not reach paid session settlement through a client-provided flag; the server verifies the database association.
 - State transitions and records are written in transactions with retry/idempotency protection. Constraints must prevent duplicate grants, open requests, session links and conversions.
-- All schema changes are additive, backwards compatible and use `ON DELETE RESTRICT` where preserving history requires it. No data backfill, reset, production migration or production data access.
+- All schema changes are additive, backwards compatible and use `ON DELETE RESTRICT` where preserving history requires it. No bulk entitlement backfill, reset, production migration or production data access.
 - E2E must use an isolated local PostgreSQL database and test provider doubles. Never use `webapp/.env`'s remote Supabase database or live WhatsApp/Paymob.
 
 ## Acceptance and verification
@@ -82,9 +83,10 @@ Lifecycle:
 - Playwright verifies Admin, Supervisor, Teacher, Student and Guardian journeys in Arabic RTL and English LTR at desktop and mobile sizes, including navigation, permissions, forms, error/empty states, Zoom action and report review. Run against the isolated test database only.
 - Run focused Jest, TypeScript, relevant ESLint, locale-key parity, `git diff --check`, and the applicable Playwright/axe suites. Record actual results; infrastructure failures remain pending, not passes.
 
-## Open technical implementation choices
+## Implementation choices and remaining technical checks
 
-- Confirm the current Prisma/PostgreSQL migration conventions and indexes before writing the additive migration.
+- The additive Free Trial schema and `20261201120000_free_trial_workflow` migration already exist in the current branch. Preserve them and the corrected `TrialEvent.eventType` → `event_type` mapping; do not edit an applied migration. Add a new reviewed migration only if a verified missing invariant requires it.
 - Use existing supported WhatsApp event/template only if it can express the exact event; otherwise record the gap and do not send a new live notification.
-- Reuse existing role pages/components and add only the screens needed for the request/review actions.
+- Reuse existing role pages/components; the Admin trial management page is currently read-only and must be completed with real actions rather than replaced or duplicated.
+- Verify the exact paid/trial-history data used for eligibility, trial-specific notification deduplication, and role-scoped scheduled-session details against the current source/tests before claiming those seams complete.
 - Do not infer new eligibility, retention, attendance, no-show, or conversion policy beyond the confirmed rules above.

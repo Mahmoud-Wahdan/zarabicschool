@@ -41,16 +41,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!existing) return errorResponse(404, "IDENTITY_USER_NOT_FOUND", "The selected existing User was not found in this academy.");
     }
 
-    await prisma.application.update({
-      where: { id: application.id },
-      data: {
-        identityReviewStatus: resolution.status,
-        identityReviewReason: resolution.reason,
-        identityReviewedById: user.id,
-        identityReviewedAt: new Date(),
-        ...(resolution.existingUserId ? { identityResolvedUserId: resolution.existingUserId } : {}),
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${application.id}::uuid AND academy_id = ${user.academyId}::uuid FOR UPDATE`;
+      return tx.application.updateMany({
+        where: { id: application.id, academyId: user.academyId, status: { in: ["NEW", "REVIEWED"] } },
+        data: {
+          identityReviewStatus: resolution.status,
+          identityReviewReason: resolution.reason,
+          identityReviewedById: user.id,
+          identityReviewedAt: new Date(),
+          ...(resolution.existingUserId ? { identityResolvedUserId: resolution.existingUserId } : {}),
+        },
+      });
     });
+    if (updated.count !== 1) {
+      return errorResponse(409, "ALREADY_PROCESSED", "This application is already approved or rejected.");
+    }
     return NextResponse.json({ data: resolution });
   } catch (cause) {
     if (cause instanceof ApplicationIdentityResolutionError) {

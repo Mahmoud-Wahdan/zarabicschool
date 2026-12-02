@@ -4,7 +4,7 @@
 
 ZarabicSchool is a single-academy Arabic and Quran learning platform. It supports Admin, Supervisor, Teacher, Student and Guardian roles, scheduled Zoom-link lessons, teacher reports, explicit attendance, learner credits, billing and operational dashboards. The project is intended to deliver the academy's system first; multi-academy SaaS work remains out of scope.
 
-The current approved work scope adds a free-trial lesson workflow, trial completion and attendance, trial management and conversion tracking, and improvements to Admin, Supervisor, Teacher, Student and Guardian experiences. It also includes verification of the committed overtime removal and Supervisor Zoom alerts, cross-product UI quality, responsive layouts, accessibility, Arabic RTL / English LTR, performance and operational efficiency.
+The current approved work scope adds a free-trial lesson workflow for eligible existing and new Students, trial completion and attendance, actionable Admin and finance-free operational Supervisor management, conversion tracking, and improvements to Admin, Supervisor, Teacher, Student and Guardian experiences. A feature is incomplete until its authorized role UI is discoverable and its actions connect to real backend behavior.
 
 ## Approach
 

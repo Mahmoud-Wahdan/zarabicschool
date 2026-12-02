@@ -18,7 +18,7 @@ This is a short index of rules that constrain the takeover. `../CONTEXT.md` and 
 
 The directive supersedes historical D15 only as to trial scope. Implement these rules; do not reopen them or infer extra policies:
 
-1. Each eligible newly registered student receives one trial entitlement automatically. Eligibility does not schedule a session. Existing paid students receive no automatic entitlement. Entitlement is per student, including each eligible child under one Guardian.
+1. Each eligible Student receives one automatic entitlement, whether registered before or after feature deployment. Eligibility is per Student, including each eligible child under one Guardian; it does not schedule a session. A Student with a previous paid enrollment/paid lesson or previous trial is not automatically eligible. Zero remaining paid credits alone does not establish eligibility.
 2. Student or authorized Guardian explicitly requests booking. Additional opportunities require an Admin authorization and recorded reason. Concurrent duplicate requests are prevented.
 3. Customer provides a preferred time; Admin or Supervisor assigns the teacher, decides the approved duration, confirms the final time, manages the Zoom link, and decides whether a no-show merits another opportunity.
 4. Preserve entitlement on cancellation/rescheduling; moving one trial must not consume another entitlement. Trial sessions never deduct paid credits and never automatically create an invoice or subscription.
@@ -58,7 +58,7 @@ The directive supersedes historical D15 only as to trial scope. Implement these 
 
 Implementation remains gated on applying the additive migration to each deployment database and an Admin configuring the academy's initial amount, currency, and effective date. Do not invent a rate or recalculate approved earnings; apply an explicit historical effective date only to cover unpaid sessions.
 
-The approved outcome for existing registered users is clear: do not create duplicate accounts. The identity evidence and resolution flow for detecting a duplicate public application are not defined. Existing phone/email fields are not unique and may be household-shared; do not infer identity, automatically reuse, merge, or delete accounts. Hold automatic entitlement integration into account-provisioning paths until a safe identity-resolution rule is established. This is a concrete implementation blocker, not a request for general Free Trial approval. The separate Data Integrity phase remains documentation-only until explicitly authorized after Free Trial verification.
+Existing registered Student profiles are eligible under the same per-Student paid/trial-history checks as new profiles; registration date is not an exclusion. Materialize the automatic entitlement idempotently the first time an eligible Student is surfaced or requests a trial, rather than bulk-writing existing rows through a migration. This does not change public Application identity handling: phone/email may be household-shared and are not identity proof. Do not infer identity, automatically reuse, merge, delete, or duplicate accounts; unresolved public-application conflicts remain for authorized staff review. The separate Data Integrity phase remains documentation-only until explicitly authorized after Free Trial verification.
 
 ## Explicit exclusions
 

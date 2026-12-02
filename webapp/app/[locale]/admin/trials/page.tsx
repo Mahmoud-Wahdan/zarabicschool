@@ -1,51 +1,150 @@
+import { getTranslations } from "next-intl/server";
+
 import DashboardShell from "../../../_components/dashboard-shell";
 import PageHeader from "../../../_components/ui/page-header";
-import EmptyState from "../../../_components/ui/empty-state";
 import { requireRoles } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
+import TrialManagementPanel from "../trial-management-panel";
 
 export default async function AdminTrialsPage() {
   const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
+  const t = await getTranslations("trialManagementUI");
   const entitlements = await prisma.trialEntitlement.findMany({
     where: { academyId: user.academyId },
     orderBy: { createdAt: "desc" },
     take: 100,
     select: {
       id: true,
+      studentId: true,
       source: true,
       status: true,
       grantReason: true,
       createdAt: true,
-      student: { select: { id: true, user: { select: { displayName: true } } } },
+      student: { select: { id: true, user: { select: { displayName: true, phone: true } } } },
       bookingRequests: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, preferredStartAt: true, timezone: true, status: true, decisionReason: true } },
-      trialSessions: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, cancelledAt: true, completedAt: true } },
+      trialSessions: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          status: true,
+          cancelledAt: true,
+          completedAt: true,
+          sessionStudent: {
+            select: {
+              studentId: true,
+              session: {
+                select: {
+                  id: true,
+                  scheduledStart: true,
+                  scheduledEnd: true,
+                  timezone: true,
+                  status: true,
+                  teacherId: true,
+                  teacher: { select: { user: { select: { displayName: true } } } },
+                  subjectId: true,
+                  subject: { select: { nameAr: true, nameEn: true } },
+                  zoomJoinUrl: true,
+                  zoomHostUrl: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      events: { orderBy: { createdAt: "desc" }, take: 100, select: { id: true, eventType: true, reason: true, createdAt: true } },
+    },
+  });
+  const reportPairs = entitlements.flatMap((entitlement) => entitlement.trialSessions.map((trialSession) => ({
+    studentId: trialSession.sessionStudent.studentId,
+    sessionId: trialSession.sessionStudent.session.id,
+  })));
+  const reports = reportPairs.length
+    ? await prisma.report.findMany({
+      where: { academyId: user.academyId, OR: reportPairs },
+      orderBy: { submittedAt: "desc" },
+      select: { id: true, sessionId: true, studentId: true, status: true, attendanceOutcome: true, summary: true, homework: true, rejectionReason: true, submittedAt: true },
+    })
+    : [];
+  const reportBySessionStudent = new Map<string, (typeof reports)[number]>();
+  for (const report of reports) {
+    const key = `${report.sessionId}:${report.studentId}`;
+    if (!reportBySessionStudent.has(key)) reportBySessionStudent.set(key, report);
+  }
+  const initialItems = entitlements.map((entitlement) => ({
+    id: entitlement.id,
+    studentId: entitlement.studentId,
+    source: entitlement.source,
+    status: entitlement.status,
+    grantReason: entitlement.grantReason,
+    createdAt: entitlement.createdAt.toISOString(),
+    student: {
+      id: entitlement.student.id,
+      user: entitlement.student.user,
+    },
+    bookingRequests: entitlement.bookingRequests.map((booking) => ({
+      ...booking,
+      preferredStartAt: booking.preferredStartAt.toISOString(),
+    })),
+    trialSessions: entitlement.trialSessions.map((trialSession) => {
+      const session = trialSession.sessionStudent.session;
+      const report = reportBySessionStudent.get(`${session.id}:${trialSession.sessionStudent.studentId}`);
+      return {
+        ...trialSession,
+        cancelledAt: trialSession.cancelledAt?.toISOString() ?? null,
+        completedAt: trialSession.completedAt?.toISOString() ?? null,
+        sessionStudent: {
+          studentId: trialSession.sessionStudent.studentId,
+          session: {
+            ...session,
+            scheduledStart: session.scheduledStart.toISOString(),
+            scheduledEnd: session.scheduledEnd.toISOString(),
+            reports: report ? [{ ...report, submittedAt: report.submittedAt.toISOString() }] : [],
+          },
+        },
+      };
+    }),
+    events: entitlement.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })),
+  }));
+  const studentIds = [...new Set(entitlements.map((entitlement) => entitlement.studentId))];
+  const conversions = studentIds.length
+    ? await prisma.trialConversion.findMany({
+      where: { academyId: user.academyId, studentId: { in: studentIds } },
+      select: { studentId: true, confirmedAt: true },
+    })
+    : [];
+  const teachers = await prisma.teacher.findMany({
+    where: { academyId: user.academyId, approvalStatus: "APPROVED", user: { isActive: true } },
+    orderBy: { user: { displayName: "asc" } },
+    select: {
+      id: true,
+      user: { select: { displayName: true } },
+      subjects: {
+        where: { subject: { isActive: true } },
+        select: { subject: { select: { id: true, nameAr: true, nameEn: true } } },
+      },
     },
   });
 
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
-      <PageHeader title="Free trials" subtitle="Trial requests and lifecycle decisions" />
-      {entitlements.length ? (
-        <div className="grid gap-3">
-          {entitlements.map((entitlement) => (
-            <section key={entitlement.id} className="z-card rounded-xl p-4">
-              <h2 className="font-semibold text-primary">{entitlement.student.user.displayName}</h2>
-              <p className="text-body-sm text-on-surface-variant">{entitlement.source} · {entitlement.status}</p>
-              {entitlement.grantReason ? <p className="mt-1 text-body-sm">{entitlement.grantReason}</p> : null}
-              {entitlement.bookingRequests[0] ? (
-                <p className="mt-2 text-label-sm text-on-surface-variant">
-                  Request: {entitlement.bookingRequests[0].status} · {entitlement.bookingRequests[0].preferredStartAt.toISOString()}
-                </p>
-              ) : null}
-              {entitlement.trialSessions[0] ? (
-                <p className="mt-1 text-label-sm text-on-surface-variant">Session: {entitlement.trialSessions[0].status}</p>
-              ) : null}
-            </section>
-          ))}
-        </div>
-      ) : (
-        <EmptyState icon="event_available" title="No trial opportunities" />
-      )}
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <TrialManagementPanel
+        initialItems={initialItems}
+        initialCursor={initialItems.length === 100 ? initialItems[initialItems.length - 1]?.id ?? null : null}
+        teachers={teachers.map((teacher) => ({
+          id: teacher.id,
+          displayName: teacher.user.displayName,
+          subjects: teacher.subjects.map(({ subject }) => subject),
+        }))}
+        conversions={conversions.map((conversion) => ({
+          ...conversion,
+          confirmedAt: conversion.confirmedAt.toISOString(),
+        }))}
+        role={user.role === "ADMIN" ? "ADMIN" : "SUPERVISOR"}
+        timeZone={user.timezone || "Africa/Cairo"}
+        now={new Date().toISOString()}
+      />
     </DashboardShell>
   );
 }

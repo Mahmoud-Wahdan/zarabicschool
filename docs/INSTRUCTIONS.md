@@ -75,6 +75,19 @@ Explicit request/response schemas (Zod); consistent error structure; appropriate
 # 12. Database rules
 PostgreSQL + Prisma. The owner should understand primary/foreign keys, unique constraints, indexes, transactions, migrations — not just accept whatever Prisma generates. Schema changes require deliberate migration thinking, especially for the financial/attendance tables. The database is hosted on Supabase behind a transaction-mode pooler: use `DIRECT_URL` for migrations.
 
+## Feature completion policy
+- Backend implementation alone does not complete a user-facing feature. Every approved workflow must be discoverable through normal application navigation and operable in its UI.
+- No Read-Only Admin Management: Admin interfaces must provide all authorized management actions; Supervisor interfaces must provide authorized operational actions without exposing financial information.
+- Do not leave implemented APIs disconnected from the UI. Every visible action must invoke real backend behavior; no placeholder or simulated production controls.
+- Verify complete workflows rather than isolated components. Do not report completion while essential integration tests remain blocked.
+
+## Database safety policy
+- Keep Prisma schema, generated Prisma Client, migration SQL, and the actual database structure consistent.
+- Never modify previously applied migrations, weaken integrity constraints, or make destructive schema changes to remove cosmetic migration differences.
+- Preserve existing payroll foreign keys, indexes, and working database structures; preserve `TrialEvent.eventType` mapped to `event_type`.
+- Do not rename existing database columns unnecessarily. Review every new migration and verify compatibility before release.
+- Never modify production data or apply production migrations without explicit authorization.
+
 # 13. Git discipline
 Small meaningful commits, descriptive messages, feature branches, no secrets or `.env` committed. Review diff + run tests/typecheck/build before any significant merge.
 

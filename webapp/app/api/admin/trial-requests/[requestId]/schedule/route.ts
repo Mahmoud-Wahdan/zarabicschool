@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiRoles } from "../../../../../../lib/dal";
 import { prisma } from "../../../../../../lib/prisma";
+import { SchedulingValidationError } from "../../../../../../lib/scheduling/checks";
 import { createTrialSession, TrialSchedulingError } from "../../../../../../lib/trials/scheduling";
 import { trialScheduleSchema } from "../../../../../../lib/validation/trial";
 import { isUuidParam, requireSameOrigin, errorResponse } from "../../../../../../lib/request";
@@ -32,6 +33,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ req
     }));
     return NextResponse.json({ data: session }, { status: 201 });
   } catch (cause) {
+    if (cause instanceof SchedulingValidationError) {
+      return NextResponse.json({
+        error: {
+          code: cause.code,
+          message: cause.message,
+          ...(cause.studentIds ? { studentIds: cause.studentIds } : {}),
+        },
+      }, { status: 409 });
+    }
     if (cause instanceof TrialSchedulingError) {
       const status = cause.code === "TRIAL_REQUEST_NOT_FOUND" ? 404 : 409;
       return errorResponse(status, cause.code, cause.message);

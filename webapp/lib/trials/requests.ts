@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client";
+import { ensureAutomaticTrialEntitlement } from "./eligibility";
 
 export class TrialRequestError extends Error {
   constructor(
@@ -8,7 +9,8 @@ export class TrialRequestError extends Error {
       | "TRIAL_REQUEST_CONFLICT"
       | "TRIAL_REQUEST_NOT_PENDING"
       | "TRIAL_REQUEST_NOT_FOUND"
-      | "TRIAL_REQUEST_TIME_INVALID",
+      | "TRIAL_REQUEST_TIME_INVALID"
+      | "TRIAL_REQUEST_REASON_REQUIRED",
     message: string,
   ) {
     super(message);
@@ -24,6 +26,10 @@ export async function declineTrialBookingRequest(
     decisionReason?: string;
   },
 ) {
+  const reason = input.decisionReason?.trim();
+  if (!reason) {
+    throw new TrialRequestError("TRIAL_REQUEST_REASON_REQUIRED", "A reason is required to decline a trial request.");
+  }
   const claimed = await tx.trialBookingRequest.updateMany({
     where: {
       id: input.requestId,
@@ -33,7 +39,7 @@ export async function declineTrialBookingRequest(
     data: {
       status: "DECLINED",
       reviewedById: input.actorId,
-      decisionReason: input.decisionReason ?? null,
+      decisionReason: reason,
     },
   });
   if (claimed.count !== 1) {
@@ -59,7 +65,7 @@ export async function declineTrialBookingRequest(
       actorUserId: input.actorId,
       eventType: "BOOKING_DECLINED",
       bookingRequestId: request.id,
-      reason: input.decisionReason ?? null,
+      reason,
     },
   });
   return request;
@@ -99,13 +105,20 @@ export async function createTrialRequest(
     );
   }
 
-  const entitlement = await tx.trialEntitlement.findFirst({
+  const availableEntitlement = await tx.trialEntitlement.findFirst({
     where: {
       academyId: input.academyId,
       studentId: student.id,
       status: "AVAILABLE",
     },
   });
+  const entitlement =
+    availableEntitlement ??
+    (await ensureAutomaticTrialEntitlement(tx, {
+      academyId: input.academyId,
+      studentId: student.id,
+      actorId: input.actorUserId,
+    }));
   if (!entitlement) {
     throw new TrialRequestError(
       "TRIAL_ENTITLEMENT_NOT_FOUND",
@@ -124,7 +137,7 @@ export async function createTrialRequest(
     );
   }
 
-  const request = await tx.trialBookingRequest.create({
+  const inserted = await tx.trialBookingRequest.createMany({
     data: {
       entitlementId: entitlement.id,
       requestedByUserId: input.actorUserId,
@@ -132,7 +145,21 @@ export async function createTrialRequest(
       timezone: input.timezone,
       status: "PENDING",
     },
+    skipDuplicates: true,
   });
+  if (inserted.count !== 1) {
+    throw new TrialRequestError(
+      "TRIAL_REQUEST_CONFLICT",
+      "This Student already has an active trial request.",
+    );
+  }
+  const request = await tx.trialBookingRequest.findFirst({
+    where: { entitlementId: entitlement.id, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!request) {
+    throw new Error("The new trial request could not be loaded after insertion.");
+  }
   await tx.trialEvent.create({
     data: {
       entitlementId: entitlement.id,

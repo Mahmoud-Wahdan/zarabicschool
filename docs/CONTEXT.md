@@ -7,9 +7,9 @@
 >
 > **Labels:** CONFIRMED (owner decided) / PROPOSAL (suggested, not yet accepted) / OPEN (undecided, do not invent) / ASSUMPTION (must be verified).
 > Section numbers are stable — INSTRUCTIONS.md references them. Do not renumber.
-> **Current work mode (2026-10-18):** implementation sessions run with "implement first, test after": NO tests are run or written until the owner authorizes the test loop; agents report "implemented, not verified" and never claim done/secure until the owner verifies in the browser.
+> **Historical work mode (2026-10-18; superseded):** the old instruction to implement first and test only after authorization is no longer current. The owner has authorized test-first Free Trial implementation and safe local verification; use the current repository and Shared Context instructions.
 >
-> **Scope and policy addendum (2026-11-30):** the owner approved the free-trial lesson workflow and its eligibility, request, scheduling, attendance, credit/payroll, cancellation, conversion and account-provisioning rules. This supersedes the 2026-10-27 D15 decision. The detailed rules are in `docs/context/BUSINESS_RULES.md`; technical implementation and additive migration decisions are in the Free Trial spec/plan.
+> **Scope and policy addendum (2026-11-30; updated 2026-12-01):** the owner approved the free-trial lesson workflow and its eligibility, request, scheduling, attendance, credit/payroll, cancellation, conversion and account-provisioning rules. The 2026-12-01 directive explicitly includes existing eligible Students as well as newly registered Students; registration date is not an exclusion. A Student with no paid lessons/enrollment or previous trial may request; zero remaining credits alone is not eligibility. This supersedes historical D15 and the earlier no-backfill default. Detailed rules are in `docs/context/BUSINESS_RULES.md`; technical decisions are in the Free Trial spec/plan.
 
 ---
 
@@ -186,7 +186,7 @@ If the report says the student did not attend, that student's attendance becomes
 8. How a wrongly settled report is reversed — PROPOSAL accepted (one Admin action writing the reversing entries).
 9. **Phase 6 decisions CONFIRMED (owner, 2026-10-14):** rounding half-up to the minor unit with `INTEGER` entries (revisit BIGINT at SaaS time); reversal = one Admin-only action (reversing ledger entries, reason mandatory, report stays ARCHIVED; in a group session the teacher credit is reversed only if no other attended report remains); zero-session mechanism = the Phase 3 reservation + block + audited override, Phase 6 adds the `CONSUMED` conversion and the negative-balance flag; one currency per teacher, pay is by the HOUR (not per group or per student); "على كيفك" min 1 / max 16; grace period 3 days. USD gateway: Dodo vs Xpay still being evaluated (Xpay's USD acceptance/settlement could not be verified from public pages); OpenWA number switch happens before real data/launch.
 
-*Resolved:* prepaid credits; hourly pay independent of price; approval (Admin/Supervisor) triggers the pay; reports per student also in groups, the teacher's credit once per session; overtime decided by Admin; outage/absence form in the MVP; red mark for late reports only; no trial-session type; no Zoom API / recordings / embedded interface; monthly payout; scheduling blocked at zero with audited override; class-remark list; attachments rule (Section 9).
+*Historical resolved list (2026-10):* prepaid credits; hourly pay independent of price; approval (Admin/Supervisor) triggers the pay; reports per student also in groups, the teacher's credit once per session; overtime decided by Admin; outage/absence form in the MVP; red mark for late reports only; ~~no trial-session type~~ (superseded by the 2026-11-30/2026-12-01 Free Trial authorization); no Zoom API / recordings / embedded interface; monthly payout; scheduling blocked at zero with audited override; class-remark list; attachments rule (Section 9).
 
 ---
 
@@ -338,9 +338,9 @@ The project must not become an excuse to skip fundamentals. When a task needs an
 | Supabase Postgres; private file storage on Cloudinary (switched 2026-10-25; legacy Supabase Storage rows read-only) | CONFIRMED |
 | Delivery to the client in stages | CONFIRMED (boundaries OPEN) |
 | Hosting | Production: OPEN until deployment. Temporary staging for testers (owner, 2026-10-30): the owner's PC behind an ngrok static free domain, separate demo database, `next start` + a separate worker, WhatsApp/Paymob off (`docs/specs/staging-runbook.md`, D95) — not the production decision |
-| ~~**Free trial session** (owner, 2026-10-14) — reverses the earlier "no trial-session type"; scheduled for Phase 9, NOT in Phases 5–6; teacher pay/limits for trials OPEN~~ **SUPERSEDED (owner, 2026-10-27, `phase-09-decisions.md` D15): no trial — nothing is built; "no trial sessions" stands.** | SUPERSEDED |
+| ~~**Free trial session** (owner, 2026-10-14) — reverses the earlier "no trial-session type"; scheduled for Phase 9, NOT in Phases 5–6; teacher pay/limits for trials OPEN~~ **SUPERSEDED by D15 on 2026-10-27; D15 is itself superseded by the owner's 2026-11-30/2026-12-01 Free Trial authorization and eligibility rules.** | SUPERSEDED |
 | Scheduler for timed jobs = database-polling worker (no Redis) | CONFIRMED (2026-10-06) |
-| Reports per student (also in groups); teacher report visible to guardian + Admin; student evaluation visible to Admin only; no trial sessions | CONFIRMED |
+| Reports per student (also in groups); teacher report visible to guardian + Admin; student evaluation visible to Admin only | CONFIRMED; the historical "no trial sessions" wording was superseded by the 2026-11-30/2026-12-01 Free Trial authorization |
 | Report availability timing | PROPOSAL (after scheduled end) |
 | SaaS conversion after the Zarabicschool delivery | CONFIRMED as a plan (Section 19); nothing built now |
 | Teacher hourly rate storage (table recommended) | OPEN — owner to choose |

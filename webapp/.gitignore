@@ -15,6 +15,10 @@
 /tests
 !/tests/
 /tests/*
+!/tests/trial-admin-management.test.tsx
+!/tests/trial-booking.test.ts
+!/tests/trial-entitlement.test.ts
+!/tests/trial-eligibility.test.ts
 !/tests/supervisor-change-requests.test.ts
 !/tests/session-policy.test.ts
 !/tests/session-cookie-expiry.test.ts

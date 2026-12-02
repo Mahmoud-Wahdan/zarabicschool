@@ -11,7 +11,8 @@ Paths are relative to the repository root.
 | Session administration | `webapp/app/[locale]/admin/sessions/`, `webapp/app/api/sessions/`, `webapp/app/api/admin/enrollments/route.ts` |
 | Reports and review | `webapp/app/api/sessions/[id]/students/[studentId]/report/route.ts`, `webapp/app/api/reports/[id]/review/route.ts`, `webapp/lib/reports/`, `webapp/app/_components/reports-queue/` |
 | Attendance and settlement | `webapp/lib/attendance/`, `webapp/lib/reports/settlement-seam.ts`, `webapp/lib/credits/reservation.ts` |
-| Trial-related model candidates | `webapp/prisma/schema.prisma` (`Session`, `SessionStudent`, `SessionReservation`, `Report`, ledgers); no trial-specific model currently exists |
+| Free Trial domain and records | `webapp/lib/trials/`, `webapp/prisma/schema.prisma` (`TrialEntitlement`, `TrialBookingRequest`, `TrialSession`, `TrialEvent`, `TrialConversion`), `webapp/prisma/migrations/20261201120000_free_trial_workflow/` |
+| Free Trial APIs and surfaces | `webapp/app/api/trials/route.ts`, `webapp/app/api/admin/trials/route.ts`, `webapp/app/api/admin/trials/[entitlementId]/disposition/route.ts`, `webapp/app/[locale]/admin/trials/page.tsx`, `webapp/app/_components/trials/trial-request-form.tsx`, role dashboards, `webapp/tests/trial-*.test.ts` |
 | Admin student management and conversion candidates | `webapp/app/[locale]/admin/students/`, `webapp/app/[locale]/admin/profiles-panel.tsx`, `webapp/app/api/admin/profiles/`, `webapp/app/api/invoices/`, `webapp/lib/provisioning.ts` |
 | Dashboards and query helpers | `webapp/lib/dashboard/admin-overview.ts`, `webapp/lib/dashboard/teacher-overview.ts`, `webapp/lib/dashboard/student-overview.ts`, `webapp/lib/dashboard/calendar-range.ts` |
 | Session/audit/notification history | `webapp/app/[locale]/admin/sessions/[id]/page.tsx`, `webapp/lib/sessions/click-timeline.ts`, `webapp/lib/notifications/`, `webapp/prisma/schema.prisma` (`SessionLinkAudit`, `NotificationJob`) |

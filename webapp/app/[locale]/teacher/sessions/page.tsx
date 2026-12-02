@@ -17,7 +17,7 @@ import PageHeader from "../../../_components/ui/page-header";
 export default async function TeacherSessionsPage() {
   const user = await requireRole("TEACHER");
   const locale = await getLocale();
-  const t = await getTranslations("sessions");
+  const [t, tTrial] = await Promise.all([getTranslations("sessions"), getTranslations("trial")]);
   const now = new Date();
   const joinWindowMinutes = await getJoinWindowMinutes(user.academyId);
   // C6 (plan approved 2026-10-25): a bounded window (7 days back … 30 days ahead)
@@ -34,7 +34,7 @@ export default async function TeacherSessionsPage() {
     take: 200,
     include: {
       subject: { select: { nameEn: true, nameAr: true } },
-      students: { select: { student: { select: { id: true, user: { select: { displayName: true } } } } } },
+      students: { select: { student: { select: { id: true, user: { select: { displayName: true } } } }, trialSession: { select: { id: true } } } },
     },
   });
   const reportStatuses = await getTeacherRosterReportStatuses(
@@ -64,12 +64,13 @@ export default async function TeacherSessionsPage() {
     const state = withZoom && session.status === "SCHEDULED" ? joinWindowState(session.scheduledStart, session.scheduledEnd, now, joinWindowMinutes) : null;
     return (
       <ul className="mt-3 space-y-2">
-        {session.students.map(({ student }) => (
+        {session.students.map(({ student, trialSession }) => (
           <li key={student.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant p-3">
             <span className="text-sm">
               <Icon name="person" size={16} className="align-middle" /> {student.user.displayName}
             </span>
             <span className="flex flex-wrap items-center gap-2">
+              {trialSession ? <span className="badge badge--pending">{tTrial("teacherSession")}</span> : null}
               {/* One button: the join link (D45 — the host link is for Admin/Supervisor only). */}
               {state ? (
                 <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={session.id} state={state} label={t("teacher.zoom")} compact />

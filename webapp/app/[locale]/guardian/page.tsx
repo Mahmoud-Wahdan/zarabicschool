@@ -12,7 +12,9 @@ import { Link } from "../../../i18n/navigation";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
 import EvaluationPromptCard from "../../_components/evaluations/evaluation-prompt-card";
-import TrialRequestForm from "../../_components/trials/trial-request-form";
+import TrialWorkflowCard from "../../_components/trials/trial-workflow-card";
+import { getJoinWindowMinutes } from "../../../lib/sessions/join-window";
+import { getTrialDashboardEntries } from "../../../lib/trials/dashboard";
 export async function generateMetadata() {
   const t = await getTranslations("dashboard");
   return { title: `${t("guardian.title")} | Zarabicschool` };
@@ -29,6 +31,17 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
       select: { id: true, user: { select: { displayName: true } } } }),
     getTranslations("calendar"), getTranslations("activity"),
   ]);
+  const [trialEntries, joinWindowMinutes] = await Promise.all([
+    children.length
+      ? prisma.$transaction((tx) => getTrialDashboardEntries(tx, {
+          academyId: user.academyId,
+          actorId: user.id,
+          studentIds: children.map((row) => row.id),
+        }))
+      : Promise.resolve([]),
+    getJoinWindowMinutes(user.academyId),
+  ]);
+  const trialEntryByStudent = new Map(trialEntries.map((entry) => [entry.studentId, entry]));
   const child = children.find(row => row.id === params.child) ?? children[0];
   const upcoming = { session: { academyId: user.academyId, status: "SCHEDULED" as const, scheduledStart: { gte: now } } };
   const student = child && await prisma.student.findFirst({
@@ -43,13 +56,6 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
   });
   const latest = student?.reports[0];
   const feedback = latest && await getReportForViewer({ userId: user.id, role: user.role, academyId: user.academyId }, latest.sessionId, child.id);
-  const trialEntitlement = child
-    ? await prisma.trialEntitlement.findFirst({
-        where: { academyId: user.academyId, studentId: child.id, status: "AVAILABLE" },
-        select: { id: true },
-      })
-    : null;
-
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
       <PageHeader title={t("guardian.title")} subtitle={t("guardian.welcome", { name: user.displayName })} />
@@ -60,13 +66,22 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
           {row.user.displayName}
         </Link>)}
       </nav>}
+      {children.length ? <section id="free-trial" className="mt-4 space-y-3 scroll-mt-24" aria-label={t("guardian.trialSection")}>
+        {children.map((row) => {
+          const entry = trialEntryByStudent.get(row.id);
+          return entry ? (
+            <TrialWorkflowCard
+              key={row.id}
+              entry={entry}
+              studentName={row.user.displayName}
+              timeZone={user.timezone || "Africa/Cairo"}
+              now={now.toISOString()}
+              joinWindowMinutes={joinWindowMinutes}
+            />
+          ) : null;
+        })}
+      </section> : null}
       {student ? <>
-        {trialEntitlement ? (
-          <section className="z-card mb-4 rounded-xl p-4 sm:p-6">
-            <h2 className="text-title-md font-semibold text-primary">Free trial</h2>
-            <TrialRequestForm studentId={child.id} entitlementId={trialEntitlement.id} />
-          </section>
-        ) : null}
         <section className="activity-panel">
           <h2 className="text-headline-sm font-semibold text-primary">{child.user.displayName} · {t("guardian.sections.schedule")}</h2>
           <p className="mt-1 text-body-sm text-on-surface-variant">

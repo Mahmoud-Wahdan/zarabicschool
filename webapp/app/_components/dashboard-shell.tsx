@@ -123,6 +123,7 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
   ],
   GUARDIAN: [
     { key: "dashboard", icon: "dashboard", href: "/guardian" },
+    { key: "freeTrial", icon: "event_available", href: "/guardian#free-trial" },
     { key: "familySchedule", icon: "calendar_month", href: "/guardian/sessions" },
     { key: "calendar", icon: "date_range", href: "/guardian/calendar" },
     { key: "attendance", icon: "event_available", href: "/guardian/attendance" },
@@ -133,6 +134,7 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
   ],
   STUDENT: [
     { key: "dashboard", icon: "dashboard", href: "/student" },
+    { key: "freeTrial", icon: "event_available", href: "/student#free-trial" },
     { key: "mySessions", icon: "calendar_month", href: "/student/sessions" },
     { key: "calendar", icon: "date_range", href: "/student/calendar" },
     { key: "sessionReports", icon: "description", href: "/student/reports" },

@@ -6,13 +6,17 @@ Start here when taking over project work. These short files are a navigation and
 |---|---|
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Product scope, current approach, constraints |
 | [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Existing application boundaries and request/data flows |
-| [BUSINESS_RULES.md](BUSINESS_RULES.md) | Confirmed rules relevant to this scope and unresolved trial policy |
+| [BUSINESS_RULES.md](BUSINESS_RULES.md) | Confirmed rules, including current existing-Student trial eligibility and public identity boundaries |
 | [FILE_MAP.md](FILE_MAP.md) | Important source and test paths |
 | [CURRENT_STATE.md](CURRENT_STATE.md) | Git snapshot, recovered work, verification evidence and progress |
 | [DECISIONS.md](DECISIONS.md) | Current scope decisions, conflicts and open questions |
 | [HANDOFF.md](HANDOFF.md) | Authorization boundary and next actions |
 
 ## Active implementation documents
+
+- [Free Trial experience, WhatsApp and five role dashboards](../superpowers/plans/2026-12-01-free-trial-experience.md)
+- [Combined phase register and acceptance gates](../specs/phase-free-trial-experience-and-acquisition.md)
+- [Google Ads, GA4, GTM and SEO specification](../superpowers/specs/2026-12-02-google-acquisition.md) and [local implementation plan](../superpowers/plans/2026-12-02-google-acquisition.md). Added 2026-12-02 for planning and CLI handoff. Account setup, publication and ad spend require separate authorization.
 
 - Free Trial design: `../superpowers/specs/2026-11-30-free-trial-design.md`
 - Free Trial implementation: `../superpowers/plans/2026-11-30-free-trial-implementation.md`
@@ -24,13 +28,21 @@ Start here when taking over project work. These short files are a navigation and
 
 - `../CONTEXT.md` is the canonical project and business context.
 - `../INSTRUCTIONS.md` contains the owner-control, security, database and test rules.
-- `../specs/PROGRESS.md` is the historical phase index; its last phase verification predates the current branch work.
+- `../specs/PROGRESS.md` is the project progress index; its dated continuation records current scope and verification, while older phase entries remain historical.
 - `../specs/phase-03-schedules-sessions.md`, `../specs/phase-05-attendance-recordings.md`, `../specs/phase-06-financial-management.md`, `../specs/phase-07-admin-reports.md`, and `../specs/phase-09-decisions.md` describe the relevant existing contracts.
 - `../specs/deferred-dashboard-improvements.md` is the approved source for the outstanding role-dashboard improvements.
 - `../specs/test-backlog.md` records known test debt. Do not treat old test counts as evidence for the current branch.
 
 Read this index, then the relevant canonical documents and source before implementation. If current instructions conflict with historical decisions, record the conflict in `DECISIONS.md`; do not silently invent a business rule.
 
+## Permanent implementation and database rules
+
+- Every approved user-facing workflow must be discoverable through normal navigation and operable in its UI. Admin management screens must expose all authorized actions; Supervisor screens must expose authorized operations without financial information. Every visible action must call real backend functionality; do not ship production placeholders or simulated controls.
+- **No Read-Only Admin Management:** never deliver a read-only Admin interface for a feature that requires administrative actions.
+- Verify complete workflows, not isolated components. Do not report a feature complete while essential integration tests remain blocked.
+- Keep the Prisma schema, generated Client, migration SQL, and actual database structure consistent. Never edit an applied migration, weaken integrity constraints, or make destructive changes to erase cosmetic differences. Preserve payroll foreign keys/indexes and the corrected `TrialEvent.eventType` → `event_type` mapping; do not rename columns unnecessarily.
+- Review every new migration before release. Never modify production data or apply production migrations without explicit authorization.
+
 ## Current stage
 
-SUP-01 is transferred and implemented; available checks pass while Playwright remains blocked on missing support files and isolated PostgreSQL. Free Trial design and plans are complete; application implementation is next. See `CURRENT_STATE.md` for exact verification and `HANDOFF.md` for the active sequence and restrictions.
+The Free Trial implementation exists in the current branch and is being continued against the latest owner-approved scope, including existing eligible Students and complete operational UIs. See `CURRENT_STATE.md`, the Free Trial plan, and `HANDOFF.md` for actual implementation status, verification, and blockers.

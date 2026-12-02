@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ req
   if (error) return error;
   const { requestId } = await params;
   if (!isUuidParam(requestId)) return errorResponse(400, "VALIDATION_ERROR", "Invalid trial request identifier.");
-  const parsed = z.object({ action: z.literal("DECLINE"), decisionReason: z.string().trim().min(1).max(1000).optional() }).safeParse(await request.json().catch(() => null));
+  const parsed = z.object({ action: z.literal("DECLINE"), decisionReason: z.string().trim().min(1).max(1000) }).safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid review decision.", fields: parsed.error.flatten().fieldErrors } }, { status: 400 });
   let result;
   try {
@@ -27,7 +27,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ req
   } catch (cause) {
     if (cause instanceof TrialRequestError) {
       return errorResponse(
-        cause.code === "TRIAL_REQUEST_NOT_PENDING" ? 409 : 404,
+        cause.code === "TRIAL_REQUEST_NOT_PENDING" ? 409
+          : cause.code === "TRIAL_REQUEST_REASON_REQUIRED" ? 400
+            : 404,
         cause.code,
         cause.message,
       );

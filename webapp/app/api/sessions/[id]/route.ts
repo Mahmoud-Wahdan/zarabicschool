@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 
 import { requireApiRoles } from "../../../../lib/dal";
+import { enqueueSessionJobs } from "../../../../lib/notifications/session-jobs";
 import { prisma } from "../../../../lib/prisma";
-import { SchedulingValidationError, assertTeacherFree } from "../../../../lib/scheduling/checks";
+import { SchedulingValidationError, assertTeacherFree, resolveParticipants } from "../../../../lib/scheduling/checks";
 import { writeLinkAudit } from "../../../../lib/scheduling/link-audit";
 import { sessionUpdateSchema } from "../../../../lib/validation/management";
 import { validateZoomUrl, zoomUrlReasonMessages } from "../../../../lib/validation/zoom-url";
@@ -40,7 +41,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const hostError = zoomUrlErrorResponse(data.zoomHostUrl);
     if (hostError) return hostError;
   }
-  const existing = await prisma.session.findFirst({ where: { id, academyId: user.academyId }, select: { id: true, teacherId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true } });
+  const existing = await prisma.session.findFirst({ where: { id, academyId: user.academyId }, select: { id: true, teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true } });
   if (!existing) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Session not found." } }, { status: 404 });
   if (existing.status === "COMPLETED" || existing.status === "MISSED") {
     return NextResponse.json({ error: { code: "CONFLICT", message: "Completed or missed sessions are immutable." } }, { status: 409 });
@@ -57,6 +58,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const isCancellationTransition = data.status === "CANCELLED" && existing.status !== "CANCELLED";
   const isTimeChange = !isCancellationTransition
     && (start.getTime() !== existing.scheduledStart.getTime() || end.getTime() !== existing.scheduledEnd.getTime());
+  const nextTeacherId = data.teacherId ?? existing.teacherId;
+  const nextSubjectId = data.subjectId ?? existing.subjectId;
+  const isAssignmentChange = nextTeacherId !== existing.teacherId || nextSubjectId !== existing.subjectId;
+  const isScheduleChange = !isCancellationTransition && (isTimeChange || isAssignmentChange);
   // Phase 4: link changes through the general update get the same audit entry as the
   // dedicated link endpoint — computed before the transaction so it can be written atomically.
   const nextHostUrl = data.zoomHostUrl === "" ? null : data.zoomHostUrl ?? existing.zoomHostUrl;
@@ -79,21 +84,51 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         throw new SessionStateConflict("SESSION_HAS_SETTLED_REPORTS", "This session has an approved report, so it cannot be cancelled. Use the Admin reversal instead.");
       }
     }
-    if (isTimeChange) {
-      // B2 / D88: lock the row (the approval path's FOR SHARE waits for it), refuse a
-      // time change once a report exists in any reviewed state, then check the
-      // teacher's other sessions — all in this transaction.
+    if (isScheduleChange) {
       await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${id}::uuid FOR UPDATE`;
+      const fresh = await tx.session.findUnique({ where: { id }, select: { status: true } });
+      if (fresh?.status !== "SCHEDULED") {
+        throw new SessionStateConflict("CONFLICT", "Only scheduled sessions can be rescheduled or reassigned.");
+      }
       const reported = await tx.report.count({ where: { sessionId: id, status: { in: ["SUBMITTED", "APPROVED", "REJECTED", "ARCHIVED"] } } });
       if (reported > 0) {
-        throw new SessionStateConflict("SESSION_HAS_REPORTS", "This session already has a teacher report, so its time cannot change.");
+        throw new SessionStateConflict("SESSION_HAS_REPORTS", "This session already has a teacher report, so its schedule or teacher cannot change.");
       }
-      await assertTeacherFree(tx, user.academyId, existing.teacherId, start, end, { excludeSessionId: id });
+      if (isAssignmentChange) {
+        const trialSession = await tx.trialSession.findFirst({
+          where: { sessionStudent: { sessionId: id } },
+          select: { id: true },
+        });
+        if (!trialSession) {
+          throw new SessionStateConflict("TRIAL_SESSION_REQUIRED", "Teacher reassignment through this action is available only for trial sessions.");
+        }
+        const participants = await tx.sessionStudent.findMany({
+          where: { sessionId: id },
+          select: { studentId: true },
+        });
+        if (!participants.length) {
+          throw new SessionStateConflict("SESSION_STUDENTS_REQUIRED", "The trial session has no students to validate.");
+        }
+        await resolveParticipants(tx, {
+          academyId: user.academyId,
+          teacherId: nextTeacherId,
+          subjectId: nextSubjectId,
+          studentIds: participants.map((participant) => participant.studentId),
+          assignmentOverrideReason: data.assignmentOverrideReason,
+        });
+      }
+      await assertTeacherFree(tx, user.academyId, nextTeacherId, start, end, { excludeSessionId: id });
     }
     const next = await tx.session.update({
       where: { id },
       data: {
         ...data,
+        teacherId: nextTeacherId,
+        subjectId: nextSubjectId,
+        assignmentOverriddenById: isAssignmentChange
+          ? data.assignmentOverrideReason ? user.id : null
+          : undefined,
+        assignmentOverrideReason: isAssignmentChange ? data.assignmentOverrideReason ?? null : undefined,
         scheduledStart: start,
         scheduledEnd: end,
         durationMinutes: Math.round((end.getTime() - start.getTime()) / 60000),
@@ -175,6 +210,45 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           });
         }
       }
+    }
+    if (isAssignmentChange) {
+      const recipients = await tx.session.findUniqueOrThrow({
+        where: { id },
+        select: {
+          teacher: { select: { userId: true } },
+          students: {
+            select: {
+              student: {
+                select: {
+                  userId: true,
+                  guardian: { select: { userId: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      const studentUserIds = recipients.students.map(({ student }) => student.userId);
+      const guardianUserIds = recipients.students.flatMap(({ student }) => student.guardian ? [student.guardian.userId] : []);
+      const recipientUserIds = [...new Set([recipients.teacher.userId, ...studentUserIds, ...guardianUserIds])];
+      await tx.notificationJob.updateMany({
+        where: {
+          sessionId: id,
+          kind: { in: ["SESSION_REMINDER", "SESSION_START"] },
+          status: { in: ["PENDING", "PROCESSING"] },
+          recipientUserId: { notIn: recipientUserIds },
+        },
+        data: { status: "CANCELLED" },
+      });
+      await enqueueSessionJobs(
+        tx,
+        user.academyId,
+        id,
+        start,
+        recipients.teacher.userId,
+        studentUserIds,
+        guardianUserIds,
+      );
     }
     return next;
     });

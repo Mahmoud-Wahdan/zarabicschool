@@ -9,6 +9,7 @@ import { normalizeUsername, usernameSchema } from "./validation/auth";
 import { normalizePhone } from "./validation/application";
 import { calculateAdultStatus, isAdultAge } from "./validation/birth-date";
 import { grantAutomaticTrialEntitlement } from "./trials/grant-entitlement";
+import { validateLinkedProvisioningIdentity } from "./trials/application-identity-resolution";
 
 const bcryptRounds = 12;
 const maxUsernameAttempts = 5;
@@ -309,15 +310,67 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
     }
     const resolvedUser = await prisma.user.findFirst({
       where: { id: application.identityResolvedUserId, academyId: input.academyId, role: "STUDENT", isActive: true },
-      select: { id: true, studentProfile: { select: { id: true } } },
+      select: { id: true, role: true, studentProfile: { select: { id: true } } },
     });
-    if (!resolvedUser?.studentProfile) {
+    try {
+      validateLinkedProvisioningIdentity({
+        applicationType: application.applicationType as ApplicationTypeValue,
+        identityReviewStatus: "VERIFIED_LINKED",
+        identityResolvedUserId: application.identityResolvedUserId,
+        resolvedUserRole: resolvedUser?.role ?? "STUDENT",
+        resolvedStudentProfileId: resolvedUser?.studentProfile?.id ?? null,
+      });
+    } catch (cause) {
       throw new ProvisioningError(
         409,
-        "IDENTITY_LINK_INVALID",
+        cause instanceof Error ? cause.message : "IDENTITY_LINK_INVALID",
         "The verified existing Student could not be found in this academy.",
       );
     }
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${input.applicationId}::uuid FOR UPDATE`;
+      const identityClaim = await tx.application.findUnique({
+        where: { id: input.applicationId },
+        select: { identityReviewStatus: true, identityResolvedUserId: true },
+      });
+      if (!identityClaim) {
+        throw new ProvisioningError(404, "APPLICATION_NOT_FOUND", "Application not found.");
+      }
+      if (
+        identityClaim.identityReviewStatus !== application.identityReviewStatus
+        || identityClaim.identityResolvedUserId !== application.identityResolvedUserId
+      ) {
+        throw new ProvisioningError(
+          409,
+          "IDENTITY_REVIEW_CHANGED",
+          "The application identity review changed while approval was starting. Resolve it again.",
+        );
+      }
+      if (identityClaim.identityReviewStatus === "REVIEW_REQUIRED") {
+        throw new ProvisioningError(409, "IDENTITY_REVIEW_REQUIRED", "Identity review is required.");
+      }
+      if (identityClaim.identityReviewStatus === "VERIFIED_LINKED") {
+        throw new ProvisioningError(409, "IDENTITY_LINK_CHANGED", "This application now uses an existing Student account.");
+      }
+      const claim = await tx.application.updateMany({
+        where: {
+          id: input.applicationId,
+          status: { in: ["NEW", "REVIEWED"] },
+          identityReviewStatus: "VERIFIED_LINKED",
+          identityResolvedUserId: application.identityResolvedUserId,
+        },
+        data: {
+          status: "APPROVED",
+          approvedById: input.adminId,
+          approvedUserId: application.identityResolvedUserId,
+          approvedAt: new Date(),
+        },
+      });
+      if (claim.count === 0) {
+        throw new ProvisioningError(409, "ALREADY_PROCESSED", "This application has already been processed.");
+      }
+      return [];
+    });
   }
 
   const appType = application.applicationType as ApplicationTypeValue;
@@ -370,6 +423,7 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
   // transaction. If any later statement fails, the rollback reverts the claim too,
   // so the application returns to NEW/REVIEWED and a retry is possible.
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${input.applicationId}::uuid FOR UPDATE`;
     const claim = await tx.application.updateMany({
       where: { id: input.applicationId, status: { in: ["NEW", "REVIEWED"] } },
       data: {

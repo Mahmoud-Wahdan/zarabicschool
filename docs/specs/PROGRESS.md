@@ -2,9 +2,21 @@
 
 > **Protocol:** Always read this file first in any new session. After completing any meaningful chunk of work, update the status table and the current phase's spec file. Never regenerate this file from scratch — extend it.
 >
-> Last updated: 2026-11-30
+> Last updated: 2026-12-02
 
-## 2026-12-01 SUP-01 verification and Free Trial planning
+## 2026-12-01 Free Trial continuation — active
+
+- The owner authorized completion of the existing Free Trial implementation in the original repository and explicitly includes existing eligible Students, regardless of registration date. Preserve public-Application identity review; do not infer identity from phone/email.
+- Active branch/HEAD at continuation start: `remove_overTime_addsomeFetueres` / `9b7a455`. No production database access, migration, deployment or remote push is authorized.
+- Reuse existing TrialEntitlement/TrialBookingRequest/TrialSession/TrialEvent/TrialConversion schema, request/scheduling APIs, report settlement/payroll seam and payment conversion. Do not rebuild working functionality or edit the applied Free Trial migration.
+- Inventory: entitlement creation and lifecycle backend exist, but eligibility is not checked comprehensively and legacy Students are not materialized; Admin `/[locale]/admin/trials` is read-only and lacks grant and operational controls; basic Student/Guardian/Teacher surfaces exist but full dashboard parity and navigation/action coverage remain to verify.
+- Exact gaps: paid/trial-history eligibility (zero credits alone is not eligibility); accessible existing-Student request; Student-management Grant Free Trial action; full Admin and finance-free Supervisor operations; complete Student/Guardian/Teacher status, scheduling, reporting and follow-up journeys.
+- Documentation and plan amendments are in progress. No application source/test files have been modified yet. Fresh baseline `npm test -- --runInBand` passed 35 suites / 173 tests with explicit localhost-only `DATABASE_URL` and `TEST_ALLOWED_DB_HOST=127.0.0.1`; port 65432 was confirmed closed. Jest emitted dotenv `injected env (0)` diagnostics through existing setup. `npx prisma validate` and `npm run db:generate` also passed against the existing schema with the dummy localhost URL; neither connected to a database. These checks predate behavior changes and must be repeated after implementation.
+- Current verification status: unit/static/database/browser checks must be run fresh. Fresh probe: no `psql`, `postgres`, `pg_ctl`, Docker or Bash; `wsl --status` exits 50 and no usable distro is installed. Playwright config loads `.env`, references missing setup/teardown, can start real OpenWA and requires `sh`; do not run it unchanged or use the Supabase URL/production data.
+- Loaded/used skills: Using Superpowers, Brainstorming, Writing Plans, Executing Plans, Test-Driven Development, Subagent-Driven Development, Systematic Debugging, Requesting Code Review, Receiving Code Review, Verification Before Completion and Impeccable. Additional specialist skill attempts (Frontend Design/UI/UX, Next.js, React Best Practices, Prisma, PostgreSQL, Accessibility, Playwright, Application Security) were unavailable; read the current Next.js and Impeccable project guidance.
+- Continue from `docs/superpowers/plans/2026-11-30-free-trial-implementation.md` Tasks 7–11 and `.superpowers/sdd/2026-11-30-free-trial-implementation/progress.md`. Complete Free Trial before broader Data Integrity/dashboard work.
+
+## Historical 2026-12-01 SUP-01 verification and Free Trial planning (superseded below)
 
 - SUP-01 was implemented in the original repository after transfer from `feature/free-trial-workflow`: academy-scoped pending `SessionChangeRequest` count, distinct localized Supervisor action, and regression tests.
 - Status: **IMPLEMENTED — AVAILABLE CHECKS PASSED — E2E VERIFICATION PENDING.**
@@ -12,7 +24,7 @@
 - E2E remains pending: `playwright.config.ts` references missing `e2e/support/global-setup.ts` and `global-teardown.ts`; the historical fixture is unsafe to reuse unchanged (ambient DB URL, writes to the seed academy, missing helper). No isolated local PostgreSQL fixture/service is available. `.env` points to remote Supabase and was not used for tests.
 - Corrected the transferred Supervisor E2E's corrupted Arabic accessible-name string to the current locale value; browser verification remains blocked by the infrastructure above.
 - Static locale assertion, targeted ESLint, `npm run typecheck`, `git diff --check`, and edited-file whitespace scan pass for that correction. This does not substitute for Playwright.
-- Completed Free Trial spec/plan and Data Integrity spec/preliminary plan. Free Trial Task 1 is blocked before implementation because existing Student provisioning can create duplicates and no safe identity-match policy is defined. No Trial schema, migration, helper, route, or test code was added. See `.superpowers/sdd/2026-11-30-free-trial-implementation/task-1-report.md`.
+- The prior status claimed Free Trial Task 1 was blocked before implementation and that no trial code existed. This was the pre-continuation snapshot; the current branch contains substantial Free Trial schema/backend/UI code, and that blocker is superseded for persisted Student identities. Public Application identity safeguards remain in effect.
 - The existing registered-user rule is unchanged. Do not infer identity from household-shared contact data or automatically reuse/merge/delete accounts. Broader Data Integrity implementation remains deferred until trial verification and separate authorization.
 - Exact evidence and current workspace details are in `docs/context/CURRENT_STATE.md` and `.superpowers/sdd/2026-11-30-supervisor-reschedule-queue/`.
 
@@ -415,3 +427,6 @@ Documented only for now: multi-academy onboarding and billing, tenant administra
 - Code review is resolved with no remaining material issue. The reviewer noted a possible brief stale display if another approval creates a credit after the page reads the ledger; this is display-only and does not affect exactly-once settlement. No PostgreSQL migration execution, database-backed existing-row preservation, transaction rollback/retry or concurrency test, or Playwright verification was completed. No production database, migration, push, or deployment was used.
 - Migration `20261130171500_default_teacher_hourly_rate` is still required before release. Admin must explicitly configure the actual academy rate, currency, and effective date after migration; only unpaid sessions may be covered by an explicitly chosen historical date. Never recalculate approved earnings.
 - Free Trial and Data Integrity remain paused. Retain PostgreSQL/Playwright checks as release blockers before closing PAY-05/PAY-06 or resuming paused work.
+## 2026-12-02 • Free Trial experience and Google acquisition
+
+Planning documents are available in the [combined phase register](phase-free-trial-experience-and-acquisition.md). It links the role workflows, Google Ads, GA4, GTM and SEO specification and the local verification plan. Runtime acceptance and external activation remain pending.

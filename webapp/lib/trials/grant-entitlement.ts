@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client";
+import { ensureAutomaticTrialEntitlement } from "./eligibility";
 
 export class TrialGrantError extends Error {
   constructor(
@@ -13,32 +14,7 @@ export async function grantAutomaticTrialEntitlement(
   tx: Prisma.TransactionClient,
   input: { academyId: string; studentId: string; actorId: string },
 ) {
-  const existing = await tx.trialEntitlement.findFirst({
-    where: {
-      academyId: input.academyId,
-      studentId: input.studentId,
-      source: "AUTOMATIC_NEW_STUDENT",
-    },
-  });
-  if (existing) return existing;
-
-  const entitlement = await tx.trialEntitlement.create({
-    data: {
-      academyId: input.academyId,
-      studentId: input.studentId,
-      source: "AUTOMATIC_NEW_STUDENT",
-      status: "AVAILABLE",
-      grantedById: input.actorId,
-    },
-  });
-  await tx.trialEvent.create({
-    data: {
-      entitlementId: entitlement.id,
-      actorUserId: input.actorId,
-      eventType: "ENTITLEMENT_GRANTED",
-    },
-  });
-  return entitlement;
+  return ensureAutomaticTrialEntitlement(tx, input);
 }
 
 export async function grantAdditionalTrialEntitlement(

@@ -19,6 +19,8 @@ export default function ReviewActions({
   applicationId,
   applicationType,
   status,
+  identityReviewStatus,
+  identityResolvedUserId,
   details,
   childCount,
   subjectTeachersByEntry,
@@ -26,6 +28,8 @@ export default function ReviewActions({
   applicationId: string;
   applicationType: "GUARDIAN" | "STUDENT" | "TEACHER";
   status: string;
+  identityReviewStatus: "NOT_REQUIRED" | "REVIEW_REQUIRED" | "VERIFIED_NO_LINK" | "VERIFIED_LINKED";
+  identityResolvedUserId: string | null;
   details: Record<string, unknown>;
   childCount: number;
   subjectTeachersByEntry: Record<string, { teacherId: string; displayName: string }[]>;
@@ -36,6 +40,9 @@ export default function ReviewActions({
   const [error, setError] = useState("");
   const [showReject, setShowReject] = useState(false);
   const [reason, setReason] = useState("");
+  const [identityAction, setIdentityAction] = useState<"VERIFIED_NO_LINK" | "VERIFIED_LINKED">("VERIFIED_NO_LINK");
+  const [identityUserId, setIdentityUserId] = useState(identityResolvedUserId ?? "");
+  const [identityReason, setIdentityReason] = useState("");
   const [accounts, setAccounts] = useState<Account[] | null>(null);
 
   async function post(path: string, body?: unknown) {
@@ -74,6 +81,22 @@ export default function ReviewActions({
     if (result) setShowReject(false);
   }
 
+  async function resolveIdentity() {
+    if (!identityReason.trim()) {
+      setError(t("identity.reasonRequired"));
+      return;
+    }
+    if (identityAction === "VERIFIED_LINKED" && !identityUserId.trim()) {
+      setError(t("identity.existingUserRequired"));
+      return;
+    }
+    await post("identity-review", {
+      action: identityAction,
+      reason: identityReason.trim(),
+      existingUserId: identityAction === "VERIFIED_LINKED" ? identityUserId.trim() : undefined,
+    });
+  }
+
   if (accounts) return <CredentialsPanel accounts={accounts} />;
   if (status === "APPROVED") return null;
 
@@ -81,6 +104,54 @@ export default function ReviewActions({
     <section className="mt-4 z-card rounded-xl p-5">
       <h2 className="font-semibold text-primary">{t("actions.title")}</h2>
       {error && <p role="alert" className="mt-3 rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</p>}
+
+      {identityReviewStatus === "REVIEW_REQUIRED" && applicationType === "STUDENT" && (
+        <div className="mt-4 max-w-2xl rounded-lg border border-warning/40 bg-warning-container/30 p-4">
+          <h3 className="text-sm font-semibold text-on-warning-container">{t("identity.title")}</h3>
+          <p className="mt-1 text-xs text-on-warning-container">{t("identity.description")}</p>
+          <label className="mt-3 block text-sm font-semibold" htmlFor="identity-action">{t("identity.outcome")}</label>
+          <select
+            id="identity-action"
+            value={identityAction}
+            disabled={busy}
+            onChange={(event) => setIdentityAction(event.target.value as "VERIFIED_NO_LINK" | "VERIFIED_LINKED")}
+            className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
+          >
+            <option value="VERIFIED_NO_LINK">{t("identity.noLink")}</option>
+            <option value="VERIFIED_LINKED">{t("identity.linkExisting")}</option>
+          </select>
+          {identityAction === "VERIFIED_LINKED" && (
+            <label className="mt-3 block text-sm font-semibold" htmlFor="identity-user">
+              {t("identity.existingUser")}
+              <input
+                id="identity-user"
+                value={identityUserId}
+                disabled={busy}
+                onChange={(event) => setIdentityUserId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
+              />
+            </label>
+          )}
+          <label className="mt-3 block text-sm font-semibold" htmlFor="identity-reason">{t("identity.reason")}</label>
+          <textarea
+            id="identity-reason"
+            value={identityReason}
+            disabled={busy}
+            onChange={(event) => setIdentityReason(event.target.value)}
+            maxLength={1000}
+            rows={3}
+            className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void resolveIdentity()}
+            className="mt-3 rounded-lg border border-primary px-4 py-2 text-sm font-semibold text-primary disabled:opacity-50"
+          >
+            {busy ? t("actions.submitting") : t("identity.save")}
+          </button>
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-3">
         {status === "NEW" && (

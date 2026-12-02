@@ -23,9 +23,13 @@
 
 Admin and Supervisor share operational data helpers where safe, but Admin-only finance data is separate. Teacher and Student dashboard helpers are under `webapp/lib/dashboard/`; Guardian views are currently assembled per child. Extend these queries and existing UI patterns rather than duplicating session/report concepts.
 
-## Current trial boundary
+## Free Trial boundary
 
-The current Prisma schema has `Session`, `SessionStudent`, `SessionReservation`, `Report`, `SubscriptionLedger` and `PayrollLedger`; it has no trial model or trial behavior. The current session types are not a trial type. Whether a trial needs a schema change, how it affects reservations and settlement, and its status transitions must be decided before implementation. Any required migration must be reviewed as additive and backwards-compatible; no destructive migration or production data change is authorized.
+The current branch has additive `TrialEntitlement`, `TrialBookingRequest`, `TrialSession`, `TrialEvent` and `TrialConversion` records linked to existing Student, SessionStudent, Report and Invoice records. Trial identity is server-derived from the persisted TrialSession/SessionStudent association. Trial scheduling reuses ordinary sessions and reports, skips paid-credit reservations/deductions only for the verified trial Student, and retains the existing teacher-payroll approval transaction.
+
+Role-scoped APIs and existing dashboard surfaces live under `webapp/app/api/trials/`, `webapp/app/api/admin/trials/`, and `webapp/app/[locale]/{admin,supervisor,student,guardian,teacher}/`. The management page must remain actionable, not read-only. Eligible existing Students use the same paid/trial-history checks as new Students; materialize their automatic entitlement idempotently on first authenticated use, not through a bulk migration.
+
+No schema change should be made solely for this continuation unless a verified missing invariant requires it. Preserve all applied migrations, payroll constraints, and the mapped `TrialEvent.eventType` column.
 
 ## Trust and access boundaries
 

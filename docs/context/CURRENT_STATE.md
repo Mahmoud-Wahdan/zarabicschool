@@ -1,6 +1,37 @@
 # Current State
 
-Snapshot: 2026-11-30, before this documentation update. This records repository state, not runtime verification.
+Snapshot: 2026-12-01, active Free Trial continuation on `remove_overTime_addsomeFetueres` at `9b7a455` (`DB`). This records source and documentation state, not fresh runtime verification.
+
+## Active Free Trial continuation (2026-12-01)
+
+- The owner authorized completing the existing Free Trial implementation in the original checkout and confirmed the recent production database issues are resolved. No production database access, production migration, deployment or remote push is authorized by that statement.
+- Existing core trial schema, request/scheduling, report settlement, confirmed-payment conversion and basic role surfaces are reused. Do not rebuild them.
+- Verified gaps from the current source inventory: the automatic-grant helper does not enforce the newly approved history-based eligibility predicate and is only called during new Student provisioning; an existing eligible Student with no entitlement cannot use the current entitlement-required request path. The Admin `/[locale]/admin/trials` page is a read-only list and lacks operational controls, including the required Grant Free Trial action in Student management.
+- Admin/Supervisor APIs and a disposition handler already exist; they must be extended only where actions are absent. Supervisor must remain finance-free. Existing request form, report/session and notification/payroll seams must be reused.
+- The current 2026-12-01 continuation has changed policy/context/planning documents only; no source or test files have been modified yet. Fresh baseline `npm test -- --runInBand` passed 35 suites / 173 tests with explicit `DATABASE_URL=postgresql://test:test@127.0.0.1:65432/test` and `TEST_ALLOWED_DB_HOST=127.0.0.1`; port 65432 was confirmed closed, so no database connection occurred. Project Jest setup logged dotenv `injected env (0)` diagnostics; no production URL was used.
+- Fresh `npx prisma validate` and `npm run db:generate` passed with `DATABASE_URL` explicitly set to the closed localhost test port. Both used the existing schema only; no migration or database connection was made.
+- Historical SDD verification claims (including prior full-Jest/build results) are not fresh evidence. Re-run relevant checks before reporting. Fresh infrastructure probe: `psql`, `postgres`, `pg_ctl`, Docker and Bash are unavailable; `wsl --status` exits 50 and no usable distro is installed. `playwright.config.ts` loads `.env`, references missing global setup/teardown, may start real OpenWA, and relies on `sh`; do not execute it unchanged. No production/Supabase URL was accessed.
+- Loaded/used skills for the active effort: Using Superpowers, Brainstorming, Writing Plans, Executing Plans, Test-Driven Development, Subagent-Driven Development, Systematic Debugging, Requesting Code Review, Receiving Code Review, Verification Before Completion, and Impeccable. Installed specialist skill attempts for Frontend Design/UI/UX, Next.js, React Best Practices, Prisma, PostgreSQL, Accessibility, Playwright and Application Security were unavailable; the current Next.js/Impeccable project guides were read instead.
+
+### Focused Free Trial implementation inventory
+
+| Area | Current classification | Evidence / remaining work |
+|---|---|---|
+| Prisma trial models and migration | Complete and reused | Entitlement, booking request, session association, event/audit and conversion records exist. Preserve the applied migration and all mapping/constraint corrections. |
+| Automatic entitlement | Partial | Grant helper and new-profile provisioning exist; automatic eligibility/history checks and existing-profile handling are missing. |
+| Eligibility | Partial / backend gap | Existing entitlement-required request path excludes otherwise eligible legacy Students. Implement paid/trial history rules; a zero credit balance alone is not eligibility. |
+| Student/Guardian booking | Partial | Role-scoped request route and request form exist; an available entitlement is required. Add existing eligible Student path and verify per-child relationship enforcement and duplicate submissions. |
+| Staff scheduling/disposition | Backend present; UI partial | Session scheduling and Admin-only disposition APIs exist. Direct scheduling and full operational controls are not exposed by the read-only staff page. |
+| Admin API/UI | API partial; UI read-only | Trial list and disposition routes exist. Admin needs search/history, Student-management Grant Free Trial, direct scheduling and lifecycle/report follow-up controls. |
+| Supervisor API/UI | API partial; operational UI incomplete | Shared staff listing/disposition APIs exist. Complete approved operations and verify every response excludes financial data; exceptional grants stay Admin-only. |
+| Student dashboard | Partial | Basic request surface exists; discoverable eligibility, full lifecycle, session details, teacher/duration, secure Zoom join and follow-up need completion/verification. |
+| Guardian dashboard | Partial | Basic family request integration exists; expose separate child eligibility/status and verify linked-child isolation. |
+| Teacher experience | Partial / needs verification | Reuse existing session and per-student report flow; verify trial identification, secure join, report submission and revision status in My Day. |
+| Payroll and paid-credit isolation | Core backend integrated; fresh regression pending | Existing settlement path handles approved trial reports and avoids paid-credit deduction while retaining teacher compensation. Re-run tests; do not change payroll architecture or historical earnings. |
+| WhatsApp notifications | Existing infrastructure; trial coverage needs verification | Reuse queued worker/templates and logical-event deduplication. Never claim queued messages were delivered. |
+| Conversion | Backend present; UI/follow-up partial | Conversion is connected to authoritative paid settlement; verify replay/idempotency and show confirmed conversion only after payment. |
+| Public identity protection | Partial; safeguards remain | Public Applications are separate from persisted Student eligibility. Do not match by contact fields, auto-link, merge, delete, or duplicate accounts; unresolved conflicts require authorized review. |
+| End-to-end UI/locale verification | Not yet verified | Verify normal navigation, Arabic RTL/English LTR, responsive states, accessibility and full role journeys; browser/database infrastructure must be isolated and fail-closed. |
 
 ## Git baseline
 
@@ -26,7 +57,7 @@ Git records the two commits under the repository owner's identity; it does not e
 
 The registered Antigravity worktree `C:\Users\lens\.gemini\antigravity\worktrees\zarabicschool\continue_session_phase_five` is clean at `d9f79bf7674b075d0c7cad1b0f1072c0547b7359` (`continue_session_phase_five`). That commit is an ancestor of the current branch, which has 287 additional commits. Its `docs/HANDOFF.MD` is an older October handoff, not a newer source of current implementation state.
 
-## Current implementation evidence and gaps
+## Pre-transfer implementation evidence (historical; superseded by the active continuation above)
 
 - No trial implementation was found in the application schema, routes, messages or relevant source search. The existing `Session`, `SessionStudent`, `SessionReservation`, `Report`, attendance and ledger flows are candidate building blocks; trial policy and financial treatment remain open.
 - Overtime claim UI and the claim/approval route were removed by the current commit. Legacy `Report` overtime columns and historical `OVERTIME` adjustment categorization remain in the schema/domain helpers; do not delete or rewrite historical data. Confirm no active write path remains in the authorized verification task.

@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client";
+import { enqueueSessionJobs } from "../notifications/session-jobs";
 import { assertTeacherFree, resolveParticipants } from "../scheduling/checks";
 import { validateZoomUrl } from "../validation/zoom-url";
 
@@ -7,6 +8,7 @@ export class TrialSchedulingError extends Error {
     public readonly code:
       | "TRIAL_REQUEST_NOT_FOUND"
       | "TRIAL_REQUEST_CONFLICT"
+      | "TRIAL_ENTITLEMENT_NOT_FOUND"
       | "INVALID_TRIAL_ZOOM_URL"
       | "INVALID_TRIAL_SESSION_TIME",
     message: string,
@@ -15,21 +17,25 @@ export class TrialSchedulingError extends Error {
   }
 }
 
+type TrialSessionScheduleInput = {
+  actorId: string;
+  academyId: string;
+  teacherId: string;
+  subjectId: string;
+  scheduledStart: Date;
+  scheduledEnd: Date;
+  timezone: string;
+  zoomJoinUrl: string;
+  zoomHostUrl?: string;
+  assignmentOverrideReason?: string;
+} & (
+  | { requestId: string; entitlementId?: never }
+  | { requestId?: never; entitlementId: string }
+);
+
 export async function createTrialSession(
   tx: Prisma.TransactionClient,
-  input: {
-    actorId: string;
-    academyId: string;
-    requestId: string;
-    teacherId: string;
-    subjectId: string;
-    scheduledStart: Date;
-    scheduledEnd: Date;
-    timezone: string;
-    zoomJoinUrl: string;
-    zoomHostUrl?: string;
-    assignmentOverrideReason?: string;
-  },
+  input: TrialSessionScheduleInput,
 ) {
   if (input.scheduledEnd <= input.scheduledStart) {
     throw new TrialSchedulingError("INVALID_TRIAL_SESSION_TIME", "The trial session end must be after its start.");
@@ -51,20 +57,34 @@ export async function createTrialSession(
     throw new TrialSchedulingError("INVALID_TRIAL_ZOOM_URL", "The trial host link is not a valid Zoom URL.");
   }
 
-  const request = await tx.trialBookingRequest.findFirst({
-    where: { id: input.requestId, status: "PENDING", entitlement: { academyId: input.academyId } },
-    select: {
-      id: true,
-      entitlementId: true,
-      entitlement: {
-        select: { id: true, academyId: true, studentId: true, status: true },
+  let bookingRequest: { id: string; entitlementId: string } | null = null;
+  let entitlement: { id: string; academyId: string; studentId: string; status: string } | null = null;
+  if ("requestId" in input && input.requestId) {
+    const request = await tx.trialBookingRequest.findFirst({
+      where: { id: input.requestId, status: "PENDING", entitlement: { academyId: input.academyId } },
+      select: {
+        id: true,
+        entitlementId: true,
+        entitlement: {
+          select: { id: true, academyId: true, studentId: true, status: true },
+        },
       },
-    },
-  });
-  if (!request) {
-    throw new TrialSchedulingError("TRIAL_REQUEST_NOT_FOUND", "The trial request was not found or is not pending.");
+    });
+    if (!request) {
+      throw new TrialSchedulingError("TRIAL_REQUEST_NOT_FOUND", "The trial request was not found or is not pending.");
+    }
+    bookingRequest = { id: request.id, entitlementId: request.entitlementId };
+    entitlement = request.entitlement;
+  } else {
+    entitlement = await tx.trialEntitlement.findFirst({
+      where: { id: input.entitlementId, academyId: input.academyId },
+      select: { id: true, academyId: true, studentId: true, status: true },
+    });
+    if (!entitlement) {
+      throw new TrialSchedulingError("TRIAL_ENTITLEMENT_NOT_FOUND", "The trial entitlement was not found.");
+    }
   }
-  if (request.entitlement.status !== "AVAILABLE") {
+  if (entitlement.status !== "AVAILABLE") {
     throw new TrialSchedulingError("TRIAL_REQUEST_CONFLICT", "The trial entitlement is no longer available.");
   }
 
@@ -72,10 +92,18 @@ export async function createTrialSession(
     academyId: input.academyId,
     teacherId: input.teacherId,
     subjectId: input.subjectId,
-    studentIds: [request.entitlement.studentId],
+    studentIds: [entitlement.studentId],
     assignmentOverrideReason: input.assignmentOverrideReason,
   });
   await assertTeacherFree(tx, input.academyId, input.teacherId, input.scheduledStart, input.scheduledEnd);
+
+  const claim = await tx.trialEntitlement.updateMany({
+    where: { id: entitlement.id, academyId: input.academyId, status: "AVAILABLE" },
+    data: { status: "SCHEDULED" },
+  });
+  if (claim.count !== 1) {
+    throw new TrialSchedulingError("TRIAL_REQUEST_CONFLICT", "The trial entitlement is no longer available.");
+  }
 
   const session = await tx.session.create({
     data: {
@@ -92,37 +120,61 @@ export async function createTrialSession(
       assignmentOverriddenById: input.assignmentOverrideReason ? input.actorId : null,
       assignmentOverrideReason: input.assignmentOverrideReason ?? null,
       createdById: input.actorId,
-      students: { create: [{ studentId: request.entitlement.studentId }] },
+      students: { create: [{ studentId: entitlement.studentId }] },
     },
   });
+  const recipients = await tx.session.findUniqueOrThrow({
+    where: { id: session.id },
+    select: {
+      teacher: { select: { userId: true } },
+      students: {
+        select: {
+          student: {
+            select: {
+              userId: true,
+              guardian: { select: { userId: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  await enqueueSessionJobs(
+    tx,
+    input.academyId,
+    session.id,
+    input.scheduledStart,
+    recipients.teacher.userId,
+    recipients.students.map(({ student }) => student.userId),
+    recipients.students.flatMap(({ student }) => student.guardian ? [student.guardian.userId] : []),
+  );
   const sessionStudent = await tx.sessionStudent.findUnique({
-    where: { sessionId_studentId: { sessionId: session.id, studentId: request.entitlement.studentId } },
+    where: { sessionId_studentId: { sessionId: session.id, studentId: entitlement.studentId } },
     select: { id: true },
   });
   if (!sessionStudent) {
     throw new TrialSchedulingError("TRIAL_REQUEST_CONFLICT", "The trial SessionStudent could not be created.");
   }
-  await tx.trialSession.create({
+  const trialSession = await tx.trialSession.create({
     data: {
-      entitlementId: request.entitlementId,
+      entitlementId: entitlement.id,
       sessionStudentId: sessionStudent.id,
       status: "SCHEDULED",
     },
   });
-  await tx.trialBookingRequest.update({
-    where: { id: request.id },
-    data: { status: "APPROVED", reviewedById: input.actorId },
-  });
-  await tx.trialEntitlement.update({
-    where: { id: request.entitlementId },
-    data: { status: "SCHEDULED" },
-  });
+  if (bookingRequest) {
+    await tx.trialBookingRequest.update({
+      where: { id: bookingRequest.id },
+      data: { status: "APPROVED", reviewedById: input.actorId },
+    });
+  }
   await tx.trialEvent.create({
     data: {
-      entitlementId: request.entitlementId,
+      entitlementId: entitlement.id,
       actorUserId: input.actorId,
-      eventType: "BOOKING_APPROVED",
-      bookingRequestId: request.id,
+      eventType: bookingRequest ? "BOOKING_APPROVED" : "SESSION_SCHEDULED",
+      trialSessionId: trialSession.id,
+      ...(bookingRequest ? { bookingRequestId: bookingRequest.id } : {}),
     },
   });
   return session;

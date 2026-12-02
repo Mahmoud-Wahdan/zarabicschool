@@ -21,6 +21,7 @@ export default async function TeacherReportPage({
   const { id } = await params;
   const { studentId } = await searchParams;
   const t = await getTranslations("teacherReport");
+  const tTrial = await getTranslations("trial");
   const locale = await getLocale();
   // The report-language selector appears once the Session 1 migration lands
   // (self-healing; before that the form behaves exactly as before).
@@ -43,6 +44,7 @@ export default async function TeacherReportPage({
               ...(session1Ready ? { reportLanguage: true } : {}),
             },
           },
+          trialSession: { select: { id: true } },
         },
       },
     },
@@ -108,7 +110,10 @@ export default async function TeacherReportPage({
                 href={`/teacher/sessions/${session.id}/report?studentId=${student.studentId}`}
                 className="flex items-center justify-between rounded-xl bg-surface-container-lowest px-4 py-3 text-body-md text-on-surface shadow-sm hover:shadow-md"
               >
-                <span>{student.student.user.displayName}</span>
+                <span>
+                  {student.student.user.displayName}
+                  {student.trialSession ? ` · ${tTrial("teacherSession")}` : ""}
+                </span>
                 {status ? (
                   <span className="rounded bg-surface-container px-2 py-0.5 text-label-sm text-on-surface-variant">{t("reported")}</span>
                 ) : (
@@ -153,6 +158,7 @@ export default async function TeacherReportPage({
       <h1 className="mt-2 text-headline-md font-bold text-primary">{t("title")}</h1>
       <p className="mt-1 text-body-sm text-on-surface-variant">
         {rosterEntry.student.user.displayName} · {subjectName}
+        {rosterEntry.trialSession ? ` · ${tTrial("teacherSession")}` : ""}
       </p>
       <ReportForm
         sessionId={session.id}

@@ -26,7 +26,11 @@ export async function generateMetadata() {
 
 export default async function TeacherDashboard({ searchParams }: { searchParams: Promise<{ view?: string; week?: string; month?: string; activity?: string }> }) {
   const user = await requireRole("TEACHER");
-  const [t, tSessions] = await Promise.all([getTranslations("dashboard"), getTranslations("sessions")]);
+  const [t, tSessions, tTrial] = await Promise.all([
+    getTranslations("dashboard"),
+    getTranslations("sessions"),
+    getTranslations("trial"),
+  ]);
   const now = new Date();
 
   const zone = user.timezone || "Africa/Cairo";
@@ -85,6 +89,9 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
                 <p className="mt-1 text-body-sm text-on-surface-variant">
                   {tSessions(`types.${nextSession.sessionType}`)} · {nextSession.students.map((row) => row.student.user.displayName).join(separator) || "—"}
                 </p>
+                {nextSession.students.some((row) => row.trialSession) ? (
+                  <span className="badge badge--pending mt-2">{tTrial("teacherSession")}</span>
+                ) : null}
               </div>
               <div className="shrink-0">
                 <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={nextSession.id} state={nextState} label={t("teacher.joinSession")} />

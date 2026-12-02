@@ -4,6 +4,7 @@ import { prisma } from "../../../lib/prisma";
 import { createTrialRequest, TrialRequestError } from "../../../lib/trials/requests";
 import { trialRequestSchema } from "../../../lib/validation/trial";
 import { errorResponse, requireSameOrigin } from "../../../lib/request";
+import { ensureAutomaticTrialEntitlement } from "../../../lib/trials/eligibility";
 
 export const runtime = "nodejs";
 
@@ -11,22 +12,42 @@ export async function GET() {
   const { user, error } = await requireApiRoles(["STUDENT", "GUARDIAN"]);
   if (error) return error;
 
-  const entitlements = await prisma.trialEntitlement.findMany({
-    where: {
-      academyId: user.academyId,
-      ...(user.role === "STUDENT"
-        ? { student: { userId: user.id } }
-        : { student: { guardian: { userId: user.id } } }),
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      studentId: true,
-      status: true,
-      createdAt: true,
-      bookingRequests: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, preferredStartAt: true, timezone: true, status: true } },
-      trialSessions: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, cancelledAt: true, completedAt: true, sessionStudent: { select: { session: { select: { id: true, scheduledStart: true, scheduledEnd: true, status: true } } } } } },
-    },
+  const entitlements = await prisma.$transaction(async (tx) => {
+    const students = await tx.student.findMany({
+      where: {
+        academyId: user.academyId,
+        user: { isActive: true },
+        ...(user.role === "STUDENT"
+          ? { userId: user.id }
+          : { guardian: { userId: user.id } }),
+      },
+      select: { id: true },
+    });
+    for (const student of students) {
+      await ensureAutomaticTrialEntitlement(tx, {
+        academyId: user.academyId,
+        studentId: student.id,
+        actorId: user.id,
+      });
+    }
+
+    return tx.trialEntitlement.findMany({
+      where: {
+        academyId: user.academyId,
+        ...(user.role === "STUDENT"
+          ? { student: { userId: user.id } }
+          : { student: { guardian: { userId: user.id } } }),
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        studentId: true,
+        status: true,
+        createdAt: true,
+        bookingRequests: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, preferredStartAt: true, timezone: true, status: true } },
+        trialSessions: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, cancelledAt: true, completedAt: true, sessionStudent: { select: { session: { select: { id: true, scheduledStart: true, scheduledEnd: true, status: true } } } } } },
+      },
+    });
   });
   return NextResponse.json({ data: entitlements });
 }

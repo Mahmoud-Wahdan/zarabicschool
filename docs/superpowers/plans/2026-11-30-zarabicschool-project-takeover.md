@@ -19,9 +19,17 @@
 - Local test execution and the Free Trial implementation are explicitly authorized. Browser tests and migrations remain restricted to an isolated non-production database. No support file or test may inherit the remote Supabase URL from `.env`.
 - Safe database constraint: never test against production or the configured Supabase host. No schema deployment, push or production deployment.
 
+## Owner execution and policy addendum (2026-12-01; supersedes stale pause/status text below)
+
+- The owner has authorized immediate continuation of the existing Free Trial implementation in the original checkout. No further general approval is required. Existing eligible Students are included regardless of registration date; this supersedes the older no-backfill default and identity blocker for persisted Student records. It does not allow matching public Applications by contact details.
+- Free Trial is the active P0 implementation phase. Preserve working trial schema/backend/payment and payroll integration; close only the existing-Student eligibility and role-UI gaps, then verify the complete workflow before starting broader Data Integrity/dashboard-improvement phases.
+- Permanent feature rule: backend-only delivery is incomplete. Every approved workflow must be discoverable through normal navigation; Admin management is actionable, Supervisor operations are authorized and finance-free, and every visible action calls real backend behavior. Do not claim completion while essential integration tests remain blocked.
+- Permanent DB rule: keep Prisma schema, generated Client, migration SQL and actual structure consistent. Never rewrite applied migrations, weaken integrity constraints or make destructive cosmetic changes. Preserve payroll FKs/indexes and `TrialEvent.eventType` mapped to `event_type`; review every new migration. No production data changes or production migration without separate authorization.
+- The 2026-11-30 payroll implementation has passed its available unit/static checks; database-backed migration/concurrency and Playwright checks remain pending. Its historical stage is not a reason to keep Free Trial paused.
+
 ## Owner-approved payroll safeguards phase (2026-11-30)
 
-Payroll is the active P0 task; Free Trial and Data Integrity implementation are temporarily paused. The approved policy and implementation sequence are in `docs/specs/default-teacher-hourly-rate.md` and `docs/superpowers/plans/2026-11-30-default-teacher-hourly-rate.md`.
+Historical phase. The approved policy and implementation sequence are in `docs/specs/default-teacher-hourly-rate.md` and `docs/superpowers/plans/2026-11-30-default-teacher-hourly-rate.md`. Available checks passed; preserve the remaining database/browser verification gates below.
 
 | ID | Priority | Dependencies | Status | Acceptance |
 |---|---|---|---|---|
@@ -34,7 +42,7 @@ Payroll is the active P0 task; Free Trial and Data Integrity implementation are 
 
 Review found and the implementation fixed pending earning overcount for group reports and already-credited sessions; pending teacher approval now honors selected custom-rate currency. Follow-up review found no remaining material issue. Fresh verification on 2026-11-30: focused payroll/report Jest 10 suites / 44 tests and full Jest 25 suites / 132 tests passed using a dummy localhost URL; TypeScript, targeted ESLint, Prisma validation, production build, relevant locale parity and `git diff --check` passed. No PostgreSQL migration, production DB, push or deployment was used. A pending estimate may display stale briefly if approval credits concurrently after the page reads the ledger; settlement remains idempotent. Playwright/database-backed checks remain open; see `docs/context/CURRENT_STATE.md` and `docs/context/HANDOFF.md`.
 
-Preserve all existing commits and dirty changes. Use only a localhost-only test URL for tests that may initialize Prisma; never load the configured remote Supabase `.env` for database tests. Free Trial resumes only after this payroll phase is verified and the owner directs it.
+Preserve all existing commits and dirty changes. Use only an isolated non-production database for tests that may initialize Prisma; never load the configured remote Supabase `.env` for database tests. The owner has now directed Free Trial to resume.
 
 ## Global Constraints
 
@@ -54,6 +62,8 @@ Preserve all existing commits and dirty changes. Use only a localhost-only test 
 - The Supervisor must never receive financial fields; enforce this in server data selection and APIs, not only in the UI.
 - Focused local test execution and Free Trial implementation are authorized by the owner. Never apply a migration to production; any schema change must be additive, backwards-compatible, and validated only against an isolated non-production database.
 - Never infer attendance from Zoom activity. Preserve academy scoping, append-only financial history, student-data privacy, same-origin checks, and existing idempotency/transaction boundaries.
+- Do not report a feature complete until every authorized role workflow is discoverable and actionable and essential integration tests are no longer blocked.
+- Never edit a previously applied migration, weaken existing constraints, or make destructive schema changes to remove cosmetic differences. Preserve payroll foreign keys/indexes and `TrialEvent.eventType` → `event_type`.
 
 ## Approaches
 
@@ -65,11 +75,11 @@ The approved rules and policy boundaries are in `docs/superpowers/specs/2026-11-
 
 ## Review Focus
 
-1. Trial bookings raced or replayed: only an eligible student can receive the owner-approved number of trials; test duplicate/concurrent creation in `TR-02`.
+1. A previously registered Student with no paid/trial history remains eligible, while paid history/previous trials exclude automatic eligibility regardless of remaining credits; test this in the Free Trial continuation.
 2. Group completion or absence affected another student or wrote money incorrectly: test per-student outcomes, approval, rollback and the approved trial settlement behavior in `TR-03`.
 3. Trial conversion replay created duplicate enrollment, invoice or credit: test idempotency and authorization in `TR-04`.
-4. Supervisor response exposed finance data, counted the wrong request type or crossed academy boundaries: distinguish `SessionChangeRequest` from `SessionRequest` and test role/academy boundaries in `SUP-01` and `HISTORY-01`.
-5. Arabic/English, RTL/LTR, mobile, keyboard or screen-reader use regressed: test role pages in `UX-01` using existing Playwright and axe tooling.
+4. Supervisor receives financial data or can grant exceptional entitlements: test finance-free response and Admin-only permission on the staff UI/API.
+5. Student/Guardian/Teacher actions are missing or leak another student's data: test navigation, relationships, report reuse and locale/direction across all five roles.
 
 ---
 
@@ -81,10 +91,10 @@ The approved rules and policy boundaries are in `docs/superpowers/specs/2026-11-
 | TR-01 | P0 | — | Done | Approved Free Trial spec/rules and task-level plan |
 | SUP-01 | P1 | BASE-01 | Implemented; available checks pass; E2E pending | Pending rescheduling action, preserving Zoom and late-report actions |
 | E2E-01 | P0 | — | Blocked: no isolated DB/runtime; historical fixture unsafe | Reuse installed Playwright/browser; restore only a fail-closed, schema-compatible fixture and verify Supervisor/Zoom flows |
-| TR-02 | P1 | TR-01 | Blocked: Task 1 identity-resolution policy | Student/Guardian request, operator scheduling and trial association |
-| TR-03 | P1 | TR-02 | Pending | Trial report, attendance, cancellation and no-show disposition |
-| TR-04 | P1 | TR-02, TR-03 | Pending | Admin/Supervisor trial management and confirmed-payment conversion |
-| DI-01 | P2 | TR-04 | Spec/plan recorded; implementation deferred | Evidence-first Data Integrity and Duplicate Prevention, after separate authorization |
+| TR-02 | P0 | TR-01 | Core backend implemented; existing-profile eligibility verification remains | Student/Guardian request, operator scheduling and trial association |
+| TR-03 | P0 | TR-02 | Core settlement/disposition implemented; fresh regression verification remains | Trial report, attendance, cancellation and no-show disposition |
+| TR-04 | P0 | TR-02, TR-03 | Conversion implemented; actionable staff management UI incomplete | Admin/Supervisor trial operations and confirmed-payment conversion |
+| DI-01 | P2 | TR-04 | Spec/plan recorded; implementation deferred until Free Trial completion | Evidence-first Data Integrity and Duplicate Prevention, after separate authorization |
 | ADM-01 | P1 | BASE-01 | Ready after rule decisions | Actionable Admin follow-up dashboard |
 | TCH-01 | P1 | BASE-01 | Ready after draft policy | Teacher My Day and report/request actions |
 | FAM-01 | P1 | BASE-01 | Ready after trial rules for trial-specific UI | Student and Guardian next steps |
@@ -93,7 +103,7 @@ The approved rules and policy boundaries are in `docs/superpowers/specs/2026-11-
 | PERF-01 | P2 | SUP-01, ADM-01, TCH-01, FAM-01, TR-04, HIST-01 | Pending | Evidence-based query/worker efficiency improvements |
 | FINAL-01 | P0 | All implementation tasks | Pending owner test authorization | Targeted and full authorized verification; documentation handoff |
 
-SUP-01 was transferred and is accepted with browser verification pending; its Arabic E2E accessible name now matches the current locale. Free Trial Task 1 is blocked before implementation: Student provisioning does not prevent duplicate accounts, while phone/email are not authoritative unique identifiers and no matching policy is defined. Do not wire automatic grants until a safe identity-resolution rule/flow exists; see the SDD Task 1 report. The separate Data Integrity implementation remains gated after trial verification and separate authorization.
+SUP-01 was transferred and is accepted with browser verification pending; its Arabic E2E accessible name now matches the current locale. The prior Free Trial identity blocker is superseded for persisted Student profiles: use their own paid/trial history, not account matching. Public Application identity conflicts remain review-only and must never be inferred from phone/email. The trial schema and core lifecycle exist, but required Admin actions and legacy-Student eligibility remain incomplete. Keep Data Integrity and broader dashboard improvements deferred until Free Trial is verified.
 
 ## Task Details
 
@@ -111,7 +121,7 @@ SUP-01 was transferred and is accepted with browser verification pending; its Ar
 
 **Acceptance:** no active teacher overtime claim UI/API or new overtime payout path remains; legacy schema/history stays intact; Supervisor sees upcoming scheduled sessions whose link is missing/invalid and can open the same academy-scoped session editor; Arabic/English strings match; Supervisor data remains finance-free.
 
-**Test-first checks:** Add tests for route/surface absence and no extra-time write, valid vs missing/invalid Zoom URL, the next-24-hour boundary, direct link/session filtering and Supervisor non-financial response. Run those focused tests and a role-page E2E check only after owner authorizes tests. Do not remove historical ledger entries or schema columns.
+**Test-first checks:** Add tests for route/surface absence and no extra-time write, valid vs missing/invalid Zoom URL, the next-24-hour boundary, direct link/session filtering and Supervisor non-financial response. Run authorized focused tests; browser checks use only isolated non-production infrastructure. Do not remove historical ledger entries or schema columns.
 
 ### TR-01: Specify Free Trial and preserve the Data Integrity follow-up
 
@@ -119,7 +129,7 @@ SUP-01 was transferred and is accepted with browser verification pending; its Ar
 
 **Acceptance:** rules, policy boundaries, selected data-flow approach, migration safety, focused tests and unresolved technical choices are recorded. The Data Integrity implementation remains documentation-only until Free Trial verification and separate authorization.
 
-**Status:** specification and plan complete. The no-duplicate-account outcome is approved; the safe identity evidence and duplicate-application resolution method are not defined and now block automatic grant integration. This is not a request for general Free Trial approval.
+**Status:** specification and plan complete. The historical identity blocker is superseded for persisted Student profiles by the 2026-12-01 existing-Student eligibility directive. Public duplicate-Application linking remains verified-identity/authorized-review only.
 
 ### SUP-01: Complete Supervisor Daily Operations
 
@@ -139,7 +149,9 @@ SUP-01 was transferred and is accepted with browser verification pending; its Ar
 
 **Test-first checks:** add tests for permitted/denied roles and eligibility, duplicate/concurrent requests, time/assignment conflicts, group/private constraints, reservation effects and rollback. Assert existing paid-session behavior remains unchanged.
 
-**Migration safety:** only additive trial tables/constraints are permitted; validate against the isolated local database. Never reset, backfill, or modify production data.
+**Current source state:** request and scheduling backend exist; eligibility for existing profiles and the authenticated no-entitlement request path remain incomplete. See Free Trial Tasks 7 and 9.
+
+**Migration safety:** only additive trial tables/constraints are permitted; validate against the isolated local database. Never reset, bulk-backfill, or modify production data.
 
 ### TR-03: Implement trial completion and attendance
 
@@ -149,6 +161,8 @@ SUP-01 was transferred and is accepted with browser verification pending; its Ar
 
 **Test-first checks:** test report timing/assignment, duplicate submission, rejection/resubmission, Admin/Supervisor review boundary, per-student group outcome, no-show/cancel behavior, settlement success/rollback and no duplicate ledger entries, using the exact trial financial policy from TR-01.
 
+**Current source state:** report settlement, trial completion and explicit no-show disposition are implemented in the current branch; fresh regression and database-backed verification remain required.
+
 ### TR-04: Implement Admin trial management and conversion tracking
 
 **Files:** `webapp/app/[locale]/admin/students/`, `webapp/app/[locale]/admin/profiles-panel.tsx`, `webapp/app/api/admin/profiles/`, `webapp/app/api/admin/enrollments/route.ts`, `webapp/app/api/invoices/`, and the approved trial domain helpers.
@@ -156,6 +170,8 @@ SUP-01 was transferred and is accepted with browser verification pending; its Ar
 **Acceptance:** authorized staff can find the trial state, completion/attendance evidence and conversion state; conversion uses existing enrollment/billing paths as decided in TR-01; replay and concurrent actions cannot create duplicate conversion, invoice or credit. Do not introduce a second authentication/provisioning system.
 
 **Test-first checks:** test the role/academy matrix, valid and invalid conversion transitions, repeated/concurrent conversion, no unpaid/duplicate credit effects and family visibility/finance restrictions.
+
+**Current source state:** confirmed-payment conversion backend exists. The Admin trial list is currently read-only and lacks the required management controls and Student-management Grant Free Trial action; Tasks 8–9 close this gap.
 
 ### ADM-01: Improve the Admin Academy Dashboard
 

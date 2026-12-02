@@ -15,11 +15,26 @@ type PaymentStatus = "PAID" | "PENDING" | "FAILED" | "CANCELLED";
 type FinanceStatus = { remainingSessions: number; paymentStatus: PaymentStatus | null };
 type ActiveAssignment = { subjectId: string; subjectNameAr: string; subjectNameEn: string; teacherName: string };
 type LinkedChild = { id: string; displayName: string; dateOfBirth?: string | null; isAdult: boolean; assignments: ActiveAssignment[] };
-type StudentProfile = { guardianId: string | null; dateOfBirth?: string | null; isAdult?: boolean; guardian?: { displayName: string; phone: string | null; relationship: string } | null; activeAssignments?: ActiveAssignment[] };
+type StudentProfile = { id?: string; guardianId: string | null; dateOfBirth?: string | null; isAdult?: boolean; guardian?: { displayName: string; phone: string | null; relationship: string } | null; activeAssignments?: ActiveAssignment[] };
 type TeacherSubject = { id: string; nameAr: string; nameEn: string };
 type AssignedSubjectStudent = { id: string; displayName: string; isAdult: boolean };
 type Row = { email?: string | null; id: string; username: string; displayName: string; phone?: string | null; isActive: boolean; dateOfBirth?: string | null; financeStatus?: FinanceStatus | null; announcementsOptOut?: boolean; studentProfile?: StudentProfile | null; guardianProfile?: { relationship: string; students?: LinkedChild[] } | null; teacherProfile?: { id: string; approvalStatus?: string; teacherFlags?: TeacherFlagForDisplay[]; subjects?: TeacherSubject[]; studentsBySubject?: Record<string, AssignedSubjectStudent[]> } | null };
 type GuardianOption = { id: string; displayName: string };
+type TrialEvent = { id: string; eventType: string; reason: string | null; createdAt: string };
+type TrialEntitlement = {
+  id: string;
+  source: string;
+  status: string;
+  grantReason: string | null;
+  createdAt: string;
+  bookingRequests: { id: string; status: string; preferredStartAt: string; decisionReason: string | null }[];
+  trialSessions: { id: string; status: string; completedAt: string | null; cancelledAt: string | null }[];
+  events: TrialEvent[];
+};
+type TrialDetails = {
+  data: TrialEntitlement[];
+  eligibility: { eligible: boolean; reason: "ELIGIBLE" | "PAID_HISTORY" | "TRIAL_HISTORY"; existingEntitlementId: string | null };
+};
 
 function paymentTone(status: PaymentStatus | null): BadgeTone {
   if (status === "PAID") return "success";
@@ -51,6 +66,14 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
   const [selected, setSelected] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [trialStudent, setTrialStudent] = useState<Row | null>(null);
+  const [trialDetails, setTrialDetails] = useState<TrialDetails | null>(null);
+  const [trialLoading, setTrialLoading] = useState(false);
+  const [trialSaving, setTrialSaving] = useState(false);
+  const [trialError, setTrialError] = useState("");
+  const [trialMessage, setTrialMessage] = useState("");
+  const [trialReason, setTrialReason] = useState("");
   const ar = locale === "ar";
   const editLabel = ar ? "تعديل البيانات" : "Edit details";
 
@@ -100,9 +123,17 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
     return <button type="button" className="btn btn-outline" onClick={() => openEditor(row)}>{editLabel}</button>;
   }
 
+  function trialGrantButton(row: Row) {
+    if (type !== "student" || !isAdmin || !row.studentProfile?.id) return null;
+    return <button type="button" onClick={() => void openTrialDetails(row)} className="btn btn-primary mt-2">{t("grantTrial")}</button>;
+  }
+
   const [approveRates, setApproveRates] = useState<Record<string, string>>({});
   const [approveCurrencies, setApproveCurrencies] = useState<Record<string, string>>({});
   const isAdmin = viewerRole === "ADMIN";
+  const visibleRows = type === "student" && studentSearch.trim()
+    ? rows.filter((row) => `${row.displayName} ${row.username} ${row.phone ?? ""}`.toLocaleLowerCase(locale).includes(studentSearch.trim().toLocaleLowerCase(locale)))
+    : rows;
   const rateBody = (hourlyRateMinor: number, currency: string, effectiveFrom: string) => ({ hourlyRateMinor, currency, effectiveFrom: dateInputToUtcStart(effectiveFrom, timeZone).toISOString() });
   const [message, setMessage] = useState("");
   const [guardians, setGuardians] = useState<GuardianOption[]>([]);
@@ -128,6 +159,73 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
       .then((payload) => setGuardians(payload.data ?? []))
       .catch(() => undefined);
   }, [type]);
+
+  async function loadTrialDetails(studentId: string) {
+    setTrialLoading(true);
+    setTrialError("");
+    try {
+      const response = await fetch(`/api/admin/trials?studentId=${encodeURIComponent(studentId)}`);
+      const payload = await response.json();
+      if (!response.ok) {
+        setTrialError(t("trialLoadFailed"));
+        return;
+      }
+      setTrialDetails(payload as TrialDetails);
+    } catch {
+      setTrialError(t("trialLoadFailed"));
+    } finally {
+      setTrialLoading(false);
+    }
+  }
+
+  async function openTrialDetails(row: Row) {
+    const studentId = row.studentProfile?.id;
+    if (!studentId || !isAdmin) return;
+    setTrialStudent(row);
+    setTrialDetails(null);
+    setTrialReason("");
+    setTrialMessage("");
+    await loadTrialDetails(studentId);
+  }
+
+  async function grantStudentTrial(action: "GRANT" | "GRANT_ADDITIONAL") {
+    const studentId = trialStudent?.studentProfile?.id;
+    if (!studentId || trialSaving) return;
+    const reason = trialReason.trim();
+    if (action === "GRANT_ADDITIONAL" && !reason) {
+      setTrialError(t("trialReasonRequired"));
+      return;
+    }
+    setTrialSaving(true);
+    setTrialError("");
+    try {
+      const response = await fetch("/api/admin/trials", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action,
+          studentId,
+          ...(action === "GRANT_ADDITIONAL" ? { reason } : {}),
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setTrialError(payload.error?.code === "TRIAL_NOT_ELIGIBLE"
+          ? t("trialNotAvailable")
+          : payload.error?.code === "TRIAL_ENTITLEMENT_AVAILABLE"
+            ? t("trialAvailable")
+            : t("trialGrantFailed"));
+        return;
+      }
+      setTrialMessage(t(action === "GRANT" ? "trialGranted" : "trialAdditionalGranted"));
+      setTrialReason("");
+      await loadTrialDetails(studentId);
+    } catch {
+      setTrialError(t("trialGrantFailed"));
+    } finally {
+      setTrialSaving(false);
+    }
+  }
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -226,6 +324,11 @@ type="tel"
       </form>
       <div className="z-card rounded-xl p-4 sm:p-5">
         <h2 className="mb-4 font-semibold text-primary">{title}</h2>
+        {type === "student" ? <label className="mb-4 block max-w-xl">
+          <span className="mb-1 block text-label-sm text-on-surface-variant">{t("searchStudents")}</span>
+          <input type="search" aria-label={t("searchStudents")} value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} className="z-input w-full" />
+        </label> : null}
+        {rows.length > 0 && visibleRows.length === 0 ? <p role="status" className="mb-4 text-body-sm text-on-surface-variant">{t("noStudentMatches")}</p> : null}
         <div role="region" aria-label={title} tabIndex={0} className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[640px] text-start text-sm">
             <thead className="border-b border-outline-variant text-label-sm text-on-surface-variant">
@@ -245,14 +348,14 @@ type="tel"
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {visibleRows.map((row) => {
                 const dob = row.dateOfBirth ?? row.studentProfile?.dateOfBirth ?? null;
                 const age = calculateAge(dob);
                 const guardian = row.studentProfile?.guardian;
                 const assignments = row.studentProfile?.activeAssignments ?? [];
                 const dobLabel = dob ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dob}T00:00:00Z`)) : t("noDateOfBirth");
                 return <tr key={row.id} className="border-b border-outline-variant last:border-0">
-                  <td className="px-3 py-3 font-medium">{row.displayName}</td>
+                  <td className="px-3 py-3 font-medium"><div>{row.displayName}</div>{trialGrantButton(row)}</td>
                   <td className="px-3 py-3 text-on-surface-variant">{row.username}</td>
                   <td className="px-3 py-3"><WhatsAppPhoneLink phone={row.phone} label={t("whatsappChat", { name: row.displayName })} /></td>
                   {type === "student" ? <><td className="px-3 py-3"><div className="tabular-nums">{dobLabel}</div>{age !== null ? <div className="mt-1 text-label-sm text-on-surface-variant">{t("age", { age })} · {row.studentProfile?.isAdult ? t("adult") : t("minor")}</div> : <div className="mt-1 text-label-sm text-on-surface-variant">{row.studentProfile?.isAdult ? t("adult") : t("minor")}</div>}</td><td className="px-3 py-3">{guardian ? <><div className="font-medium">{guardian.displayName}</div><div className="mt-1 text-label-sm text-on-surface-variant">{t("relationship")}: {guardian.relationship === "FATHER" ? t("relationshipFather") : guardian.relationship === "MOTHER" ? t("relationshipMother") : guardian.relationship}</div></> : t("noGuardian")}</td></> : null}
@@ -270,14 +373,14 @@ type="tel"
           </table>
         </div>
         <ul className="divide-y divide-outline-variant md:hidden" aria-label={title}>
-          {rows.map((row) => {
+          {visibleRows.map((row) => {
             const dob = row.dateOfBirth ?? row.studentProfile?.dateOfBirth ?? null;
             const age = calculateAge(dob);
             const guardian = row.studentProfile?.guardian;
             const assignments = row.studentProfile?.activeAssignments ?? [];
             const dobLabel = dob ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dob}T00:00:00Z`)) : t("noDateOfBirth");
             return <li key={row.id} className="grid min-w-0 gap-3 py-4">
-              <div className="min-w-0"><span className="block text-label-sm text-on-surface-variant">{t("name")}</span><span className="block min-w-0 break-words font-medium">{row.displayName}</span></div>
+              <div className="min-w-0"><span className="block text-label-sm text-on-surface-variant">{t("name")}</span><span className="block min-w-0 break-words font-medium">{row.displayName}</span>{trialGrantButton(row)}</div>
               <div><span className="block text-label-sm text-on-surface-variant">{t("usernameCol")}</span><span>{row.username}</span></div>
               <div><span className="block text-label-sm text-on-surface-variant">{t("phoneCol")}</span><WhatsAppPhoneLink phone={row.phone} label={t("whatsappChat", { name: row.displayName })} /></div>
               {type === "student" ? <><div><span className="block text-label-sm text-on-surface-variant">{t("dateOfBirth")}</span><span className="tabular-nums">{dobLabel}</span>{age !== null ? <span className="ms-2 text-label-sm">{t("age", { age })} · </span> : null}<span className="text-label-sm">{row.studentProfile?.isAdult ? t("adult") : t("minor")}</span></div><div><span className="block text-label-sm text-on-surface-variant">{t("guardian")}</span>{guardian ? <><span className="block min-w-0 break-words font-medium">{guardian.displayName}</span><span className="block text-label-sm text-on-surface-variant">{t("relationship")}: {guardian.relationship === "FATHER" ? t("relationshipFather") : guardian.relationship === "MOTHER" ? t("relationshipMother") : guardian.relationship}</span></> : <span>{t("noGuardian")}</span>}</div></> : null}
@@ -291,6 +394,52 @@ type="tel"
             </li>;
           })}
         </ul>
+        {trialStudent ? <section aria-labelledby="trial-details-heading" className="mt-6 border-t border-outline-variant pt-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h3 id="trial-details-heading" className="font-semibold text-primary">{t("trialDetails")}: {trialStudent.displayName}</h3>
+            <button type="button" className="btn btn-outline" onClick={() => { setTrialStudent(null); setTrialDetails(null); setTrialError(""); setTrialMessage(""); }}>{t("trialClose")}</button>
+          </div>
+          {trialLoading ? <p role="status" className="mt-3 text-body-sm text-on-surface-variant">{t("trialLoading")}</p> : null}
+          {trialError ? <p role="alert" className="mt-3 text-body-sm text-error">{trialError}</p> : null}
+          {trialMessage ? <p role="status" className="mt-3 text-body-sm text-success">{trialMessage}</p> : null}
+          {trialDetails ? (() => {
+            const available = trialDetails.data.some((item) => item.status === "AVAILABLE");
+            return <>
+              <p className="mt-3 text-body-sm">
+                <span className="font-semibold">{t("trialEligibility")}:</span>{" "}
+                {available
+                  ? t("trialAvailable")
+                  : trialDetails.eligibility.eligible
+                    ? t("trialEligible")
+                    : t(trialDetails.eligibility.reason === "PAID_HISTORY" ? "trialPaidHistory" : "trialPreviousHistory")}
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                {available || trialDetails.eligibility.eligible
+                  ? <button type="button" disabled={trialSaving || trialLoading} onClick={() => void grantStudentTrial("GRANT")} className="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60">{t("grantTrial")}</button>
+                  : null}
+                {!available && !trialDetails.eligibility.eligible ? <form onSubmit={(event) => { event.preventDefault(); void grantStudentTrial("GRANT_ADDITIONAL"); }} className="grid w-full max-w-xl gap-2 sm:grid-cols-[1fr_auto]">
+                  <label className="grid gap-1 text-label-sm text-on-surface-variant">
+                    {t("trialAdditionalReason")}
+                    <textarea required minLength={1} maxLength={1000} value={trialReason} onChange={(event) => setTrialReason(event.target.value)} className="z-input min-h-20" />
+                  </label>
+                  <button type="submit" disabled={trialSaving || trialLoading || !trialReason.trim()} className="btn btn-outline self-end disabled:cursor-not-allowed disabled:opacity-60">{t("trialGrantAdditional")}</button>
+                </form> : null}
+              </div>
+              <h4 className="mt-5 text-label-sm font-semibold text-primary">{t("trialHistory")}</h4>
+              {trialDetails.data.length ? <ul className="mt-2 divide-y divide-outline-variant">
+                {trialDetails.data.map((entitlement) => <li key={entitlement.id} className="py-3">
+                  <p className="text-body-sm font-medium">{entitlement.source} · {entitlement.status} · {t("trialCreatedAt")}: {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(new Date(entitlement.createdAt))}</p>
+                  {entitlement.grantReason ? <p className="mt-1 text-body-sm text-on-surface-variant">{entitlement.grantReason}</p> : null}
+                  {entitlement.bookingRequests.map((booking) => <p key={booking.id} className="mt-1 text-body-sm text-on-surface-variant">{booking.status} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(booking.preferredStartAt))}{booking.decisionReason ? ` · ${booking.decisionReason}` : ""}</p>)}
+                  {entitlement.trialSessions.map((session) => <p key={session.id} className="mt-1 text-body-sm text-on-surface-variant">{session.status}</p>)}
+                  {entitlement.events.length ? <ul className="mt-2 space-y-1">
+                    {entitlement.events.map((event) => <li key={event.id} className="text-label-sm text-on-surface-variant">{event.eventType} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(event.createdAt))}{event.reason ? ` · ${event.reason}` : ""}</li>)}
+                  </ul> : null}
+                </li>)}
+              </ul> : <p className="mt-2 text-body-sm text-on-surface-variant">{t("trialHistoryEmpty")}</p>}
+            </>;
+          })() : null}
+        </section> : null}
       </div>
     </div>
   );

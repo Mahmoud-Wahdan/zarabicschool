@@ -1,5 +1,18 @@
 # Handoff
 
+## Current Free Trial continuation (2026-12-01)
+
+- Active workspace: `G:\programming\zarabicschool`, branch `remove_overTime_addsomeFetueres`, HEAD `9b7a455` (`DB`). Preserve this checkout and do not create or switch worktrees.
+- Owner authorized immediate completion of the existing Free Trial implementation and confirmed the recent production database issues are resolved. This does not authorize production database access/mutation, production migrations, deployment or remote push.
+- Reuse existing trial schema, booking/scheduling, settlement, conversion and report workflows. Do not rebuild working functionality.
+- Remaining known gaps: enforce paid/trial-history eligibility for existing and new Student profiles; allow eligible existing Students to request without a new registration; add the Student-management Grant Free Trial action and a fully actionable Admin/Supervisor operational UI; finish/verify Student, Guardian and Teacher integration.
+- Current Admin route `/[locale]/admin/trials` is a read-only list, not a complete management interface. Exact navigation paths must be verified after implementation; all required functions must be available through normal navigation.
+- Preserve `TrialEvent.eventType` → `event_type`, payroll foreign keys/indexes, existing migration history, account identity-review safeguards, paid-credit isolation and the current teacher payroll settlement path.
+- Use test-first changes and only local/isolated non-production testing. Fresh probe: PostgreSQL binaries, Docker and Bash are absent; `wsl --status` exits 50 with no usable distro. `playwright.config.ts` references missing setup/teardown, loads `.env`, can start real OpenWA, and uses `sh`; do not run it unchanged or use the Supabase host.
+- Complete Free Trial before resuming the separate Data Integrity or broader dashboard-improvements phases. Record actual checks and blockers in the Free Trial plan and `.superpowers/sdd/2026-11-30-free-trial-implementation/progress.md`.
+
+## Historical handoff entries (2026-11-30 and earlier; not current status/authorization)
+
 ## Active workspace and authorization
 
 - Active workspace: `G:\programming\zarabicschool` on the existing branch `remove_overTime_addsomeFetueres`; verified HEAD at transfer: `43f0cd0621ba9b65ed4a702aaeff5ebce361ab0d`.

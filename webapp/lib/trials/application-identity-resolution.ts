@@ -33,3 +33,27 @@ export async function resolveApplicationIdentity(input: {
     reason,
   };
 }
+
+export function validateLinkedProvisioningIdentity(input: {
+  applicationType: "GUARDIAN" | "STUDENT" | "TEACHER";
+  identityReviewStatus: "NOT_REQUIRED" | "REVIEW_REQUIRED" | "VERIFIED_NO_LINK" | "VERIFIED_LINKED";
+  identityResolvedUserId: string | null;
+  resolvedUserRole: "STUDENT" | "GUARDIAN" | "TEACHER" | "ADMIN" | "SUPERVISOR";
+  resolvedStudentProfileId: string | null;
+}):
+  | { reuseStudentProfileId: string }
+  | never {
+  if (input.identityReviewStatus !== "VERIFIED_LINKED") {
+    throw new Error("UNEXPECTED_LINKED_PROVISIONING_STATE");
+  }
+  if (input.applicationType !== "STUDENT") {
+    throw new Error("IDENTITY_LINK_INVALID");
+  }
+  if (!input.identityResolvedUserId) {
+    throw new Error("IDENTITY_LINK_MISSING");
+  }
+  if (input.resolvedUserRole !== "STUDENT" || !input.resolvedStudentProfileId) {
+    throw new Error("IDENTITY_LINK_INVALID");
+  }
+  return { reuseStudentProfileId: input.resolvedStudentProfileId };
+}

@@ -13,7 +13,13 @@ const sessionSelect = {
   status: true,
   sessionType: true,
   subject: { select: { nameAr: true, nameEn: true } },
-  students: { select: { studentId: true, student: { select: { user: { select: { displayName: true } } } } } },
+  students: {
+    select: {
+      studentId: true,
+      student: { select: { user: { select: { displayName: true } } } },
+      trialSession: { select: { id: true } },
+    },
+  },
 } as const;
 
 /**

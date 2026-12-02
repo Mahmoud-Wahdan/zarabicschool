@@ -49,6 +49,7 @@ export default async function AdminApplicationDetailPage({
       recitationAudioFormat: true,
       identityReviewStatus: true,
       identityReviewReason: true,
+      identityResolvedUserId: true,
     },
   });
 
@@ -242,6 +243,8 @@ export default async function AdminApplicationDetailPage({
         applicationId={application.id}
         applicationType={type}
         status={application.status}
+        identityReviewStatus={application.identityReviewStatus}
+        identityResolvedUserId={application.identityResolvedUserId}
         details={details}
         childCount={children.length}
         subjectTeachersByEntry={subjectTeachersByEntry}

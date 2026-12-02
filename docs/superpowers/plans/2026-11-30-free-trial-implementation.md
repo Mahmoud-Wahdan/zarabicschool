@@ -1,10 +1,10 @@
 # Free Trial Lesson Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task in the owner-authorized original checkout. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver an auditable, role-safe free-trial workflow that uses the existing session/report/payment architecture without paid-credit deductions or automatic billing.
 
-**Architecture:** Add trial entitlement and request records, link each trial occurrence to the normal per-student SessionStudent, and preserve the existing scheduling, report, attendance and payroll seams. Put grant, transition, cancellation and conversion writes behind transaction-scoped helpers and authoritative APIs.
+**Architecture:** Reuse the existing trial entitlement, request and session records linked to the normal per-student SessionStudent. Preserve existing scheduling, report, attendance and payroll seams. Complete eligibility for both existing and new Student profiles and connect role-safe grant, transition, cancellation and conversion actions through transaction-scoped helpers, APIs and normal application navigation.
 
 **Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Prisma 7/PostgreSQL, Zod, Jest, React Testing Library, Playwright, next-intl.
 
@@ -41,20 +41,25 @@ The public Application identity-link field is therefore not a pre-approval requi
 - Preserve attendance, trial decisions and session history; never merge/delete accounts.
 - Use only an isolated non-production database and inert provider doubles.
 - Keep Arabic/English localization parity, Arabic RTL and English LTR; Supervisor sees no finance fields.
+- Every approved user workflow must be discoverable and operable in its role UI; Admin management is actionable, Supervisor operations are finance-free, and every visible action invokes real backend functionality.
+- Keep Prisma schema, generated Client, migration SQL and actual structure consistent. Never rewrite applied migrations, weaken constraints or make destructive cosmetic changes; preserve payroll FKs/indexes and `TrialEvent.eventType` mapped to `event_type`.
+- Review every new migration. Do not modify production data or apply production migrations without separate authorization.
+- Preserve the Academic Precision design system and existing shared UI; treat trial dashboards as Operate surfaces, not a redesign. Read Impeccable `reference/craft-floor.md` immediately before UI edits and run its detector once after UI changes.
+- Preserve the Academic Precision design system and existing shared UI; treat trial dashboards as Operate surfaces, not a redesign. Read Impeccable `reference/craft-floor.md` immediately before UI edits and run its detector once after UI changes.
 
 ## Review Focus
 
-1. Two simultaneous profile/provisioning operations create two automatic entitlements: test the unique constraint and transaction replay in Task 1.
-2. Two concurrent requests reserve one opportunity or cross Student/Guardian ownership: test transaction locking and database backstop in Task 2.
+1. A previously registered Student with no paid/trial history is eligible, while previous paid enrollment/trial history is not erased by zero credits: test the historical eligibility predicate in Task 7.
+2. Two concurrent dashboard/request operations materialize at most one automatic entitlement and one active booking request: test idempotency in Tasks 2 and 7.
 3. A trial Student in a mixed group session loses a paid credit or blocks a paid Student's reservation: test both sides in Task 3.
-4. Cancellation/rebooking loses history or a no-show silently grants/reuses an opportunity: test event history and explicit staff disposition in Task 3.
-5. Pending/replayed invoice or duplicate webhook records a conversion: test only first confirmed payment and replay idempotency in Task 4.
+4. Supervisor invokes an Admin-only exceptional grant or receives a payroll value in a shared queue: test server denial and finance-field absence in Task 8.
+5. Student/Guardian and Teacher views leak another student, expose raw Zoom URLs, or disconnect report actions: test role/relationship scope in Task 9.
 
 ---
 
 ### Task 1: Add trial records and grant the automatic opportunity
 
-**Execution status (2026-11-30): blocked before implementation.** Existing Student provisioning can create a second account from a public Application, and nullable/non-unique household contact details do not define safe identity matching. Do not wire automatic entitlement grants into provisioning until the duplicate-account outcome can be enforced without inferred identity or automatic account reuse/merge. Evidence and the ruling are in `.superpowers/sdd/2026-11-30-free-trial-implementation/task-1-report.md` and `progress.md`.
+**Historical status (2026-11-30):** implementation was blocked while public-Application identity resolution was unresolved. The 2026-12-01 owner directive supersedes that blocker for persisted Student identities; it does not permit public contact-detail matching. Existing entitlement/schema/backend work is present; Task 7 closes the legacy-Student eligibility gap without modifying prior migrations.
 
 **Files:**
 - Modify: `webapp/prisma/schema.prisma`
@@ -67,10 +72,10 @@ The public Application identity-link field is therefore not a pre-approval requi
 - Test: `webapp/tests/application-provisioning.test.ts` (or the existing provisioning test file)
 
 **Interfaces:**
-- Produces `grantAutomaticTrialEntitlement(tx, { academyId, studentId, actorId }): Promise<TrialEntitlement>`; return the existing automatic entitlement on replay and propagate unexpected persistence errors. Call only when creating a genuinely new Student profile; do not invoke for existing users.
+- Produces `grantAutomaticTrialEntitlement(tx, { academyId, studentId, actorId }): Promise<TrialEntitlement>`; return the existing automatic entitlement on replay and propagate unexpected persistence errors. The original provisioning call is for a newly created Student; Task 7 adds safe first-use handling for existing Student profiles.
 - Produces `grantAdditionalTrialEntitlement(tx, { academyId, studentId, actorId, reason }): Promise<TrialEntitlement>`; Admin-only API supplies a non-empty reason, and the helper writes the entitlement and audit event atomically.
 - Entitlement records distinguish automatic from Admin-authorized; automatic grant is unique per Student. Extra grant requires actor and non-empty reason.
-- Use restrictive foreign keys; do not backfill existing Students or mutate existing subscriptions, invoices, ledgers or reports.
+- Use restrictive foreign keys; do not bulk-backfill existing Students or mutate existing subscriptions, invoices, ledgers or reports.
 
 **Schema contract:**
 - `TrialEntitlement`: `id`, `academyId`, `studentId`, `source` (`AUTOMATIC_NEW_STUDENT | ADMIN_AUTHORIZED`), `status` (`AVAILABLE | SCHEDULED | REVIEW_REQUIRED | COMPLETED | CLOSED`), `grantReason`, nullable `grantedById`, `createdAt`, `updatedAt`.
@@ -80,9 +85,9 @@ The public Application identity-link field is therefore not a pre-approval requi
 - `TrialConversion`: `id`, `academyId`, unique `studentId`, unique `invoiceId`, `confirmedAt`, `createdAt`.
 - All relations use `onDelete: Restrict`. Add indexes for academy/status queues, Student history, request status and event history. Add SQL partial unique indexes: one automatic entitlement per Student (`source = AUTOMATIC_NEW_STUDENT`), one pending request per entitlement, and one scheduled TrialSession per entitlement. `TrialSession.sessionStudentId` and TrialConversion Student/invoice uniqueness are ordinary unique constraints.
 - `SessionStudent` gets an optional one-to-one `trialSession` relation. `trialSession` remains the only source used by settlement to identify a trial; never accept a client-only bypass flag.
-- `grantAutomaticTrialEntitlement` returns the existing automatic entitlement on replay; returns null only when an already-existing paid Student is explicitly ineligible. Newly created Student profiles grant within the same transaction. No existing profile is backfilled.
+- `grantAutomaticTrialEntitlement` returns the existing automatic entitlement on replay; newly created Student profiles grant within the same transaction. Existing profiles are handled only by Task 7's authoritative eligibility check and idempotent first-use materialization; no bulk backfill is performed.
 
-- [ ] **Step 1: Write failing tests** for one automatic grant on new Student provisioning, replay/concurrent grant idempotency, no automatic entitlement for existing profiles, and no paid record writes.
+- [ ] **Step 1: Write failing tests** for one automatic grant on new Student provisioning, replay/concurrent grant idempotency, and no paid record writes. Existing-profile eligibility is covered by Task 7, superseding the earlier plan's blanket exclusion.
 - [ ] **Step 2: Run focused unit tests** with the existing Prisma transaction mocked and both `DATABASE_URL` and `TEST_ALLOWED_DB_HOST` restricted to `127.0.0.1`; verify failures are behavioral, not connectivity. Add database-backed race coverage when the isolated PostgreSQL blocker is resolved.
 - [ ] **Step 3: Add the additive Prisma models/enums and migration** for entitlements, booking requests, trial-session occurrences, events and conversion records, including uniqueness/index constraints from the spec. Verify generated SQL contains no DROP, destructive rewrite or backfill.
 - [ ] **Step 4: Implement the grant helper** and call it in the existing Student profile creation and approved Student Application provisioning transaction. Existing paid-credit and account creation behavior remains unchanged.
@@ -192,28 +197,87 @@ The public Application identity-link field is therefore not a pre-approval requi
 - [ ] **Step 3: Reuse the existing job/provider path** only for events it can correctly render. If no suitable event exists, leave that notification out and record the precise gap; do not create a second notification system or send live messages.
 - [ ] **Step 4: Run focused notification tests and localization checks.**
 
-### Task 7: Verify the five-role workflow in Playwright
+### Task 7: Resolve eligibility for existing Student profiles
 
 **Files:**
-- Reuse/restore only compatible `webapp/e2e/support/` files after verifying their full behavior and test-database guard
-- Modify/create: `webapp/e2e/free-trial-workflow.spec.ts`
-- Modify: `webapp/e2e/README.md` only for isolated-database run instructions
+- Create or extend: `webapp/lib/trials/eligibility.ts`
+- Modify: `webapp/lib/trials/grant-entitlement.ts`, `webapp/lib/trials/requests.ts`, `webapp/app/api/trials/route.ts`, and existing authenticated Student/Guardian dashboard data helpers
+- Test: existing trial entitlement/request suites; add `webapp/tests/trial-eligibility.test.ts` if no focused suite exists
 
 **Interfaces:**
-- Existing `playwright.config.ts`, fixture users, local PostgreSQL and provider doubles are reused. The test must fail closed unless the target DB host is explicitly local/isolated; never inherit `.env`'s remote Supabase URL.
+- `type TrialEligibilityResult = { eligible: boolean; reason: "ELIGIBLE" | "PAID_HISTORY" | "TRIAL_HISTORY"; existingEntitlement: TrialEntitlement | null }`.
+- `getTrialEligibility(tx: Prisma.TransactionClient, { academyId, studentId }: { academyId: string; studentId: string }): Promise<TrialEligibilityResult>`.
+- `ensureAutomaticTrialEntitlement(tx: Prisma.TransactionClient, { academyId, studentId, actorId }: { academyId: string; studentId: string; actorId: string }): Promise<TrialEntitlement | null>` returns/reuses the existing automatic entitlement, creates exactly one if eligible, or returns `null` when prior paid/trial activity excludes automatic eligibility. It does not create sessions or affect paid records.
+- First-use creation occurs only after Student self-authorization or verified Guardian-child relationship and inside the existing Prisma transaction; unique constraints remain the concurrency backstop.
 
-- [ ] **Step 1: Verify E2E setup/teardown, fixture seeding/cleanup and server environment are bounded to the isolated local test database.**
-- [ ] **Step 2: Write failing role-flow tests** for Admin/Supervisor scheduling/review, Teacher report, Student request, Guardian linked-child request, permissions, navigation and conversion state.
-- [ ] **Step 3: Run Playwright in both `ar` and `en` at desktop/mobile sizes**, checking RTL/LTR, keyboard navigation and axe findings.
+- [x] **Step 1: Write failing tests** for paid-history exclusion, consumed-trial exclusion, duplicate-entitlement and duplicate-request races, and an eligible linked Guardian request.
+- [x] **Step 2: Run** the localhost-only focused eligibility suite and observe behavior failures before implementation; no network/database connection.
+- [x] **Step 3: Implement eligibility using authoritative persisted paid-invoice, initial-purchase/session-deduction ledger, and trial-entitlement history.** Never infer from remaining credit balance alone, contact details, public Application data, or client-supplied flags.
+- [x] **Step 4: Materialize one entitlement idempotently** for authenticated existing/new Student use and resolve it for Student/authorized Guardian requests without adding an entitlement to a Student with prior trial/paid history.
+- [x] **Step 5: Run** focused entitlement/request suites, full Jest, typecheck, targeted ESLint and `git diff --check`; confirm there is no schema/migration change. Full Jest: 36 suites / 178 tests passed. Real database concurrency remains pending.
+
+### Task 8: Complete Admin grants and staff trial operations
+
+**Files:**
+- Modify: `webapp/app/[locale]/admin/students/`, existing Student profile/search surfaces, `webapp/app/[locale]/admin/trials/`, the existing Supervisor operational navigation/surface, and `webapp/app/_components/trials/`
+- Modify only where missing: `webapp/app/api/admin/trials/`, existing trial grant/disposition/scheduling handlers, `webapp/lib/trials/`
+- Test: create/extend `webapp/tests/trial-admin-management.test.tsx`
+
+**Interfaces:**
+- Reuse the current trial list, entitlement grant/disposition, session scheduling/update, report review and messaging APIs. Add only missing real mutations; do not build a parallel trial API or a second staff dashboard.
+- Admin's existing Student-management search/profile exposes eligibility/history and Grant Free Trial. Reuse an available entitlement; otherwise grant the automatic eligible opportunity or an exceptional additional opportunity only with a non-empty reason and Admin authorization.
+- Admin and Supervisor operational views expose request decision/reason, assigned teacher, approved duration, final schedule, Zoom management, attendance/report review and lifecycle status. Supervisor responses and UI never include rates, earnings, invoices or other financial values. Exceptional entitlement grant remains Admin-only.
+
+- [ ] **Step 1: Write failing API/component tests** for searchable/paginated trial states, an Admin granting/reusing a regular entitlement, a reason-required exceptional grant, direct scheduling without a student request, Supervisor denial of exceptional grants, and public requests remaining separate from existing account identity until authorized review.
+- [ ] **Step 2: Add failing tests** for approve/reject-with-reason, assign/change teacher, schedule/reschedule/cancel, Zoom update, attendance/report review, completion approval/revision, no-show disposition and follow-up/conversion status. Assert each control uses an authorized mutation and Supervisor payloads contain no financial fields.
+- [ ] **Step 3: Run** `npm test -- --runInBand tests/trial-admin-management.test.tsx` from `webapp/`. Expected: the new UI/API management cases fail for missing behavior before implementation.
+- [ ] **Step 4: Connect existing Student search/profile and staff navigation** to actionable trial management. Preserve accessible confirmation, loading/disabled, empty, success, validation and network-error states with Arabic/English localization.
+- [ ] **Step 5: Implement only missing server mutations** through existing transactional trial/session/report boundaries; retain Admin-only exceptional grants and existing academy/role checks.
+- [ ] **Step 6: Run** `npm test -- --runInBand tests/trial-admin-management.test.tsx`, relevant `npx eslint ...`, locale-key parity and `npm run typecheck`. Expected: focused tests, lint, locale parity and typecheck pass.
+- [ ] **Step 7: Run the Impeccable detector once** and batch any material fixes before desktop/mobile visual verification.
+- [ ] **Step 7: Run the Impeccable detector once** and batch any material fixes before desktop/mobile visual verification.
+
+### Task 9: Complete Student, Guardian and Teacher trial workflows
+
+**Files:**
+- Modify: existing Student and Guardian dashboard/booking surfaces, `webapp/lib/dashboard/`, `webapp/app/[locale]/teacher/`, `webapp/app/_components/trials/`, and trial locale strings
+- Modify only where absent: role-scoped trial/session read APIs; use existing session request, secure Zoom-join, report and review-status routes
+- Test: create/extend `webapp/tests/trial-role-surfaces.test.tsx`
+
+**Interfaces:**
+- Student sees own entitlement/request/session state, preferred time, assigned teacher, approved duration, locale/timezone-correct schedule and an authorized Zoom join action; never expose raw links outside the existing secure join path.
+- Guardian receives equivalent views separately for each linked child and can request for each; never read unrelated Student identifiers or details.
+- Student/Guardian schedule changes use existing cancellation/rescheduling request rules. Teacher trial sessions use the existing session details and per-student report flow; do not create a second report system.
+- Completed-trial subscription follow-up links to the existing authorized billing/contact workflow; conversion displays as confirmed only from authoritative payment settlement.
+
+- [ ] **Step 1: Write failing tests** for an eligible existing Student with no stored entitlement, an ineligible zero-credit Student with paid history, separate linked Guardian children, unlinked-child denial, duplicate submission prevention and network-error recovery.
+- [ ] **Step 2: Add failing tests** for scheduled details/teacher/duration/authorized Zoom join, completed/follow-up state, Teacher trial identification, ordinary report submission and returned-report revision.
+- [ ] **Step 3: Run** `npm test -- --runInBand tests/trial-role-surfaces.test.tsx` from `webapp/`. Expected: the new role workflow cases fail for missing behavior rather than test setup.
+- [ ] **Step 4: Connect dashboard navigation and role-safe components** to the existing request, session-request, join and report APIs; localize validation/status feedback and keep submission disabled while requests are in flight.
+- [ ] **Step 5: Run** `npm test -- --runInBand tests/trial-role-surfaces.test.tsx`, Arabic/English key parity, RTL/LTR rendering, keyboard/accessibility checks, relevant ESLint and `npm run typecheck`. Expected: all runnable focused checks pass.
+- [ ] **Step 6: Run the Impeccable detector once** for changed family/teacher UI and verify rendered desktop/mobile states where safe browser infrastructure exists.
+
+### Task 10: Verify the five-role workflow in Playwright
+
+**Files:**
+- Inspect `webapp/playwright.config.ts` and `webapp/e2e/support/`; restore/create test helpers only after validating their full behavior and fail-closed database guard
+- Modify/create: `webapp/e2e/free-trial-workflow.spec.ts`
+
+**Interfaces:**
+- The current config loads `.env`, references missing global setup/teardown files, may start real OpenWA, and shells through missing `sh`. Do not execute it unchanged. Only run with explicit localhost-only DB variables, missing-safe setup/teardown, local provider doubles and `E2E_WHATSAPP=off`; never connect to `.env`'s Supabase host or live WhatsApp.
+
+- [ ] **Step 1: Verify E2E setup/teardown, fixture seeding/cleanup, dotenv behavior, provider routing and server environment are bounded to an isolated local test database. If PostgreSQL/Playwright support cannot be established safely, record the exact blocker and do not claim E2E acceptance.**
+- [ ] **Step 2: Write failing role-flow tests** for Admin grant/operations, Supervisor operations and finance isolation, Teacher report, Student request, Guardian linked-child request, public identity review, permissions, navigation and confirmed conversion state.
+- [ ] **Step 3: Run** `npx playwright test e2e/free-trial-workflow.spec.ts --project=chromium` with `DATABASE_URL` restricted to isolated local PostgreSQL and explicit test DB guard, in both `ar` and `en` desktop/mobile contexts. Expected: five-role/public journeys pass with no external service or database access.
 - [ ] **Step 4: Fix only confirmed trial defects, rerun affected specs, and save actual browser artifacts/results without committing secrets or temporary data.**
 
-### Task 8: Final review, migration safety and handoff
+### Task 11: Final review, migration safety and handoff
 
 **Files:**
 - Update: `docs/context/`, `docs/specs/PROGRESS.md`, this plan, and `.superpowers/sdd/` execution evidence
 - Review: all changed source, tests, migration SQL, generated localization and Git diff
 
-- [ ] **Step 1: Run** focused Jest suites, `npm run typecheck`, relevant `npx eslint ...`, locale parity and `git diff --check`.
+- [ ] **Step 1: Run** `npm test -- --runInBand`, `npm run typecheck`, relevant `npx eslint ...`, `npx prisma validate`, `npm run db:generate`, locale parity and `git diff --check`. Expected: all available code checks pass.
 - [ ] **Step 2: Run** the complete trial Playwright role matrix only against isolated local PostgreSQL; report missing infrastructure as pending rather than passing.
 - [ ] **Step 3: Review migration SQL** for additive constraints only; confirm no production DB access, data backfill, remote push or deployment.
 - [ ] **Step 4: Update** current branch/workspace, task statuses, test commands/results, known blockers and next action in Shared Context and SDD evidence.
@@ -221,13 +285,14 @@ The public Application identity-link field is therefore not a pre-approval requi
 
 ## Migration and operational safety
 
-Schema migration is additive only. Generate/apply it only against the isolated local test database or an explicitly approved non-production target. Never reset a shared DB, use the configured Supabase URL, backfill existing students, or run production deployment. Keep Playwright provider doubles local and inert.
+Schema migration is additive only. Generate/apply it only against the isolated local test database or an explicitly approved non-production target. Never reset a shared DB, use the configured Supabase URL, bulk-backfill existing students, or run production deployment. Keep Playwright provider doubles local and inert.
 
 ## 2026-12-01 implementation status
 
-- Task 1: implementation started and focused entitlement/identity tests pass.
+- Task 1: trial schema, new-profile entitlement helper, and focused entitlement/identity tests were implemented previously; Task 7 extends eligibility to existing profiles.
 - Task 2: request helper and schedule helper implemented with academy/self/guardian checks.
 - Task 3: persisted TrialSession settlement branch and no-show disposition implemented.
 - Task 4: conversion recording integrated into signed webhook and manual Admin confirmation transactions.
-- Task 5: Student, Guardian, Admin and Supervisor surfaces added using existing dashboard shells.
-- Database-backed migration execution and Playwright remain owner-environment verification.
+- Task 5: basic Student, Guardian, Admin and Supervisor surfaces were added using existing dashboard shells; the Admin trial management page is read-only and the required operational actions remain incomplete.
+- Tasks 7-9: pending in this continuation: existing-profile eligibility, actionable Admin/Supervisor controls, and complete Student/Guardian/Teacher experiences.
+- Task 10 Playwright, database-backed migration/concurrency verification, and Task 11 final acceptance review remain pending until safe isolated infrastructure is available.

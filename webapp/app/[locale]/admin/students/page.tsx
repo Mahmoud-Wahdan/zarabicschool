@@ -16,7 +16,13 @@ export default async function StudentsPage() {
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
       <PageHeader title={t("students.title")} subtitle={t("students.subtitle")} />
-      <ProfilesPanel type="student" title={t("students.title")} canSetAnnouncements={user.role === "ADMIN"} />
+      <ProfilesPanel
+        type="student"
+        title={t("students.title")}
+        canSetAnnouncements={user.role === "ADMIN"}
+        viewerRole={user.role === "ADMIN" ? "ADMIN" : "SUPERVISOR"}
+        timeZone={user.timezone || "Africa/Cairo"}
+      />
     </DashboardShell>
   );
 }
