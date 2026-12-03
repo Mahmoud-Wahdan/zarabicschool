@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-
+import {
+  isDuplicateApplication,
+} from "../../../lib/trials/application-duplicate";
 import { prisma } from "../../../lib/prisma";
 import { allowRequest } from "../../../lib/rate-limit";
 import { errorResponse, getClientIp, requireSameOrigin } from "../../../lib/request";
@@ -66,6 +68,9 @@ export async function GET(request: Request) {
         reviewedAt: true,
         contactPhone: true,
         details: true,
+        identityReviewStatus: true, 
+        identityReviewReason: true,
+        identityReviewedAt: true,
       },
     }),
     prisma.application.count({ where }),
@@ -81,6 +86,9 @@ export async function GET(request: Request) {
       createdAt: row.createdAt,
       reviewedAt: row.reviewedAt,
       contactPhone: row.contactPhone,
+      identityReviewStatus: row.identityReviewStatus,
+identityReviewReason: row.identityReviewReason,
+identityReviewedAt: row.identityReviewedAt,
     };
   });
 
@@ -233,21 +241,33 @@ export async function POST(request: Request) {
     }
   }
 
-  // 24-hour duplicate check by normalized phone + application type (runs BEFORE upload)
-  const duplicate = await prisma.application.findFirst({
-    where: {
-      academyId: academy.id,
-      contactPhone: input.phone_whatsapp,
-      applicationType: input.type,
-      createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+// Check for identical applications submitted within 24 hours
+const recentApplications = await prisma.application.findMany({
+  where: {
+    academyId: academy.id,
+    contactPhone: input.phone_whatsapp,
+    applicationType: input.type,
+    createdAt: {
+      gte: new Date(Date.now() - 24 * 60 * 60 * 1000),
     },
-    select: { id: true },
-  });
+  },
+  select: {
+    details: true,
+  },
+});
 
-  if (duplicate) {
-    return errorResponse(409, "DUPLICATE_APPLICATION", "An application with this phone number was recently submitted.");
-  }
+const duplicate = recentApplications.some(
+  (application) =>
+    isDuplicateApplication(application.details, input),
+);
 
+if (duplicate) {
+  return errorResponse(
+    409,
+    "DUPLICATE_APPLICATION",
+    "An identical application was recently submitted.",
+  );
+}
   // Upload audio only after ALL validation, subject check, readiness, and duplicate check pass
   let storedAudio: StoredObject | null = null;
   const storageProvider = getStorageProvider();

@@ -14,9 +14,16 @@ type Account = {
   displayName: string;
   tempPassword: string;
 };
-
+type IdentityCandidate = {
+  id: string;
+  username: string;
+  displayName: string;
+  role: string;
+  isActive: boolean;
+};
 export default function ReviewActions({
   applicationId,
+  identityCandidates,
   applicationType,
   status,
   identityReviewStatus,
@@ -24,8 +31,10 @@ export default function ReviewActions({
   details,
   childCount,
   subjectTeachersByEntry,
+  
 }: {
   applicationId: string;
+  identityCandidates: IdentityCandidate[];
   applicationType: "GUARDIAN" | "STUDENT" | "TEACHER";
   status: string;
   identityReviewStatus: "NOT_REQUIRED" | "REVIEW_REQUIRED" | "VERIFIED_NO_LINK" | "VERIFIED_LINKED";
@@ -35,6 +44,12 @@ export default function ReviewActions({
   subjectTeachersByEntry: Record<string, { teacherId: string; displayName: string }[]>;
 }) {
   const t = useTranslations("adminApplications");
+  const linkableCandidates =
+  identityCandidates.filter(
+    (candidate) =>
+      candidate.role === "STUDENT" &&
+      candidate.isActive,
+  );
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -105,10 +120,35 @@ export default function ReviewActions({
       <h2 className="font-semibold text-primary">{t("actions.title")}</h2>
       {error && <p role="alert" className="mt-3 rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</p>}
 
-      {identityReviewStatus === "REVIEW_REQUIRED" && applicationType === "STUDENT" && (
+   {identityReviewStatus === "REVIEW_REQUIRED" &&
+     (status === "NEW" || status === "REVIEWED") && (
         <div className="mt-4 max-w-2xl rounded-lg border border-warning/40 bg-warning-container/30 p-4">
           <h3 className="text-sm font-semibold text-on-warning-container">{t("identity.title")}</h3>
           <p className="mt-1 text-xs text-on-warning-container">{t("identity.description")}</p>
+          {identityCandidates.length > 0 && (
+  <div className="mt-4 space-y-2">
+    {identityCandidates.map((candidate) => (
+      <div
+        key={candidate.id}
+        className="rounded-lg border border-outline-variant bg-surface-container-lowest p-3"
+      >
+        <p className="text-sm font-semibold">
+          {candidate.displayName}
+        </p>
+
+        <p className="mt-1 text-xs text-on-surface-variant">
+          @{candidate.username}
+          {" · "}
+          {candidate.role}
+          {" · "}
+          {candidate.isActive
+            ? "Active"
+            : "Inactive"}
+        </p>
+      </div>
+    ))}
+  </div>
+)}
           <label className="mt-3 block text-sm font-semibold" htmlFor="identity-action">{t("identity.outcome")}</label>
           <select
             id="identity-action"
@@ -117,19 +157,43 @@ export default function ReviewActions({
             onChange={(event) => setIdentityAction(event.target.value as "VERIFIED_NO_LINK" | "VERIFIED_LINKED")}
             className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
           >
-            <option value="VERIFIED_NO_LINK">{t("identity.noLink")}</option>
-            <option value="VERIFIED_LINKED">{t("identity.linkExisting")}</option>
+<option value="VERIFIED_NO_LINK">
+  {t("identity.noLink")}
+</option>
+
+{applicationType === "STUDENT" && (
+  <option value="VERIFIED_LINKED">
+    {t("identity.linkExisting")}
+  </option>
+)}
           </select>
           {identityAction === "VERIFIED_LINKED" && (
             <label className="mt-3 block text-sm font-semibold" htmlFor="identity-user">
               {t("identity.existingUser")}
-              <input
-                id="identity-user"
-                value={identityUserId}
-                disabled={busy}
-                onChange={(event) => setIdentityUserId(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
-              />
+          <select
+  id="identity-user"
+  value={identityUserId}
+  disabled={busy}
+  onChange={(event) =>
+    setIdentityUserId(event.target.value)
+  }
+  className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
+>
+  <option value="">
+    {t("identity.existingUser")}
+  </option>
+
+  {linkableCandidates.map((candidate) => (
+    <option
+      key={candidate.id}
+      value={candidate.id}
+    >
+      {candidate.displayName}
+      {" — "}
+      @{candidate.username}
+    </option>
+  ))}
+</select>
             </label>
           )}
           <label className="mt-3 block text-sm font-semibold" htmlFor="identity-reason">{t("identity.reason")}</label>
@@ -174,18 +238,40 @@ export default function ReviewActions({
             >
               {t("actions.reject")}
             </button>
-            <ApproveForm
-              applicationType={applicationType}
-              details={details}
-              childCount={childCount}
-              subjectTeachersByEntry={subjectTeachersByEntry}
-              busy={busy}
-              onSubmit={async (body) => {
-                const result = await post("approve", body);
-                if (result?.accounts) setAccounts(result.accounts);
-              }}
-              onError={setError}
-            />
+      {identityReviewStatus === "REVIEW_REQUIRED" ? (
+  <p className="basis-full rounded-lg border border-warning/40 bg-warning-container/30 p-3 text-sm text-on-warning-container">
+    {t("identity.description")}
+  </p>
+) : identityReviewStatus === "VERIFIED_LINKED" ? (
+  <button
+    type="button"
+    disabled={busy}
+    onClick={async () => {
+      await post("approve");
+    }}
+    className="rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-on-secondary disabled:opacity-50"
+  >
+    {busy
+      ? t("actions.submitting")
+      : t("actions.approve")}
+  </button>
+) : (
+  <ApproveForm
+    applicationType={applicationType}
+    details={details}
+    childCount={childCount}
+    subjectTeachersByEntry={subjectTeachersByEntry}
+    busy={busy}
+    onSubmit={async (body) => {
+      const result = await post("approve", body);
+
+      if (result?.accounts) {
+        setAccounts(result.accounts);
+      }
+    }}
+    onError={setError}
+  />
+)}
           </>
         )}
       </div>

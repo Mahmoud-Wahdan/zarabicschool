@@ -57,3 +57,40 @@ export function validateLinkedProvisioningIdentity(input: {
   }
   return { reuseStudentProfileId: input.resolvedStudentProfileId };
 }
+export function validateLinkedGuardianIdentity(input: {
+  applicationType: "GUARDIAN" | "STUDENT" | "TEACHER";
+  identityReviewStatus:
+    | "NOT_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "VERIFIED_NO_LINK"
+    | "VERIFIED_LINKED";
+  identityResolvedUserId: string | null;
+  resolvedUserRole: string;
+  resolvedGuardianProfileId: string | null;
+}): { reuseGuardianProfileId: string } {
+  if (
+    input.identityReviewStatus !== "VERIFIED_LINKED"
+  ) {
+    throw new Error("UNEXPECTED_LINKED_PROVISIONING_STATE");
+  }
+
+  if (input.applicationType !== "GUARDIAN") {
+    throw new Error("IDENTITY_LINK_INVALID");
+  }
+
+  if (!input.identityResolvedUserId) {
+    throw new Error("IDENTITY_LINK_MISSING");
+  }
+
+  if (
+    input.resolvedUserRole !== "GUARDIAN" ||
+    !input.resolvedGuardianProfileId
+  ) {
+    throw new Error("IDENTITY_LINK_INVALID");
+  }
+
+  return {
+    reuseGuardianProfileId:
+      input.resolvedGuardianProfileId,
+  };
+}

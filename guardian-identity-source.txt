@@ -1,0 +1,1282 @@
+﻿
+> prisma\schema.prisma:450:model User {
+  prisma\schema.prisma:451:  refundRequestsMade            RefundRequest[]            @relation("RefundRequestRequestedBy")
+  prisma\schema.prisma:452:  refundRequestsDecided         RefundRequest[]            @relation("RefundRequestDecidedBy")
+  prisma\schema.prisma:453:  id                            String                     @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:454:  academyId                     String                     @map("academy_id") @db.Uuid
+  prisma\schema.prisma:455:  username                      String
+  prisma\schema.prisma:456:  email                         String?
+  prisma\schema.prisma:457:  passwordHash                  String                     @map("password_hash")
+  prisma\schema.prisma:458:  displayName                   String                     @map("display_name")
+  prisma\schema.prisma:459:  phone                         String?
+  prisma\schema.prisma:460:  role                          UserRole
+  prisma\schema.prisma:461:  timezone                      String                     @default("Africa/Cairo")
+  prisma\schema.prisma:462:  /// S-3 (D39): DEFAULT | DEVICE | USER | ADMIN; the device updates the zone only while DEFAULT/DEVICE. CHECK in raw SQL.
+  prisma\schema.prisma:463:  timezoneSource                String                     @default("DEFAULT") @map("timezone_source") @db.VarChar(8)
+  prisma\schema.prisma:464:  dateOfBirth                   DateTime?                  @map("date_of_birth") @db.Date
+  prisma\schema.prisma:465:  preferredLanguage             String                     @default("ar") @map("preferred_language")
+  prisma\schema.prisma:466:  isActive                      Boolean                    @default(true) @map("is_active")
+  prisma\schema.prisma:467:  // Phase 7 follow-up (owner, 2026-10-26): Admin-only "no announcements" flag —
+  prisma\schema.prisma:468:  // excluded from announcement WhatsApp; the in-app copy stays. Self opt-out is OPEN.
+  prisma\schema.prisma:469:  announcementsOptOut           Boolean                    @default(false) @map("announcements_opt_out")
+  prisma\schema.prisma:470:  mustChangePassword            Boolean                    @default(true) @map("must_change_password")
+  prisma\schema.prisma:471:  passwordChangedAt             DateTime?                  @map("password_changed_at") @db.Timestamptz(6)
+  prisma\schema.prisma:472:  // B4 (2026-10-26): who/when last set this password administratively (audit only).
+  prisma\schema.prisma:473:  passwordSetById               String?                    @map("password_set_by_id") @db.Uuid
+  prisma\schema.prisma:474:  passwordSetAt                 DateTime?                  @map("password_set_at") @db.Timestamptz(6)
+  prisma\schema.prisma:475:  sessionVersion                Int                        @default(0) @map("session_version")
+  prisma\schema.prisma:476:  passwordSetBy                 User?                      @relation("UserPasswordSetBy", fields: [passwordSetById], references: [id], onDelete: 
+Restrict, map: "users_password_set_by_id_fkey")
+  prisma\schema.prisma:477:  passwordsSetForUsers          User[]                     @relation("UserPasswordSetBy")
+  prisma\schema.prisma:478:  createdAt                     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:479:  updatedAt                     DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:480:  academy                       Academy                    @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:481:  reviewedApplications          Application[]              @relation("ApplicationReviewer")
+  prisma\schema.prisma:482:  approvedApplications          Application[]              @relation("ApplicationApprover")
+  prisma\schema.prisma:483:  approvedByApplications        Application[]              @relation("ApplicationApprovedBy")
+  prisma\schema.prisma:484:  identityReviewedApplications  Application[]              @relation("ApplicationIdentityReviewer")
+  prisma\schema.prisma:485:  guardianProfile               Guardian?                  @relation("GuardianUser")
+  prisma\schema.prisma:486:  studentProfile                Student?                   @relation("StudentUser")
+  prisma\schema.prisma:487:  teacherProfile                Teacher?                   @relation("TeacherUser")
+  prisma\schema.prisma:488:  approvedTeachers              Teacher[]                  @relation("TeacherApprovedBy")
+  prisma\schema.prisma:489:  notificationReads             NotificationRead[]         @relation("NotificationReadUser")
+  prisma\schema.prisma:490:  invoiceRefunds                InvoiceRefund[]            @relation("InvoiceRefundCreatedBy")
+  prisma\schema.prisma:491:  createdApplicationRecords     ApplicationRecord[]        @relation("ApplicationCreatedUser")
+  prisma\schema.prisma:492:  overriddenSessionStudents     SessionStudent[]           @relation("SessionStudentOverride")
+  prisma\schema.prisma:493:  sessionJoinClicks             SessionJoinClick[]
+  prisma\schema.prisma:494:  approvedReports               Report[]                   @relation("ReportApprovedBy")
+  prisma\schema.prisma:495:  rejectedReports               Report[]                   @relation("ReportRejectedBy")
+  prisma\schema.prisma:496:  extraTimeReports              Report[]                   @relation("ReportExtraTimeReviewer")
+  prisma\schema.prisma:497:  recurrenceSeries              RecurrenceSeries[]
+  prisma\schema.prisma:498:  notificationJobs              NotificationJob[]
+  prisma\schema.prisma:499:  reviewedSessionChangeRequests SessionChangeRequest[]     @relation("SessionChangeRequestReviewer")
+  prisma\schema.prisma:500:  createdSessions               Session[]                  @relation("SessionCreatedBy")
+  prisma\schema.prisma:501:  cancelledSessions             Session[]                  @relation("SessionCancelledBy")
+  prisma\schema.prisma:502:  createdAssignments            StudentTeacherAssignment[] @relation("AssignmentCreatedBy")
+  prisma\schema.prisma:503:  assignmentOverriddenSessions  Session[]                  @relation("SessionAssignmentOverriddenBy")
+  prisma\schema.prisma:504:  sessionLinkAudits             SessionLinkAudit[]         @relation("SessionLinkAuditChangedBy")
+  prisma\schema.prisma:505:  sessionRequests               SessionRequest[]           @relation("SessionRequestRequestedBy")
+  prisma\schema.prisma:506:  reviewedSessionRequests       SessionRequest[]           @relation("SessionRequestReviewedBy")
+  prisma\schema.prisma:507:  createdTeacherRates           TeacherRate[]              @relation("TeacherRateCreatedBy")
+  prisma\schema.prisma:508:  createdAcademyTeacherRates    AcademyTeacherRate[]       @relation("AcademyTeacherRateCreatedBy")
+  prisma\schema.prisma:509:  createdTeacherRatePolicyEvents TeacherRatePolicyEvent[]  @relation("TeacherRatePolicyCreatedBy")
+  prisma\schema.prisma:510:  createdPayrollEntries         PayrollLedger[]            @relation("PayrollLedgerCreatedBy")
+  prisma\schema.prisma:511:  uploadedPaymentProofs         PaymentProof[]             @relation("PaymentProofUploadedBy")
+  prisma\schema.prisma:512:  reviewedPaymentProofs         PaymentProof[]             @relation("PaymentProofReviewedBy")
+  prisma\schema.prisma:513:  createdExchangeRates          ExchangeRate[]             @relation("ExchangeRateCreatedBy")
+  prisma\schema.prisma:514:  payerBillingSubscriptions     BillingSubscription[]      @relation("BillingSubscriptionPayer")
+  prisma\schema.prisma:515:  paymentAuditEvents            PaymentAudit[]             @relation("PaymentAuditActor")
+  prisma\schema.prisma:516:  receivedAdminMessages         AdminMessage[]             @relation("AdminMessageRecipient")
+  prisma\schema.prisma:517:  sentAdminMessages             AdminMessage[]             @relation("AdminMessageCreatedBy")
+  prisma\schema.prisma:518:  sessionEvaluationsAuthored    SessionEvaluation[]        @relation("SessionEvaluationAuthor")
+  prisma\schema.prisma:519:
+  prisma\schema.prisma:520:  announcementsCreated  Announcement[]         @relation("AnnouncementCreatedBy")
+  prisma\schema.prisma:521:  complaintsFiled       Complaint[]            @relation("ComplaintFiledBy")
+  prisma\schema.prisma:522:  complaintsConcerning  Complaint[]            @relation("ComplaintConcerned")
+  prisma\schema.prisma:523:  complaintsHandled     Complaint[]            @relation("ComplaintHandledBy")
+  prisma\schema.prisma:524:  attendanceResolutions  AttendanceResolution[] @relation("AttendanceResolutionResolvedBy")
+  prisma\schema.prisma:525:  securityEventsAsActor  UserSecurityEvent[]    @relation("SecurityEventActor")
+  prisma\schema.prisma:526:  securityEventsAsTarget UserSecurityEvent[]    @relation("SecurityEventTarget")
+  prisma\schema.prisma:527:  grantedTrialEntitlements TrialEntitlement[]    @relation("TrialEntitlementGrantedBy")
+  prisma\schema.prisma:528:  requestedTrialBookings   TrialBookingRequest[]  @relation("TrialBookingRequestedBy")
+  prisma\schema.prisma:529:  reviewedTrialBookings    TrialBookingRequest[]  @relation("TrialBookingReviewedBy")
+  prisma\schema.prisma:530:  trialEventsAsActor       TrialEvent[]           @relation("TrialEventActor")
+  prisma\schema.prisma:531:
+  prisma\schema.prisma:532:  @@unique([academyId, username])
+  prisma\schema.prisma:533:  @@unique([academyId, id], map: "users_academy_id_id_key")
+  prisma\schema.prisma:534:  @@index([academyId])
+  prisma\schema.prisma:535:  @@map("users")
+  prisma\schema.prisma:536:}
+  prisma\schema.prisma:537:
+  prisma\schema.prisma:538:model Subject {
+  prisma\schema.prisma:539:  id                        String                     @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:540:  academyId                 String                     @map("academy_id") @db.Uuid
+> prisma\schema.prisma:604:model Guardian {
+  prisma\schema.prisma:605:  id           String               @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:606:  userId       String               @unique @map("user_id") @db.Uuid
+  prisma\schema.prisma:607:  academyId    String               @map("academy_id") @db.Uuid
+  prisma\schema.prisma:608:  relationship GuardianRelationship
+  prisma\schema.prisma:609:  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:610:  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:611:  user         User                 @relation("GuardianUser", fields: [userId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:612:  academy      Academy              @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:613:  students     Student[]
+  prisma\schema.prisma:614:
+  prisma\schema.prisma:615:  @@index([academyId])
+  prisma\schema.prisma:616:  @@map("guardians")
+  prisma\schema.prisma:617:}
+  prisma\schema.prisma:618:
+> prisma\schema.prisma:619:model Student {
+  prisma\schema.prisma:620:  id                    String                     @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:621:  userId                String                     @unique @map("user_id") @db.Uuid
+  prisma\schema.prisma:622:  guardianId            String?                    @map("guardian_id") @db.Uuid
+  prisma\schema.prisma:623:  isAdult               Boolean                    @default(false) @map("is_adult")
+  prisma\schema.prisma:624:  academyId             String                     @map("academy_id") @db.Uuid
+  prisma\schema.prisma:625:  // Session 1 (owner, 2026-10-18): the language the teacher writes this
+  prisma\schema.prisma:626:  // student's reports in (default ar; Admin/Supervisor edit; CONTEXT §9).
+  prisma\schema.prisma:627:  reportLanguage        ReportLanguage             @default(ar) @map("report_language")
+  prisma\schema.prisma:628:  enrollmentDate        DateTime?                  @map("enrollment_date") @db.Date
+  prisma\schema.prisma:629:  createdAt             DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:630:  updatedAt             DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:631:  user                  User                       @relation("StudentUser", fields: [userId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:632:  guardian              Guardian?                  @relation(fields: [guardianId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:633:  academy               Academy                    @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:634:  subscriptions         Subscription[]
+  prisma\schema.prisma:635:  invoices              Invoice[]
+  prisma\schema.prisma:636:  sessionStudents       SessionStudent[]           @relation("SessionStudentStudent")
+  prisma\schema.prisma:637:  reports               Report[]
+  prisma\schema.prisma:638:  monthlyReports        MonthlyReport[]
+  prisma\schema.prisma:639:  reservations          SessionReservation[]
+  prisma\schema.prisma:640:  studentSubjects       StudentSubject[]
+  prisma\schema.prisma:641:  assignments           StudentTeacherAssignment[]
+  prisma\schema.prisma:642:  billingSubscriptions  BillingSubscription[]      @relation("BillingSubscriptionStudent")
+  prisma\schema.prisma:643:  evaluations           SessionEvaluation[]
+  prisma\schema.prisma:644:  attendanceResolutions AttendanceResolution[]     @relation("AttendanceResolutionStudent")
+  prisma\schema.prisma:645:  trialEntitlements    TrialEntitlement[]
+  prisma\schema.prisma:646:  trialConversions     TrialConversion[]
+  prisma\schema.prisma:647:
+  prisma\schema.prisma:648:  @@index([academyId])
+  prisma\schema.prisma:649:  @@index([guardianId])
+  prisma\schema.prisma:650:  @@map("students")
+  prisma\schema.prisma:651:}
+  prisma\schema.prisma:652:
+  prisma\schema.prisma:653:model Subscription {
+  prisma\schema.prisma:654:  id                String                  @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:655:  academyId         String                  @map("academy_id") @db.Uuid
+  prisma\schema.prisma:656:  studentId         String                  @map("student_id") @db.Uuid
+  prisma\schema.prisma:657:  packageType       SubscriptionPackageType @map("package_type")
+  prisma\schema.prisma:658:  sessionsPurchased Int                     @map("sessions_purchased")
+  prisma\schema.prisma:659:  totalAmountMinor  BigInt                  @map("total_amount_minor")
+  prisma\schema.prisma:660:  currency          String                  @db.VarChar(3)
+  prisma\schema.prisma:661:  periodStartsAt    DateTime?               @map("period_starts_at") @db.Timestamptz(6)
+  prisma\schema.prisma:662:  periodEndsAt      DateTime?               @map("period_ends_at") @db.Timestamptz(6)
+  prisma\schema.prisma:663:  status            SubscriptionStatus      @default(ACTIVE)
+  prisma\schema.prisma:664:  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:665:  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:666:  academy           Academy                 @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:667:  student           Student                 @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:668:  invoices          Invoice[]
+  prisma\schema.prisma:669:  ledgerEntries     SubscriptionLedger[]
+  prisma\schema.prisma:670:  reservations      SessionReservation[]
+  prisma\schema.prisma:671:
+  prisma\schema.prisma:672:  @@index([academyId, studentId, status])
+  prisma\schema.prisma:673:  @@map("subscriptions")
+  prisma\schema.prisma:674:}
+  prisma\schema.prisma:675:
+  prisma\schema.prisma:676:model Session {
+  prisma\schema.prisma:677:  id                         String                 @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:678:  academyId                  String                 @map("academy_id") @db.Uuid
+  prisma\schema.prisma:679:  teacherId                  String                 @map("teacher_id") @db.Uuid
+  prisma\schema.prisma:680:  subjectId                  String                 @map("subject_id") @db.Uuid
+  prisma\schema.prisma:681:  sessionType                SessionType            @map("session_type")
+  prisma\schema.prisma:682:  scheduledStart             DateTime               @map("scheduled_start") @db.Timestamptz(6)
+  prisma\schema.prisma:683:  scheduledEnd               DateTime               @map("scheduled_end") @db.Timestamptz(6)
+  prisma\schema.prisma:684:  durationMinutes            Int                    @map("duration_minutes")
+  prisma\schema.prisma:685:  timezone                   String                 @default("UTC")
+  prisma\schema.prisma:686:  zoomJoinUrl                String                 @map("zoom_join_url")
+  prisma\schema.prisma:687:  zoomHostUrl                String?                @map("zoom_host_url")
+  prisma\schema.prisma:688:  recurrenceGroupId          String?                @map("recurrence_group_id") @db.Uuid
+  prisma\schema.prisma:689:  recurrenceWeekIndex        Int?                   @map("recurrence_week_index")
+  prisma\schema.prisma:690:  replacementForSessionId    String?                @map("replacement_for_session_id") @db.Uuid
+  prisma\schema.prisma:691:  cancellationReason         String?                @map("cancellation_reason")
+  prisma\schema.prisma:692:  assignmentOverriddenById   String?                @map("assignment_overridden_by_id") @db.Uuid
+  prisma\schema.prisma:693:  assignmentOverrideReason   String?                @map("assignment_override_reason")
+  prisma\schema.prisma:694:  createdById                String                 @map("created_by") @db.Uuid
+  prisma\schema.prisma:695:  cancelledById              String?                @map("cancelled_by") @db.Uuid
+  prisma\schema.prisma:696:  status                     SessionStatus          @default(SCHEDULED)
+  prisma\schema.prisma:697:  createdAt                  DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:698:  updatedAt                  DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:699:  academy                    Academy                @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:700:  teacher                    Teacher                @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:701:  subject                    Subject                @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:702:  replacementFor             Session?               @relation("SessionReplacement", fields: [replacementForSessionId], references: [id], onDelete: 
+Restrict)
+  prisma\schema.prisma:703:  replacements               Session[]              @relation("SessionReplacement")
+  prisma\schema.prisma:704:  recurrenceSeries           RecurrenceSeries?      @relation(fields: [recurrenceGroupId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:705:  createdBy                  User                   @relation("SessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:706:  cancelledBy                User?                  @relation("SessionCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:707:  assignmentOverriddenBy     User?                  @relation("SessionAssignmentOverriddenBy", fields: [assignmentOverriddenById], references: [id], 
+onDelete: Restrict)
+  prisma\schema.prisma:708:  students                   SessionStudent[]
+  prisma\schema.prisma:709:  joinClicks                 SessionJoinClick[]
+> prisma\schema.prisma:1113:model ApplicationRecord {
+  prisma\schema.prisma:1114:  id            String      @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:1115:  academyId     String      @map("academy_id") @db.Uuid
+  prisma\schema.prisma:1116:  applicationId String      @map("application_id") @db.Uuid
+  prisma\schema.prisma:1117:  userId        String      @map("user_id") @db.Uuid
+  prisma\schema.prisma:1118:  role          UserRole
+  prisma\schema.prisma:1119:  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1120:  academy       Academy     @relation("ApplicationRecordAcademy", fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1121:  application   Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1122:  user          User        @relation("ApplicationCreatedUser", fields: [userId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1123:
+  prisma\schema.prisma:1124:  @@unique([applicationId, userId])
+  prisma\schema.prisma:1125:  @@index([applicationId])
+  prisma\schema.prisma:1126:  @@index([academyId])
+  prisma\schema.prisma:1127:  @@map("application_created_records")
+  prisma\schema.prisma:1128:}
+  prisma\schema.prisma:1129:
+  prisma\schema.prisma:1130:model TrialEntitlement {
+  prisma\schema.prisma:1131:  id             String                @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:1132:  academyId      String                @map("academy_id") @db.Uuid
+  prisma\schema.prisma:1133:  studentId      String                @map("student_id") @db.Uuid
+  prisma\schema.prisma:1134:  source         TrialEntitlementSource
+  prisma\schema.prisma:1135:  status         TrialEntitlementStatus @default(AVAILABLE)
+  prisma\schema.prisma:1136:  grantReason    String?               @map("grant_reason")
+  prisma\schema.prisma:1137:  grantedById    String?               @map("granted_by") @db.Uuid
+  prisma\schema.prisma:1138:  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1139:  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1140:  academy        Academy               @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1141:  student        Student               @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1142:  grantedBy      User?                 @relation("TrialEntitlementGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1143:  bookingRequests TrialBookingRequest[]
+  prisma\schema.prisma:1144:  trialSessions  TrialSession[]
+  prisma\schema.prisma:1145:  events         TrialEvent[]
+  prisma\schema.prisma:1146:
+  prisma\schema.prisma:1147:  @@index([academyId, status, createdAt])
+  prisma\schema.prisma:1148:  @@index([studentId, createdAt])
+  prisma\schema.prisma:1149:  @@map("trial_entitlements")
+  prisma\schema.prisma:1150:}
+  prisma\schema.prisma:1151:
+  prisma\schema.prisma:1152:model TrialBookingRequest {
+  prisma\schema.prisma:1153:  id               String                   @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:1154:  entitlementId    String                   @map("entitlement_id") @db.Uuid
+  prisma\schema.prisma:1155:  requestedByUserId String                  @map("requested_by") @db.Uuid
+  prisma\schema.prisma:1156:  preferredStartAt DateTime                 @map("preferred_start_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1157:  timezone         String
+  prisma\schema.prisma:1158:  status           TrialBookingRequestStatus @default(PENDING)
+  prisma\schema.prisma:1159:  reviewedById     String?                  @map("reviewed_by") @db.Uuid
+  prisma\schema.prisma:1160:  decisionReason   String?                  @map("decision_reason")
+  prisma\schema.prisma:1161:  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1162:  updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1163:  entitlement      TrialEntitlement         @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1164:  requestedBy      User                     @relation("TrialBookingRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1165:  reviewedBy       User?                    @relation("TrialBookingReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1166:  events           TrialEvent[]
+  prisma\schema.prisma:1167:
+  prisma\schema.prisma:1168:  @@index([entitlementId, status, createdAt])
+  prisma\schema.prisma:1169:  @@map("trial_booking_requests")
+  prisma\schema.prisma:1170:}
+  prisma\schema.prisma:1171:
+  prisma\schema.prisma:1172:model TrialSession {
+  prisma\schema.prisma:1173:  id             String            @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:1174:  entitlementId  String            @map("entitlement_id") @db.Uuid
+  prisma\schema.prisma:1175:  sessionStudentId String          @unique @map("session_student_id") @db.Uuid
+  prisma\schema.prisma:1176:  status         TrialSessionStatus @default(SCHEDULED)
+  prisma\schema.prisma:1177:  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1178:  cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1179:  completedAt    DateTime?         @map("completed_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1180:  entitlement    TrialEntitlement  @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1181:  sessionStudent SessionStudent    @relation(fields: [sessionStudentId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1182:  events         TrialEvent[]
+  prisma\schema.prisma:1183:
+  prisma\schema.prisma:1184:  @@index([entitlementId, status, createdAt])
+  prisma\schema.prisma:1185:  @@map("trial_sessions")
+  prisma\schema.prisma:1186:}
+  prisma\schema.prisma:1187:
+  prisma\schema.prisma:1188:model TrialEvent {
+  prisma\schema.prisma:1189:  id               String        @id @default(uuid()) @db.Uuid
+  prisma\schema.prisma:1190:  entitlementId    String        @map("entitlement_id") @db.Uuid
+  prisma\schema.prisma:1191:  actorUserId      String?       @map("actor_user_id") @db.Uuid
+  prisma\schema.prisma:1192:  eventType        TrialEventType @map("event_type")
+  prisma\schema.prisma:1193:  bookingRequestId String?       @map("booking_request_id") @db.Uuid
+  prisma\schema.prisma:1194:  trialSessionId   String?       @map("trial_session_id") @db.Uuid
+  prisma\schema.prisma:1195:  invoiceId        String?       @map("invoice_id") @db.Uuid
+  prisma\schema.prisma:1196:  reason           String?
+  prisma\schema.prisma:1197:  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  prisma\schema.prisma:1198:  entitlement      TrialEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1199:  actor            User?         @relation("TrialEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1200:  bookingRequest   TrialBookingRequest? @relation(fields: [bookingRequestId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1201:  trialSession     TrialSession? @relation(fields: [trialSessionId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1202:  invoice          Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  prisma\schema.prisma:1203:
+
+========== Birth Date Validation ==========
+export function isValidBirthDate(value: string, today = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+    && value <= today.toISOString().slice(0, 10);
+}
+
+export function isAdultAge(age: number): boolean {
+  return age >= 18;
+}
+
+export function calculateAdultStatus(dateOfBirth: string | Date | null, today = new Date()): boolean {
+  if (!dateOfBirth) return false;
+  const birthDate = dateOfBirth instanceof Date
+    ? dateOfBirth
+    : new Date(dateOfBirth + "T00:00:00Z");
+  if (!Number.isFinite(birthDate.getTime())) return false;
+
+  let age = today.getUTCFullYear() - birthDate.getUTCFullYear();
+  const monthDifference = today.getUTCMonth() - birthDate.getUTCMonth();
+  const dayDifference = today.getUTCDate() - birthDate.getUTCDate();
+  if (monthDifference < 0 || (monthDifference === 0 && dayDifference < 0)) age -= 1;
+
+  return isAdultAge(age);
+}
+
+export function resolveAdultStatus(
+  dateOfBirth: string | Date | null,
+  storedIsAdult: boolean | null | undefined,
+): boolean {
+  return dateOfBirth ? calculateAdultStatus(dateOfBirth) : (storedIsAdult ?? false);
+}
+
+========== Approval API ==========
+import { NextResponse } from "next/server";
+
+import { requireApiRoles } from "../../../../../lib/dal";
+import { getMessagingProvider } from "../../../../../lib/messaging/provider";
+import { prisma } from "../../../../../lib/prisma";
+import {
+  approveApplication,
+  ProvisioningError,
+} from "../../../../../lib/provisioning";
+import { errorResponse, isSameOrigin, isUuidParam } from "../../../../../lib/request";
+import { approveApplicationSchema } from "../../../../../lib/validation/approve";
+
+export const runtime = "nodejs";
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  if (!isSameOrigin(request.headers)) {
+    return errorResponse(403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed.");
+  }
+
+  const { user, error } = await requireApiRoles(["ADMIN"]);
+  if (error) return error;
+
+  const { id } = await params;
+  if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
+
+  let raw: unknown;
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (contentLength === 0) {
+    raw = {};
+  } else {
+    try {
+      raw = await request.json();
+    } catch {
+      return errorResponse(400, "INVALID_JSON", "The request body must be valid JSON.");
+    }
+  }
+
+  const parsed = approveApplicationSchema.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors as Record<string, string[]>;
+    return errorResponse(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", fieldErrors);
+  }
+
+  const body = parsed.data;
+
+  let accounts;
+  try {
+    accounts = await approveApplication({
+      applicationId: id,
+      adminId: user.id,
+      academyId: user.academyId,
+      relationship: body.relationship,
+      existingGuardianId: body.existingGuardianId,
+      createGuardian: body.createGuardian
+        ? {
+            full_name: body.createGuardian.full_name,
+            phone_whatsapp: body.createGuardian.phone_whatsapp,
+            relationship: body.createGuardian.relationship,
+          }
+        : undefined,
+      accounts: body.accounts,
+      teachers: body.teachers,
+    });
+  } catch (e) {
+    if (e instanceof ProvisioningError) {
+      return errorResponse(e.status, e.code, e.message, e.fieldErrors);
+    }
+    throw e;
+  }
+
+  // Academy display name for the credentials message (never a hardcoded brand).
+  const academyName = await prisma.academy
+    .findUnique({ where: { id: user.academyId }, select: { name: true } })
+    .then((academy) => academy?.name)
+    .catch(() => undefined);
+
+for (const account of accounts) {
+  try {
+    const recipientUser = await prisma.user.findFirst({
+      where: {
+        id: account.userId,
+        academyId: user.academyId,
+      },
+      select: {
+        displayName: true,
+        preferredLanguage: true,
+        role: true,
+      },
+    });
+
+    const provider = getMessagingProvider();
+
+    const result = await provider.sendCredentials(
+      {
+        userId: account.userId,
+        phone: account.deliveryPhone,
+        displayName: recipientUser?.displayName ?? account.displayName,
+        preferredLanguage: recipientUser?.preferredLanguage,
+        role: recipientUser?.role,
+      },
+      {
+        username: account.username,
+        tempPassword: account.tempPassword,
+        academyName,
+      },
+    );
+      if (!result.ok) {
+        // Redacted failure row so Admin can retry when WhatsApp is connected
+        // (the job table doubles as the NotificationLog). Never stores the
+        // password. A dedup-key collision (repeated failure for the same
+        // account+key) refreshes the existing row instead of being lost.
+        const failureData = {
+          status: "FAILED" as const,
+          lastError: result.error ?? "Messaging provider failed.",
+        };
+        try {
+          await prisma.notificationJob.create({
+            data: {
+              academyId: user.academyId,
+              recipientUserId: account.userId,
+              kind: "CREDENTIALS",
+              dedupKey: `CREDENTIALS:${account.userId}:${account.key}`,
+              scheduledFor: new Date(),
+              ...failureData,
+            },
+            select: { id: true },
+          });
+        } catch {
+          await prisma.notificationJob.updateMany({
+            where: { dedupKey: `CREDENTIALS:${account.userId}:${account.key}` },
+            data: failureData,
+          });
+        }
+      }
+    } catch {
+      // Delivery failure must not roll back the approval nor reveal passwords.
+    }
+  }
+
+  const response = NextResponse.json(
+    {
+      accounts: accounts.map((account) => ({
+        key: account.key,
+        userId: account.userId,
+        role: account.role,
+        username: account.username,
+        displayName: account.displayName,
+        tempPassword: account.tempPassword,
+      })),
+    },
+    { status: 201 }
+  );
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+========== Current Provisioning ==========
+import "server-only";
+
+import bcrypt from "bcrypt";
+import type { Prisma } from "../generated/prisma/client";
+
+import { generateTemporaryPassword, generateUsername } from "./credentials";
+import { prisma } from "./prisma";
+import { normalizeUsername, usernameSchema } from "./validation/auth";
+import { normalizePhone } from "./validation/application";
+import { calculateAdultStatus, isAdultAge } from "./validation/birth-date";
+import { grantAutomaticTrialEntitlement } from "./trials/grant-entitlement";
+import { validateLinkedProvisioningIdentity } from "./trials/application-identity-resolution";
+
+const bcryptRounds = 12;
+const maxUsernameAttempts = 5;
+
+export class ProvisioningError extends Error {
+  status: number;
+  code: string;
+  fieldErrors?: Record<string, string[]>;
+
+  constructor(status: number, code: string, message: string, fieldErrors?: Record<string, string[]>) {
+    super(message);
+    this.name = "ProvisioningError";
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export type ApproveInput = {
+  applicationId: string;
+  adminId: string;
+  academyId: string;
+  relationship?: "father" | "mother";
+  existingGuardianId?: string;
+  createGuardian?: {
+    full_name: string;
+    phone_whatsapp: string;
+    relationship: "father" | "mother";
+  };
+  accounts?: { key: string; username: string }[];
+  teachers?: Record<string, Record<string, string>>;
+  randomDigits?: () => number;
+};
+
+export type ProvisionedAccount = {
+  key: string;
+  userId: string;
+  role: "GUARDIAN" | "STUDENT" | "TEACHER";
+  username: string;
+  displayName: string;
+  tempPassword: string;
+  deliveryPhone: string | null;
+};
+
+type ApplicationDetails = {
+  full_name?: string;
+  phone_whatsapp?: string;
+  timezone?: string;
+  preferred_language?: string;
+  children?: { name: string; age: number; subjects: string[] }[];
+  date_of_birth?: string;
+  subjects?: string[];
+  guardian_name?: string;
+  guardian_phone?: string;
+  guardian_relationship?: "father" | "mother";
+};
+
+type ApplicationTypeValue = "GUARDIAN" | "STUDENT" | "TEACHER";
+
+function normalizeRelationship(relationship: "father" | "mother"): "FATHER" | "MOTHER" {
+  return relationship === "father" ? "FATHER" : "MOTHER";
+}
+
+function expectedAccountKeys(
+  applicationType: ApplicationTypeValue,
+  hasCreateGuardian: boolean,
+  childCount: number
+): string[] {
+  if (applicationType === "GUARDIAN") {
+    return ["guardian", ...Array.from({ length: childCount }, (_, index) => `child-${index}`)];
+  }
+  if (applicationType === "STUDENT") {
+    return hasCreateGuardian ? ["guardian", "student"] : ["student"];
+  }
+  return ["teacher"];
+}
+
+async function resolveSubjectEntries(
+  academyId: string,
+  entries: string[]
+): Promise<Map<string, string>> {
+  const subjects = await prisma.subject.findMany({
+    where: { academyId, isActive: true },
+    select: { id: true, slug: true },
+  });
+  const bySlug = new Map(subjects.map((subject) => [subject.slug, subject.id]));
+  const byId = new Set(subjects.map((subject) => subject.id));
+
+  const resolved = new Map<string, string>();
+  const unknown: string[] = [];
+  for (const entry of entries) {
+    const id = bySlug.get(entry) ?? (byId.has(entry) ? entry : undefined);
+    if (!id) {
+      unknown.push(entry);
+    } else {
+      resolved.set(entry, id);
+    }
+  }
+  if (unknown.length > 0) {
+    throw new ProvisioningError(
+      400,
+      "VALIDATION_ERROR",
+      "One or more selected subjects are not available.",
+      { subjects: [`Unknown subjects: ${unknown.join(", ")}`] }
+    );
+  }
+  return resolved;
+}
+
+async function resolveSubjectIds(academyId: string, entries: string[]): Promise<string[]> {
+  const resolved = await resolveSubjectEntries(academyId, entries);
+  return [...new Set(resolved.values())];
+}
+
+type StudentSubjectPlan = {
+  subjectIds: string[];
+  teacherBySubject: Map<string, string>;
+};
+
+async function buildStudentSubjectPlans(
+  input: ApproveInput,
+  appType: ApplicationTypeValue,
+  details: ApplicationDetails
+): Promise<Map<string, StudentSubjectPlan>> {
+  const plans = new Map<string, StudentSubjectPlan>();
+  if (appType !== "GUARDIAN" && appType !== "STUDENT") return plans;
+
+  const childrenSubjects =
+    appType === "GUARDIAN"
+      ? (details.children ?? []).map((child, index) => ({ key: `child-${index}`, entries: child.subjects ?? [] }))
+      : [{ key: "student", entries: details.subjects ?? [] }];
+
+  for (const { key, entries } of childrenSubjects) {
+    const entryToSubject = await resolveSubjectEntries(input.academyId, entries);
+    const subjectIds = [...new Set(entryToSubject.values())];
+    const teacherBySubject = new Map<string, string>();
+
+    const selections = input.teachers?.[key] ?? {};
+    for (const [entry, teacherId] of Object.entries(selections)) {
+      const subjectId = entryToSubject.get(entry);
+      if (!subjectId) {
+        throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+          [`teachers.${key}.${entry}`]: ["This subject is not part of the application."],
+        });
+      }
+      if (teacherBySubject.has(subjectId) && teacherBySubject.get(subjectId) !== teacherId) {
+        throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+          [`teachers.${key}.${entry}`]: ["Only one teacher per subject can be selected."],
+        });
+      }
+      const teacher = await prisma.teacher.findFirst({
+        where: { id: teacherId, academyId: input.academyId, user: { isActive: true } },
+        select: { id: true },
+      });
+      if (!teacher) {
+        throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+          [`teachers.${key}.${entry}`]: ["The selected teacher was not found or is not active."],
+        });
+      }
+      const teacherSubject = await prisma.teacherSubject.findFirst({
+        where: { academyId: input.academyId, teacherId, subjectId },
+        select: { id: true },
+      });
+      if (!teacherSubject) {
+        throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+          [`teachers.${key}.${entry}`]: ["The selected teacher does not teach this subject."],
+        });
+      }
+      teacherBySubject.set(subjectId, teacherId);
+    }
+
+    plans.set(key, { subjectIds, teacherBySubject });
+  }
+  return plans;
+}
+
+async function createStudentSubjectsAndAssignments(
+  tx: Prisma.TransactionClient,
+  input: ApproveInput,
+  plans: Map<string, StudentSubjectPlan>,
+  accountKey: string,
+  studentProfileId: string
+): Promise<void> {
+  const plan = plans.get(accountKey);
+  if (!plan) return;
+  if (plan.subjectIds.length > 0) {
+    await tx.studentSubject.createMany({
+      data: plan.subjectIds.map((subjectId) => ({
+        academyId: input.academyId,
+        studentId: studentProfileId,
+        subjectId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+  for (const [subjectId, teacherId] of plan.teacherBySubject) {
+    await tx.studentTeacherAssignment.create({
+      data: {
+        academyId: input.academyId,
+        studentId: studentProfileId,
+        teacherId,
+        subjectId,
+        status: "ACTIVE",
+        createdById: input.adminId,
+      },
+      select: { id: true },
+    });
+  }
+}
+
+async function resolveUsername(
+  tx: Prisma.TransactionClient,
+  academyId: string,
+  key: string,
+  displayName: string,
+  overrides: Map<string, string>,
+  randomDigits?: () => number
+): Promise<string> {
+  const override = overrides.get(key);
+  if (override !== undefined) {
+    const parsed = usernameSchema.safeParse(override);
+    if (!parsed.success) {
+      throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+        [`accounts.${key}.username`]: [
+          "Username must be 3-30 characters using letters, numbers, dots, dashes and underscores.",
+        ],
+      });
+    }
+    const normalized = normalizeUsername(parsed.data);
+    const taken = await tx.user.findUnique({
+      where: { academyId_username: { academyId, username: normalized } },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ProvisioningError(400, "USERNAME_TAKEN", "The chosen username is already in use.", {
+        [`accounts.${key}.username`]: ["The chosen username is already in use."],
+      });
+    }
+    return normalized;
+  }
+
+  for (let attempt = 0; attempt < maxUsernameAttempts; attempt += 1) {
+    const candidate = generateUsername(displayName, randomDigits);
+    if (!candidate) {
+      throw new ProvisioningError(
+        400,
+        "USERNAME_REQUIRED",
+        "This name has no Latin characters, so an Admin-supplied username is required.",
+        { [`accounts.${key}.username`]: ["An Admin-supplied username is required for Arabic-only names."] }
+      );
+    }
+    const taken = await tx.user.findUnique({
+      where: { academyId_username: { academyId, username: candidate } },
+      select: { id: true },
+    });
+    if (!taken) {
+      return candidate;
+    }
+  }
+  throw new ProvisioningError(
+    500,
+    "USERNAME_GENERATION_FAILED",
+    "Could not generate a unique username after 5 attempts. Please supply usernames manually."
+  );
+}
+
+export async function approveApplication(input: ApproveInput): Promise<ProvisionedAccount[]> {
+  const application = await prisma.application.findUnique({
+    where: { id: input.applicationId },
+    select: {
+      id: true,
+      academyId: true,
+      applicationType: true,
+      details: true,
+      identityReviewStatus: true,
+      identityReviewReason: true,
+      identityResolvedUserId: true,
+    },
+  });
+  if (!application || application.academyId !== input.academyId) {
+    throw new ProvisioningError(404, "APPLICATION_NOT_FOUND", "Application not found.");
+  }
+  if (application.identityReviewStatus === "REVIEW_REQUIRED") {
+    throw new ProvisioningError(
+      409,
+      "IDENTITY_REVIEW_REQUIRED",
+      "This application has conflicting or matching identity signals and requires authorized staff review before account creation.",
+      { identityReview: ["Resolve the existing-account identity conflict before approval."] },
+    );
+  }
+  if (application.identityReviewStatus === "VERIFIED_LINKED") {
+    if (!application.identityResolvedUserId) {
+      throw new ProvisioningError(
+        409,
+        "IDENTITY_LINK_MISSING",
+        "The verified account link is incomplete and cannot create a duplicate account.",
+      );
+    }
+    const resolvedUser = await prisma.user.findFirst({
+      where: { id: application.identityResolvedUserId, academyId: input.academyId, role: "STUDENT", isActive: true },
+      select: { id: true, role: true, studentProfile: { select: { id: true } } },
+    });
+    try {
+      validateLinkedProvisioningIdentity({
+        applicationType: application.applicationType as ApplicationTypeValue,
+        identityReviewStatus: "VERIFIED_LINKED",
+        identityResolvedUserId: application.identityResolvedUserId,
+        resolvedUserRole: resolvedUser?.role ?? "STUDENT",
+        resolvedStudentProfileId: resolvedUser?.studentProfile?.id ?? null,
+      });
+    } catch (cause) {
+      throw new ProvisioningError(
+        409,
+        cause instanceof Error ? cause.message : "IDENTITY_LINK_INVALID",
+        "The verified existing Student could not be found in this academy.",
+      );
+    }
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${input.applicationId}::uuid FOR UPDATE`;
+      const identityClaim = await tx.application.findUnique({
+        where: { id: input.applicationId },
+        select: { identityReviewStatus: true, identityResolvedUserId: true },
+      });
+      if (!identityClaim) {
+        throw new ProvisioningError(404, "APPLICATION_NOT_FOUND", "Application not found.");
+      }
+      if (
+        identityClaim.identityReviewStatus !== application.identityReviewStatus
+        || identityClaim.identityResolvedUserId !== application.identityResolvedUserId
+      ) {
+        throw new ProvisioningError(
+          409,
+          "IDENTITY_REVIEW_CHANGED",
+          "The application identity review changed while approval was starting. Resolve it again.",
+        );
+      }
+      if (identityClaim.identityReviewStatus === "REVIEW_REQUIRED") {
+        throw new ProvisioningError(409, "IDENTITY_REVIEW_REQUIRED", "Identity review is required.");
+      }
+
+      const claim = await tx.application.updateMany({
+        where: {
+          id: input.applicationId,
+          status: { in: ["NEW", "REVIEWED"] },
+          identityReviewStatus: "VERIFIED_LINKED",
+          identityResolvedUserId: application.identityResolvedUserId,
+        },
+        data: {
+          status: "APPROVED",
+          approvedById: input.adminId,
+          approvedUserId: application.identityResolvedUserId,
+          approvedAt: new Date(),
+        },
+      });
+      if (claim.count === 0) {
+        throw new ProvisioningError(409, "ALREADY_PROCESSED", "This application has already been processed.");
+      }
+      return [];
+    });
+  }
+
+  const appType = application.applicationType as ApplicationTypeValue;
+  const precheckDetails = application.details as ApplicationDetails;
+
+  if (appType === "GUARDIAN" && !input.relationship) {
+    throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+      relationship: ["Guardian relationship (father or mother) is required."],
+    });
+  }
+
+  let studentIsAdult = false;
+  if (appType === "STUDENT") {
+    if (!precheckDetails.date_of_birth) {
+      throw new ProvisioningError(400, "VALIDATION_ERROR", "The application has no date of birth.", {
+        date_of_birth: ["Date of birth is missing."],
+      });
+    }
+    studentIsAdult = calculateAdultStatus(precheckDetails.date_of_birth);
+    if (!studentIsAdult && !input.existingGuardianId && !input.createGuardian) {
+      throw new ProvisioningError(
+        400,
+        "GUARDIAN_REQUIRED",
+        "A guardian is required for students under 18.",
+        { guardian: ["A guardian is required for students under 18."] }
+      );
+    }
+  }
+
+  let teacherSubjectIds: string[] = [];
+  if (appType === "TEACHER") {
+    teacherSubjectIds = await resolveSubjectIds(input.academyId, precheckDetails.subjects ?? []);
+  }
+
+  const studentPlans = await buildStudentSubjectPlans(input, appType, precheckDetails);
+
+  const accountKeys = expectedAccountKeys(
+    appType,
+    input.createGuardian !== undefined,
+    precheckDetails.children?.length ?? 0
+  );
+  const credentials = new Map<string, { tempPassword: string; passwordHash: string }>();
+  for (const key of accountKeys) {
+    const tempPassword = generateTemporaryPassword();
+    const passwordHash = await bcrypt.hash(tempPassword, bcryptRounds);
+    credentials.set(key, { tempPassword, passwordHash });
+  }
+
+  // Invariant: the conditional claim and ALL creates/links run inside this single
+  // transaction. If any later statement fails, the rollback reverts the claim too,
+  // so the application returns to NEW/REVIEWED and a retry is possible.
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${input.applicationId}::uuid FOR UPDATE`;
+    const identityClaim = await tx.application.findFirst({
+  where: {
+    id: input.applicationId,
+    academyId: input.academyId,
+  },
+  select: {
+    identityReviewStatus: true,
+    identityResolvedUserId: true,
+  },
+});
+
+if (!identityClaim) {
+  throw new ProvisioningError(
+    404,
+    "APPLICATION_NOT_FOUND",
+    "Application not found.",
+  );
+}
+
+if (
+  identityClaim.identityReviewStatus !==
+    application.identityReviewStatus ||
+  identityClaim.identityResolvedUserId !==
+    application.identityResolvedUserId
+) {
+  throw new ProvisioningError(
+    409,
+    "IDENTITY_REVIEW_CHANGED",
+    "Application identity review changed. Please refresh and review again.",
+  );
+}
+
+if (
+  identityClaim.identityReviewStatus !== "NOT_REQUIRED" &&
+  identityClaim.identityReviewStatus !== "VERIFIED_NO_LINK"
+) {
+  throw new ProvisioningError(
+    409,
+    "IDENTITY_REVIEW_REQUIRED",
+    "Resolve the application identity before creating accounts.",
+  );
+}
+    const claim = await tx.application.updateMany({
+    where: {
+  id: input.applicationId,
+  academyId: input.academyId,
+  status: {
+    in: ["NEW", "REVIEWED"],
+  },
+  identityReviewStatus: {
+    in: ["NOT_REQUIRED", "VERIFIED_NO_LINK"],
+  },
+},
+      data: {
+        status: "APPROVED",
+        approvedById: input.adminId,
+        approvedAt: new Date(),
+      },
+    });
+    if (claim.count === 0) {
+      throw new ProvisioningError(409, "ALREADY_PROCESSED", "This application has already been processed.");
+    }
+
+    const app = await tx.application.findUnique({
+      where: { id: input.applicationId },
+      select: {
+        id: true,
+        contactPhone: true,
+        contactEmail: true,
+        details: true,
+      },
+    });
+    if (!app) {
+      throw new ProvisioningError(404, "APPLICATION_NOT_FOUND", "Application not found.");
+    }
+
+    const details = app.details as ApplicationDetails;
+    const overrides = new Map((input.accounts ?? []).map((account) => [account.key, account.username]));
+    const accounts: ProvisionedAccount[] = [];
+
+    if (appType === "GUARDIAN") {
+      const guardianUsername = await resolveUsername(
+        tx,
+        input.academyId,
+        "guardian",
+        details.full_name ?? "",
+        overrides,
+        input.randomDigits
+      );
+
+      const guardianUser = await tx.user.create({
+        data: {
+          academyId: input.academyId,
+          username: guardianUsername,
+          passwordHash: credentials.get("guardian")!.passwordHash,
+          displayName: details.full_name ?? "",
+          phone: app.contactPhone,
+          email: app.contactEmail ?? null,
+          role: "GUARDIAN",
+          timezone: details.timezone ?? "Africa/Cairo",
+          preferredLanguage: details.preferred_language ?? "ar",
+        },
+        select: { id: true, username: true },
+      });
+
+      const guardianProfile = await tx.guardian.create({
+        data: {
+          userId: guardianUser.id,
+          academyId: input.academyId,
+          relationship: normalizeRelationship(input.relationship as "father" | "mother"),
+        },
+        select: { id: true },
+      });
+
+      accounts.push({
+        key: "guardian",
+        userId: guardianUser.id,
+        role: "GUARDIAN",
+        username: guardianUser.username,
+        displayName: details.full_name ?? "",
+        tempPassword: credentials.get("guardian")!.tempPassword,
+        deliveryPhone: app.contactPhone,
+      });
+
+      const children = details.children ?? [];
+      for (let index = 0; index < children.length; index += 1) {
+        const child = children[index];
+        const key = `child-${index}`;
+        const childUsername = await resolveUsername(
+          tx,
+          input.academyId,
+          key,
+          child.name,
+          overrides,
+          input.randomDigits
+        );
+
+        const childUser = await tx.user.create({
+          data: {
+            academyId: input.academyId,
+            username: childUsername,
+            passwordHash: credentials.get(key)!.passwordHash,
+            displayName: child.name,
+            phone: null,
+            email: null,
+            role: "STUDENT",
+            timezone: details.timezone ?? "Africa/Cairo",
+            preferredLanguage: details.preferred_language ?? "ar",
+          },
+          select: { id: true, username: true },
+        });
+
+        const childStudentProfile = await tx.student.create({
+          data: {
+            userId: childUser.id,
+            guardianId: guardianProfile.id,
+            isAdult: isAdultAge(child.age),
+            academyId: input.academyId,
+            enrollmentDate: new Date(),
+          },
+          select: { id: true },
+        });
+        await grantAutomaticTrialEntitlement(tx, {
+          academyId: input.academyId,
+          studentId: childStudentProfile.id,
+          actorId: input.adminId,
+        });
+        await createStudentSubjectsAndAssignments(tx, input, studentPlans, key, childStudentProfile.id);
+
+        accounts.push({
+          key,
+          userId: childUser.id,
+          role: "STUDENT",
+          username: childUser.username,
+          displayName: child.name,
+          tempPassword: credentials.get(key)!.tempPassword,
+          deliveryPhone: app.contactPhone,
+        });
+      }
+    }
+
+    if (appType === "STUDENT") {
+      let guardianProfileId: string | null = null;
+
+      if (input.createGuardian) {
+        const guardianUsername = await resolveUsername(
+          tx,
+          input.academyId,
+          "guardian",
+          input.createGuardian.full_name,
+          overrides,
+          input.randomDigits
+        );
+        const guardianPhone = normalizePhone(input.createGuardian.phone_whatsapp);
+
+        const guardianUser = await tx.user.create({
+          data: {
+            academyId: input.academyId,
+            username: guardianUsername,
+            passwordHash: credentials.get("guardian")!.passwordHash,
+            displayName: input.createGuardian.full_name,
+            phone: guardianPhone,
+            email: null,
+            role: "GUARDIAN",
+            timezone: details.timezone ?? "Africa/Cairo",
+            preferredLanguage: details.preferred_language ?? "ar",
+          },
+          select: { id: true, username: true },
+        });
+
+        const guardianProfile = await tx.guardian.create({
+          data: {
+            userId: guardianUser.id,
+            academyId: input.academyId,
+            relationship: normalizeRelationship(input.createGuardian.relationship),
+          },
+          select: { id: true },
+        });
+
+        guardianProfileId = guardianProfile.id;
+        accounts.push({
+          key: "guardian",
+          userId: guardianUser.id,
+          role: "GUARDIAN",
+          username: guardianUser.username,
+          displayName: input.createGuardian.full_name,
+          tempPassword: credentials.get("guardian")!.tempPassword,
+          deliveryPhone: guardianPhone,
+        });
+      } else if (input.existingGuardianId) {
+        const guardian = await tx.guardian.findUnique({
+          where: { id: input.existingGuardianId },
+          select: { id: true, academyId: true },
+        });
+        if (!guardian || guardian.academyId !== input.academyId) {
+          throw new ProvisioningError(400, "VALIDATION_ERROR", "Please correct the highlighted fields.", {
+            existingGuardianId: ["The selected guardian was not found."],
+          });
+        }
+        guardianProfileId = guardian.id;
+      }
+
+      const studentUsername = await resolveUsername(
+        tx,
+        input.academyId,
+        "student",
+        details.full_name ?? "",
+        overrides,
+        input.randomDigits
+      );
+
+      const studentUser = await tx.user.create({
+        data: {
+          academyId: input.academyId,
+          username: studentUsername,
+          dateOfBirth: new Date(precheckDetails.date_of_birth! + "T00:00:00Z"),
+          passwordHash: credentials.get("student")!.passwordHash,
+          displayName: details.full_name ?? "",
+          phone: app.contactPhone,
+          email: app.contactEmail ?? null,
+          role: "STUDENT",
+          timezone: details.timezone ?? "Africa/Cairo",
+          preferredLanguage: details.preferred_language ?? "ar",
+        },
+        select: { id: true, username: true },
+      });
+
+      const studentProfile = await tx.student.create({
+        data: {
+          userId: studentUser.id,
+          guardianId: guardianProfileId,
+          isAdult: studentIsAdult,
+          academyId: input.academyId,
+          enrollmentDate: new Date(),
+        },
+        select: { id: true },
+      });
+      await grantAutomaticTrialEntitlement(tx, {
+        academyId: input.academyId,
+        studentId: studentProfile.id,
+        actorId: input.adminId,
+      });
+      await createStudentSubjectsAndAssignments(tx, input, studentPlans, "student", studentProfile.id);
+
+      accounts.push({
+        key: "student",
+        userId: studentUser.id,
+        role: "STUDENT",
+        username: studentUser.username,
+        displayName: details.full_name ?? "",
+        tempPassword: credentials.get("student")!.tempPassword,
+        deliveryPhone: app.contactPhone,
+      });
+    }
+
+    if (appType === "TEACHER") {
+      const teacherUsername = await resolveUsername(
+        tx,
+        input.academyId,
+        "teacher",
+        details.full_name ?? "",
+        overrides,
+        input.randomDigits
+      );
+
+      const teacherUser = await tx.user.create({
+        data: {
+          academyId: input.academyId,
+          username: teacherUsername,
+          passwordHash: credentials.get("teacher")!.passwordHash,
+          displayName: details.full_name ?? "",
+          phone: app.contactPhone,
+          email: app.contactEmail ?? null,
+          role: "TEACHER",
+          timezone: details.timezone ?? "Africa/Cairo",
+          preferredLanguage: details.preferred_language ?? "ar",
+        },
+        select: { id: true, username: true },
+      });
+
+      const teacherProfile = await tx.teacher.create({
+        data: {
+          userId: teacherUser.id,
+          academyId: input.academyId,
+        },
+        select: { id: true },
+      });
+
+      if (teacherSubjectIds.length > 0) {
+        await tx.teacherSubject.createMany({
+          data: teacherSubjectIds.map((subjectId) => ({
+            teacherId: teacherProfile.id,
+            subjectId,
+            academyId: input.academyId,
+          })),
+        });
+      }
+
+      accounts.push({
+        key: "teacher",
+        userId: teacherUser.id,
+        role: "TEACHER",
+        username: teacherUser.username,
+        displayName: details.full_name ?? "",
+        tempPassword: credentials.get("teacher")!.tempPassword,
+        deliveryPhone: app.contactPhone,
+      });
+    }
+
+    // Link created records back to the application (same transaction).
+    await tx.applicationRecord.createMany({
+      data: accounts.map((account) => ({
+        academyId: input.academyId,
+        applicationId: app.id,
+        userId: account.userId,
+        role: account.role,
+      })),
+    });
+    const primaryAccount =
+      appType === "GUARDIAN" ? accounts[0] : accounts[accounts.length - 1];
+    await tx.application.update({
+      where: { id: app.id },
+      data: { approvedUserId: primaryAccount.userId },
+    });
+
+    return accounts;
+  });
+}
+
+

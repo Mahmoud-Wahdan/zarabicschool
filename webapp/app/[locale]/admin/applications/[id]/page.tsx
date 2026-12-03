@@ -63,7 +63,44 @@ export default async function AdminApplicationDetailPage({
         )
     : [];
   const type = application.applicationType as "GUARDIAN" | "STUDENT" | "TEACHER";
+const identityCandidates =
+  application.identityReviewStatus ===
+    "REVIEW_REQUIRED" &&
+  (application.status === "NEW" ||
+    application.status === "REVIEWED")
+    ? await prisma.user.findMany({
+        where: {
+          academyId: user.academyId,
+          OR: [
+            {
+              phone: application.contactPhone,
+            },
+            ...(application.contactEmail
+              ? [
+                  {
+                    email: {
+                      equals: application.contactEmail,
+                      mode: "insensitive" as const,
+                    },
+                  },
+                ]
+              : []),
+          ],
+        },
 
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          isActive: true,
+        },
+
+        orderBy: {
+          displayName: "asc",
+        },
+      })
+    : [];
   // Eligible teachers per subject entry (slug or id) for the optional approval-time assignment.
   const subjectTeachersByEntry: Record<string, { teacherId: string; displayName: string }[]> = {};
   if (type === "GUARDIAN" || type === "STUDENT") {
@@ -240,6 +277,7 @@ export default async function AdminApplicationDetailPage({
       </section>
 
       <ReviewActions
+      identityCandidates={identityCandidates}
         applicationId={application.id}
         applicationType={type}
         status={application.status}

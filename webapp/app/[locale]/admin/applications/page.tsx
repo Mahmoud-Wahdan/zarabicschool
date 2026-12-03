@@ -23,6 +23,7 @@ type ApplicationListItem = {
   id: string;
   applicationType: TypeValue;
   fullName: string;
+  identityReviewStatus: string;
   status: string;
   createdAt: Date;
   reviewedAt: Date | null;
@@ -68,10 +69,12 @@ export default async function AdminApplicationsPage({
     const [rows, count] = await Promise.all([
       prisma.application.findMany({
         where,
+        
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: {
+          identityReviewStatus: true,
           id: true,
           applicationType: true,
           status: true,
@@ -87,6 +90,7 @@ export default async function AdminApplicationsPage({
       const details = row.details as { full_name?: string } | null;
       return {
         id: row.id,
+        identityReviewStatus: row.identityReviewStatus,
         applicationType: row.applicationType as TypeValue,
         fullName: details?.full_name ?? "",
         status: String(row.status),
@@ -209,7 +213,18 @@ export default async function AdminApplicationsPage({
                   <tbody>
                     {applications.map((application) => (
                       <tr key={application.id} className="border-b border-outline-variant last:border-b-0">
-                        <td className="px-4 py-3 font-medium text-primary">{application.fullName}</td>
+                        <td className="px-4 py-3 font-medium text-primary">
+  {application.fullName}
+
+  {application.identityReviewStatus ===
+    "REVIEW_REQUIRED" &&
+    (application.status === "NEW" ||
+      application.status === "REVIEWED") && (
+      <p className="mt-1 text-xs font-semibold text-amber-700">
+        {t("identity.title")}
+      </p>
+    )}
+</td>
                         <td className="px-4 py-3">{t(`type.${application.applicationType}`)}</td>
                         <td className="px-4 py-3">
                           <span
@@ -242,6 +257,14 @@ export default async function AdminApplicationsPage({
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-primary">{application.fullName}</p>
+                        {application.identityReviewStatus ===
+  "REVIEW_REQUIRED" &&
+  (application.status === "NEW" ||
+    application.status === "REVIEWED") && (
+    <p className="mt-1 text-xs font-semibold text-amber-700">
+      {t("identity.title")}
+    </p>
+  )}
                         <p className="mt-1 text-xs text-on-surface-variant">
                           {t(`type.${application.applicationType}`)}
                         </p>

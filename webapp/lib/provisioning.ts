@@ -349,9 +349,7 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
       if (identityClaim.identityReviewStatus === "REVIEW_REQUIRED") {
         throw new ProvisioningError(409, "IDENTITY_REVIEW_REQUIRED", "Identity review is required.");
       }
-      if (identityClaim.identityReviewStatus === "VERIFIED_LINKED") {
-        throw new ProvisioningError(409, "IDENTITY_LINK_CHANGED", "This application now uses an existing Student account.");
-      }
+
       const claim = await tx.application.updateMany({
         where: {
           id: input.applicationId,
@@ -424,8 +422,59 @@ export async function approveApplication(input: ApproveInput): Promise<Provision
   // so the application returns to NEW/REVIEWED and a retry is possible.
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM applications WHERE id = ${input.applicationId}::uuid FOR UPDATE`;
+    const identityClaim = await tx.application.findFirst({
+  where: {
+    id: input.applicationId,
+    academyId: input.academyId,
+  },
+  select: {
+    identityReviewStatus: true,
+    identityResolvedUserId: true,
+  },
+});
+
+if (!identityClaim) {
+  throw new ProvisioningError(
+    404,
+    "APPLICATION_NOT_FOUND",
+    "Application not found.",
+  );
+}
+
+if (
+  identityClaim.identityReviewStatus !==
+    application.identityReviewStatus ||
+  identityClaim.identityResolvedUserId !==
+    application.identityResolvedUserId
+) {
+  throw new ProvisioningError(
+    409,
+    "IDENTITY_REVIEW_CHANGED",
+    "Application identity review changed. Please refresh and review again.",
+  );
+}
+
+if (
+  identityClaim.identityReviewStatus !== "NOT_REQUIRED" &&
+  identityClaim.identityReviewStatus !== "VERIFIED_NO_LINK"
+) {
+  throw new ProvisioningError(
+    409,
+    "IDENTITY_REVIEW_REQUIRED",
+    "Resolve the application identity before creating accounts.",
+  );
+}
     const claim = await tx.application.updateMany({
-      where: { id: input.applicationId, status: { in: ["NEW", "REVIEWED"] } },
+    where: {
+  id: input.applicationId,
+  academyId: input.academyId,
+  status: {
+    in: ["NEW", "REVIEWED"],
+  },
+  identityReviewStatus: {
+    in: ["NOT_REQUIRED", "VERIFIED_NO_LINK"],
+  },
+},
       data: {
         status: "APPROVED",
         approvedById: input.adminId,
