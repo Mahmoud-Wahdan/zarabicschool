@@ -69,9 +69,10 @@ const identityCandidates =
   (application.status === "NEW" ||
     application.status === "REVIEWED")
     ? await prisma.user.findMany({
-        where: {
-          academyId: user.academyId,
-          OR: [
+    where: {
+      academyId: user.academyId,
+      role: type,
+      OR: [
             {
               phone: application.contactPhone,
             },

@@ -293,10 +293,11 @@ if (duplicate) {
   try {
     application = await prisma.$transaction(async (tx) => {
       const identityReview = await resolveApplicationIdentityReview(tx, {
-        academyId: academy.id,
-        phone: input.phone_whatsapp,
-        email: input.email,
-      });
+  academyId: academy.id,
+  phone: input.phone_whatsapp,
+  email: input.email,
+  role: input.type,
+});
       return tx.application.create({
         data: {
           academyId: academy.id,

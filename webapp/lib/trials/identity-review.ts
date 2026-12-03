@@ -7,10 +7,13 @@ export type ApplicationIdentityReview = {
 
 export async function resolveApplicationIdentityReview(
   tx: Prisma.TransactionClient,
-  input: { academyId: string; phone: string; email?: string | null },
+  input: { academyId: string; phone: string; email?: string | null ;  role: "GUARDIAN" | "STUDENT" | "TEACHER";
+ },
 ): Promise<ApplicationIdentityReview> {
   const phoneMatches = await tx.user.findMany({
-    where: { academyId: input.academyId, phone: input.phone, isActive: true },
+    where: { academyId: input.academyId,  role: input.role,  email: {
+    equals: input.email,
+    mode: "insensitive", }, phone: input.phone, isActive: true },
     select: { id: true },
   });
   const emailMatches = input.email
