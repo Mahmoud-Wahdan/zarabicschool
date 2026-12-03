@@ -2449,6 +2449,8 @@
   },
   "trialManagementUI": {
     "title": "Free Trial Operations",
+    "openZoom": "Open Zoom",
+"requestFailed": "Unable to complete the request. Please try again.",
     "subtitle": "Manage trial requests, sessions, reports, and follow-up.",
     "search": "Search by student, phone, or teacher",
     "showing": "{count, plural, one {# result} other {# results}}",

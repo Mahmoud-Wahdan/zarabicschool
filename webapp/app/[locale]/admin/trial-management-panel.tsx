@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
 import WhatsAppPhoneLink from "../../_components/ui/whatsapp-phone-link";
@@ -85,7 +89,7 @@ type Props = {
   timeZone: string;
   now: string;
 };
-type ScheduleTarget = { entitlementId: string; requestId: string | null; preferredStartAt: string | null; session: TrialSession["sessionStudent"]["session"] | null };
+type ScheduleTarget = { studentName: string; entitlementId: string; requestId: string | null; preferredStartAt: string | null; session: TrialSession["sessionStudent"]["session"] | null };
 
 export default function TrialManagementPanel({
   initialItems,
@@ -101,6 +105,10 @@ export default function TrialManagementPanel({
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [cursor, setCursor] = useState(initialCursor);
+  useEffect(() => {
+  setItems(initialItems);
+  setCursor(initialCursor);
+}, [initialItems, initialCursor]);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [search, setSearch] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -108,6 +116,16 @@ export default function TrialManagementPanel({
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const [scheduleTarget, setScheduleTarget] = useState<ScheduleTarget | null>(null);
+  const scheduleFormRef = useRef<HTMLFormElement>(null);
+
+useEffect(() => {
+  if (scheduleTarget) {
+    scheduleFormRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }
+}, [scheduleTarget]);
   const [scheduleValues, setScheduleValues] = useState({ teacherId: "", subjectId: "", start: "", end: "", zoomJoinUrl: "", zoomHostUrl: "", assignmentOverrideReason: "" });
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -170,8 +188,9 @@ export default function TrialManagementPanel({
     const preferred = request?.preferredStartAt ?? null;
     const existing = session ? rangeToInputs(session.scheduledStart, session.scheduledEnd, timeZone) : null;
     const start = existing?.start ?? (preferred ? rangeToInputs(preferred, preferred, timeZone).start : "");
-    setScheduleTarget({
-      entitlementId: item.id,
+ setScheduleTarget({
+  studentName: item.student.user.displayName,
+  entitlementId: item.id,
       requestId: request?.id ?? null,
       preferredStartAt: preferred,
       session,
@@ -196,6 +215,7 @@ export default function TrialManagementPanel({
   async function submitSchedule(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!scheduleTarget || saving) return;
+    
     setSaving(true);
     setError("");
     setFeedback("");
@@ -246,15 +266,19 @@ export default function TrialManagementPanel({
         body: JSON.stringify(body),
       });
       const payload = await response.json();
-      if (!response.ok) {
-        const code = payload?.error?.code;
-        setError(code === "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT"
-          ? t("assignmentOverrideRequired")
-          : code === "TEACHER_TIME_CONFLICT"
-            ? t("errors.TEACHER_TIME_CONFLICT")
-            : t("requestFailed"));
-        return;
-      }
+     if (!response.ok) {
+  const code = payload?.error?.code;
+
+  setError(
+    code === "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT"
+      ? t("assignmentOverrideRequired")
+      : code === "TEACHER_TIME_CONFLICT"
+        ? t("errors.TEACHER_TIME_CONFLICT")
+        : payload?.error?.message || t("requestFailed")
+  );
+
+  return;
+}
       setFeedback(t(scheduleTarget.session ? "sessionUpdated" : "scheduled"));
       setScheduleTarget(null);
       router.refresh();
@@ -414,8 +438,12 @@ export default function TrialManagementPanel({
     </nav>
     {feedback ? <p role="status" className="text-body-sm text-success">{feedback}</p> : null}
     {error ? <p role="alert" className="text-body-sm text-error">{error}</p> : null}
-    {scheduleTarget ? <form onSubmit={submitSchedule} className="z-card grid gap-3 rounded-xl p-4 sm:grid-cols-2 lg:grid-cols-3">
-      <h2 className="font-semibold text-primary sm:col-span-2 lg:col-span-3">{t(scheduleTarget.session ? "rescheduleTitle" : "scheduleTitle")}</h2>
+    {scheduleTarget ? <form   ref={scheduleFormRef} onSubmit={submitSchedule} className="z-card grid gap-3 rounded-xl p-4 sm:grid-cols-2 lg:grid-cols-3">
+     <h2 className="font-semibold text-primary sm:col-span-2 lg:col-span-3">
+  {t(scheduleTarget.session ? "rescheduleTitle" : "scheduleTitle")}
+  {" — "}
+  {scheduleTarget.studentName}
+</h2>
       <label className="grid gap-1 text-label-sm text-on-surface-variant">{t("teacher")}
         <select required value={scheduleValues.teacherId} onChange={(event) => {
           const teacherId = event.target.value;
