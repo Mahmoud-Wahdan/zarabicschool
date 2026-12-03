@@ -60,7 +60,12 @@ export async function GET(request: Request) {
       student: { select: { id: true, user: { select: { displayName: true, phone: true } } } },
       bookingRequests: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, preferredStartAt: true, timezone: true, status: true, decisionReason: true } },
       trialSessions: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, cancelledAt: true, completedAt: true, sessionStudent: { select: { studentId: true, session: { select: { id: true, scheduledStart: true, scheduledEnd: true, timezone: true, status: true, teacherId: true, teacher: { select: { user: { select: { displayName: true } } } }, subjectId: true, subject: { select: { nameAr: true, nameEn: true } }, zoomJoinUrl: true, zoomHostUrl: true } } } } } },
-      events: { orderBy: { createdAt: "desc" }, take: 100, select: { id: true, eventType: true, reason: true, createdAt: true, actorUserId: true } },
+      events: {
+        where: user.role === "ADMIN" ? {} : { eventType: { not: "CONVERSION_CONFIRMED" } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: { id: true, eventType: true, reason: true, createdAt: true, actorUserId: true },
+      },
     },
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });

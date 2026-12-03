@@ -52,7 +52,12 @@ export default async function AdminTrialsPage() {
           },
         },
       },
-      events: { orderBy: { createdAt: "desc" }, take: 100, select: { id: true, eventType: true, reason: true, createdAt: true } },
+      events: {
+        where: user.role === "ADMIN" ? {} : { eventType: { not: "CONVERSION_CONFIRMED" } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: { id: true, eventType: true, reason: true, createdAt: true },
+      },
     },
   });
   const reportPairs = entitlements.flatMap((entitlement) => entitlement.trialSessions.map((trialSession) => ({
@@ -107,7 +112,7 @@ export default async function AdminTrialsPage() {
     events: entitlement.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })),
   }));
   const studentIds = [...new Set(entitlements.map((entitlement) => entitlement.studentId))];
-  const conversions = studentIds.length
+  const conversions = user.role === "ADMIN" && studentIds.length
     ? await prisma.trialConversion.findMany({
       where: { academyId: user.academyId, studentId: { in: studentIds } },
       select: { studentId: true, confirmedAt: true },

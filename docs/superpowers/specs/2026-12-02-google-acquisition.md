@@ -1,31 +1,31 @@
-# مواصفات Google Ads وGA4 وTag Manager وSEO للحصة التجريبية
+# Google acquisition specification
 
-**الغرض** أن يجد ولي الأمر صفحة مناسبة بلغته، ويعرف أن اختياره وقتًا مفضلًا ينتظر التأكيد، وتستطيع الأكاديمية قياس الطلبات الواردة من البحث والإعلانات. افصل سؤال التسويق «كم طلبًا جاءنا؟» عن سؤال الإدارة «كم طالبًا بدأ اشتراكًا مدفوعًا؟».
+Help an adult learner or guardian find the public trial page, choose the correct language and submit a preferred time. Marketing measures accepted public leads. Operations records confirmed schedules, attendance and verified first payments separately.
 
-## الموجود في نسخة العمل
-- يحمّل `webapp/app/[locale]/layout.tsx` حاوية اختيارية عندما يطابق GTM_CONTAINER_ID الصيغة المتوقعة. الموضع مشترك بين الصفحات. يضبط `webapp/proxy.ts` جزءًا من سياسة الاتصال. لا يثبت ذلك وجود حاوية منشورة أو GA4 متصل.
-- يدفع `app/[locale]/apply/apply-form.tsx` حدث generate_lead بعد HTTP 201 للتقديم غير الخاص بالمعلمين. الشرط وحده لا يميّز طلب التجربة من طلب تسجيل عادي.
-- يبني `lib/seo.ts` بيانات canonical واللغات وOpen Graph. تشمل `app/sitemap.ts` الصفحات العامة ومنها apply بكلتا اللغتين. تحجب `app/robots.ts` مسارات تشغيلية عن الزحف. الحسابات والحملات والفهرسة الفعلية لم تُفحص.
+## Source baseline
 
-## عقد القياس المقترح
+The locale layout loads an optional GTM container. The proxy sets connection policy. The public application form pushes generate_lead after HTTP 201 for non-teacher applications. That condition also covers ordinary enrollment. Inspect the trial intent and API response before configuring a trial goal. Existing lib/seo.ts, app/sitemap.ts and app/robots.ts cover public metadata, language alternates and crawling. Google account configuration, campaigns and index coverage require separate verification.
 
-| الحدث | شرط الإطلاق | الاستخدام |
+## Measurement contract
+
+| Event | Trigger | Use |
 |---|---|---|
-| page_view | عرض صفحة عامة مسموحة بعد الموافقة، مرة لكل انتقال حقيقي | مقارنة صفحات الوصول واللغة |
-| trial_cta_click | الضغط على دعوة التجربة العامة | تشخيص الانتقال للتقديم |
-| trial_form_start | أول تفاعل في نموذج التجربة العامة | قياس التسرب بين بدء الطلب وقبوله |
-| generate_lead | استجابة تؤكد إنشاء الطلب لأول مرة. احتفظ بسلوك طلب التسجيل العام، وميّز نوع الطلب بحقل lead_type مضبوط من مسار تقديم صريح | اشتق في GA4 حدث trial_lead_created من generate_lead عندما lead_type=free_trial. استورد الحدث المشتق وحده هدفًا للحملة. لا ترسل الحدث المشتق مرة ثانية من التطبيق |
-| حجز، حضور معتمد، أول اشتراك مدفوع | بيانات المعاملة المعتمدة في النظام | تحليل إجمالي داخلي فقط. لا ترسل أحداث حساب الطالب أو الدفع إلى Google. لا تنسب الدفع لحملة بعينها من دون تصميم ربط مصرح به |
+| page_view | Consented public page view, once per actual navigation | Compare landing sessions by locale and channel |
+| trial_cta_click | Public trial CTA activation | Find losses between landing and application |
+| trial_form_start | First interaction with the trial form | Measure form starts |
+| generate_lead | The server confirms a newly created public non-teacher application | Set lead_type to free_trial only for explicit trial intent, otherwise registration. Derive trial_lead_created in GA4 and import that single conversion action into Ads. |
+| Confirmed class, approved attendance, verified first subscription payment | Authoritative operational record | Internal aggregate metrics. Any future paid attribution needs a separately authorized linkage design. |
 
-المعاملات المسموحة يدويًا: locale بقيم ar/en، page_kind من قائمة الصفحات العامة، lead_type بقيم free_trial أو registration، وموضع CTA من قائمة ثابتة. لا ترسل الأسماء والهواتف والبريد أو أعمار الأطفال أو النص الحر أو معرّفات الطلب/الحساب أو الفاتورة أو روابط الجلسات. نظّف page_location وpage_referrer وعناوين الصفحات من الاستعلامات والمدخلات الحساسة. لتعريف الحملات استخدم رموزًا ثابتة معتمدة في UTM، بلا نص حر. افحص القيم التي يضيفها الوسم تلقائيًا في الطلب النهائي، بما فيها form interactions. استخدم منتجًا واحدًا لحدث page_view ولا تجمع automatic history ويدويًا على نفس الانتقال.
+Allow only locale, enumerated page_kind, lead_type and CTA placement in custom events. Use approved campaign codes. Sanitize location, referrer and page title, including query strings. Inspect automatic form and history events. Exclude names, age, contact details, free text, child/account/invoice identifiers, meeting links and form values. Choose one producer for page views. Never emit a second client-side copy of the GA4-derived event.
 
-**الموافقة وحدود الدور.** التصميم المبدئي Basic Consent Mode. افصل اختيار التحليلات عن الإعلانات وعن موافقة التقديم. افتراضيًا analytics_storage وad_storage وad_user_data وad_personalization مرفوضة. التحليلات العامة تحتاج موافقة التحليلات. أبقِ تخصيص الإعلانات وجماهير إعادة الاستهداف وEnhanced Conversions خارج هذه الشريحة. إذا استُعملت موافقة الإعلانات للقياس، فعّل فقط الإشارات المطلوبة والمعتمدة واجعل الرفض والسحب متاحين باللغتين. لا تحمل GTM داخل الحساب أو في صفحات الدخول والدفع. اعزل زمن حياة الوسم عند الانتقال بين العام والخاص؛ حذف عنصر script بعد تحميله غير كافٍ. تجنّب تكديس أحداث قبل الموافقة وإرسالها لاحقًا. اعمل محليًا بلا معرّفات حقيقية.
-[دليل الموافقة](https://support.google.com/analytics/answer/10000067) · [ضوابط البيانات الشخصية](https://support.google.com/analytics/answer/6004245)
+Use Basic Consent Mode as the proposed starting design. Default analytics_storage, ad_storage, ad_user_data and ad_personalization to denied. Separate analytics and advertising choices from application consent. Support refusal and withdrawal in both languages. Leave personalization, remarketing audiences and Enhanced Conversions disabled. Load tags only on approved public routes following the relevant consent. Prevent queued pre-consent events from being replayed. Leaving public pages for login, a dashboard or payment must end the lifetime of any already-loaded tag. Use synthetic IDs locally.
 
-**تقرير GA4 المقترح.** افتح استكشافًا بالترتيب landing → trial_form_start → trial_lead_created، مع التقسيم حسب اللغة وsession source/medium وcampaign. اعرض عدد الجلسات التي أنجزت كل خطوة، والفترة والمنطقة الزمنية. نسبة بدء الطلب = جلسات بدأت النموذج ÷ جلسات صفحة الوصول. تكلفة الطلب المنسوب = تكلفة الحملة ÷ طلبات التجربة المنسوبة لنفس الفترة ونافذة الإسناد، مع «غير متاح» للمقام صفر. قاعدة التشغيل تشمل الطلبات غير المقاسة بسبب الموافقة والحجب؛ لا تتوقع تطابق الإجماليين.
+Compare sessions reaching landing, form start and accepted trial lead, segmented by locale, session source/medium and campaign. Show reporting interval, timezone and denominator. Cost per attributed trial lead uses spend and attributed leads over compatible windows. Display unavailable for a zero denominator. Consent and blocking affect coverage.
 
-**SEO.** خصّص صفحة الوصول العامة الموجودة لكل لغة بنية «تعلم العربية أونلاين / طلب حصة تجريبية»، مع عنوان ووصف وH1 يشرح الدرس، لمن يناسبه، كيف تطلبه وكيف يؤكَّد الموعد. ضع رابطًا مباشرًا للنموذج بلغته. استعمل صفحة مستقلة فقط إذا كانت الصفحة الحالية لا تغطي نية التجربة بمحتوى مفيد. حافظ على canonical ذاتي لكل لغة، alternates متبادلة وx-default. تضم الخريطة عناوين عامة قابلة للفهرسة ترجع 200. افصل منع الفهرسة عن المصادقة على الصفحات الخاصة. افحص الأداء المحمول وربط الصفحات داخليًا. بعد إذن المالك يمكن التحقق من الملكية وإرسال الخريطة وفحص عينة URLs في Search Console ومتابعة impressions/clicks حسب اللغة والصفحة.
-[دليل خرائط المواقع](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
+## Search and campaigns
 
-**Google Ads.** جهّز حملتي Search منفصلتين للغتين بمجموعات «تعلّم العربية» و«تجربة درس عربي». أمثلة عبارة/مطابقة تامة: «درس عربي تجريبي»، “online Arabic trial lesson”. أمثلة استبعاد أولية تُراجع حسب السوق: وظائف، توظيف، teacher jobs. إعلان عربي مقترح: «اطلب حصة عربية تجريبية» / «اختر الوقت المناسب لك وسيتواصل فريق الأكاديمية لتأكيد الموعد». إنجليزي: “Request an Arabic Trial Lesson” / “Tell us your preferred time. Our team will confirm your lesson.” وجه كل إعلان لصفحة لغته. حضّر أصول إعلان بحث متجاوب كاملة وافحص حدود الأطوال قبل التسليم. راجع تقرير عبارات البحث بعد أي إطلاق مصرح به. هدف الحملة المقترح طلب تجربة مؤكد الإنشاء، هدف أساسي واحد. تبقى النقرات وبدء النموذج للتشخيص. لا تخلط استيراد GA4 ووسم Ads مباشر للعملية نفسها. الإعلانات للبالغين المهتمين/أولياء الأمور؛ لا تستخدم بيانات الأطفال أو قوائم الطلاب لبناء جمهور. يحدد المالك البلد واللغة والميزانية والعملة والفترة ووجهة الحساب قبل أي تشغيل.
-[أهداف التحويل في Google Ads](https://support.google.com/google-ads/answer/10995103)
+Start with existing Arabic and English public landing pages. Use a descriptive title, description and H1, explain who the class serves and how staff confirm the requested time, and link to the form in the same language. Create a dedicated page only for a distinct useful intent. Use self-canonical URLs, reciprocal ar/en alternates and x-default. Include eligible public HTTP 200 URLs in the sitemap. Protect private routes with authentication. Check internal links, mobile performance and rendered HTML. With separate access, verify Search Console ownership, submit the sitemap, inspect URLs and review impressions and clicks per page/language.
+
+Prepare separate Arabic and English Search campaigns with language-specific landing URLs. Group Arabic learning and trial-lesson intent separately. Candidate phrase/exact terms include “online Arabic trial lesson” and “درس عربي تجريبي”. Review employment negatives such as “teacher jobs” and “وظائف”. English draft: “Request an Arabic Trial Lesson” / “Tell us your preferred time. Our team will confirm your lesson.” Arabic draft: “اطلب حصة عربية تجريبية” / “اختر الوقت المناسب لك وسيتواصل فريق الأكاديمية لتأكيد الموعد”. Validate the complete responsive search ad assets and length limits before handoff. Use one primary accepted-trial-lead action. Leave clicks and form starts diagnostic. Target adult decision makers. Do not upload student lists. The owner chooses markets, dates, budget, currency and account before launch.
+
+[Google consent documentation](https://support.google.com/analytics/answer/10000067) · [Analytics data safeguards](https://support.google.com/analytics/answer/6004245) · [Sitemaps](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Ads conversion goals](https://support.google.com/google-ads/answer/10995103)

@@ -13,7 +13,8 @@ import { prisma } from "../prisma";
  * - money items (payment anomalies, renewals, payroll balance) reach the Admin only.
  * Items carry ids, a kind and a link — no names, phones, amounts or message text.
  */
-export type InboxRole = "ADMIN" | "SUPERVISOR" | "TEACHER" | "STUDENT" | "GUARDIAN";
+import { jobHref, type InboxRole } from "./job-href";
+export { jobHref, type InboxRole } from "./job-href";
 export type InboxViewer = { id: string; role: InboxRole; academyId: string };
 export type InboxItem = { key: string; kind: string; href: string; read: boolean; createdAt: string };
 
@@ -25,34 +26,11 @@ const MONEY_KIND = /PAYMENT|RENEWAL|INVOICE|PAYROLL|BALANCE|SETTLED|OVERTIME/;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const KEY_PATTERN = new RegExp(`^(?:(?:JOB|APPLICATION|REPORT_REVIEW|SESSION_REQUEST|COMPLAINT|TEACHER_FLAG):${UUID}|MISSING_REPORT:${UUID}:${UUID})$`);
 
-const HOME: Record<InboxRole, string> = { ADMIN: "/admin", SUPERVISOR: "/supervisor", TEACHER: "/teacher", STUDENT: "/student", GUARDIAN: "/guardian" };
 
 export function isInboxKey(value: unknown): value is string {
   return typeof value === "string" && value.length <= 200 && KEY_PATTERN.test(value);
 }
 
-/** Where a job of this kind is handled, for this viewer's role (paths without the locale). */
-export function jobHref(kind: string, role: InboxRole, sessionId: string | null): string {
-  const staff = role === "ADMIN" || role === "SUPERVISOR";
-  if (kind === "ACCOUNT_SECURITY_NOTICE") return "/login";
-  if (kind === "ANNOUNCEMENT") return "/announcements";
-  if (kind === "PAYMENT_ANOMALY") return "/admin/payment-audit";
-  if (kind.startsWith("RENEWAL_") && kind.endsWith("_ADMIN")) return "/admin/renewals";
-  if (kind.startsWith("RENEWAL_")) return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
-  if (kind === "INVOICE_PAYMENT_LINK") return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
-  if (kind === "REFUND_REQUEST_RECEIVED") return "/admin/invoices";
-  if (kind === "ROSTER_REMOVED") return `${HOME[role]}/sessions`;
-  if (kind.startsWith("REFUND_REQUEST_")) return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
-  if (kind === "TEACHER_PENDING_APPROVAL") return "/admin/teachers";
-  if (kind === "SESSION_REQUEST" || kind === "TEACHER_LATE_START_ADMIN") return "/admin/session-requests";
-  if (kind === "BALANCE_NEGATIVE") return "/admin/payroll";
-  if (kind === "OVERTIME_DECISION") return "/teacher/payroll";
-  if (kind === "PAYROLL_ADJUSTMENT") return role === "TEACHER" ? "/teacher/payroll" : "/admin/payroll";
-  if (kind.startsWith("MONTHLY_REPORT")) return role === "TEACHER" ? "/teacher/monthly-reports" : staff ? "/admin/monthly-reports" : HOME[role];
-  if (staff && sessionId && /ATTENDANCE|SETTLED/.test(kind)) return `/admin/sessions/${sessionId}`;
-  if (/SESSION|REPORT|LATE_START|DAILY_SCHEDULE|SERIES/.test(kind)) return staff ? "/admin/sessions" : `${HOME[role]}/sessions`;
-  return HOME[role];
-}
 
 async function ownJobs(viewer: InboxViewer, since: Date): Promise<InboxItem[]> {
   const jobs = await prisma.notificationJob.findMany({

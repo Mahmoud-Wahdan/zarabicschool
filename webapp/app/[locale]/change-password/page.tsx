@@ -4,18 +4,20 @@ import { redirect } from "next/navigation";
 import { getAuthSession } from "../../../lib/dal";
 import ChangePasswordForm from "./change-password-form";
 import Icon from "../../_components/ui/icon";
+import { authPagePath, safeCallbackPath } from "../../../lib/auth/callback-url";
 
 export async function generateMetadata() {
   const t = await getTranslations("changePassword");
   return { title: `${t("title")} | Zarabicschool` };
 }
 
-export default async function ChangePasswordPage() {
+export default async function ChangePasswordPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string | string[] }> }) {
+  const callbackPath = safeCallbackPath((await searchParams).callbackUrl);
   const user = await getAuthSession();
   const locale = await getLocale();
   const t = await getTranslations("changePassword");
-  if (!user) redirect(`/${locale}/login`);
-  if (!user.mustChangePassword) redirect(`/${locale}/${user.role.toLowerCase()}`);
+  if (!user) redirect(authPagePath(locale, "login", callbackPath));
+  if (!user.mustChangePassword) redirect(callbackPath ?? `/${locale}/${user.role.toLowerCase()}`);
 
   return (
     <main className="flex min-h-screen flex-1 items-center justify-center bg-surface p-4 md:p-6">
@@ -56,7 +58,7 @@ export default async function ChangePasswordPage() {
               <p className="text-body-sm leading-relaxed text-on-surface">{t("infoText")}</p>
             </div>
 
-            <ChangePasswordForm username={user.username} role={user.role} />
+            <ChangePasswordForm username={user.username} role={user.role} callbackPath={callbackPath} />
           </div>
         </div>
       </div>

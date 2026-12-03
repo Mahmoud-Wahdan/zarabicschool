@@ -1,6 +1,7 @@
 import { openWaSessions } from "./openwa-sessions";
 import { getOpenWaBaseUrl } from "./openwa-url";
 import "server-only";
+import { platformUrl } from "../config/platform-url";
 
 import { toWhatsAppChatId } from "./phone";
 import type {
@@ -10,7 +11,10 @@ import type {
   MessagingSendOptions,
   MessagingSendResult,
 } from "./types";
-
+import {
+  composeCredentialsMessage,
+  resolveMessageLanguage,
+} from "./templates";
 const SEND_TIMEOUT_MS = 20_000;
 
 async function sessionNotActive(response: Response): Promise<boolean> {
@@ -74,15 +78,38 @@ export class OpenWAProvider implements MessagingProvider {
     return { ok: false, waitingForSession: true, transient: true, error: "No ready OpenWA session." };
   }
 
-  sendCredentials(recipient: MessagingRecipient, credentials: MessagingCredentials) {
-    const academy = credentials.academyName ? `${credentials.academyName} ` : "";
-    return this.send(
-      recipient,
-      `Your ${academy}username is ${credentials.username}. Temporary password: ${credentials.tempPassword}`,
-      undefined,
-      false,
-    );
+async sendCredentials(
+  recipient: MessagingRecipient,
+  credentials: MessagingCredentials,
+): Promise<MessagingSendResult> {
+  const language = resolveMessageLanguage(
+    recipient.preferredLanguage,
+  );
+
+  const loginUrl = platformUrl(
+    `/${language}/login`,
+  );
+
+  if (!loginUrl) {
+    return {
+      ok: false,
+      error: "Platform link unavailable.",
+    };
   }
+
+  const message = composeCredentialsMessage(
+    recipient,
+    credentials,
+    loginUrl,
+  );
+
+  return this.send(
+    recipient,
+    message,
+    undefined,
+    true,
+  );
+}
 
   sendText(recipient: MessagingRecipient, message: string, options?: MessagingSendOptions) {
     return this.send(recipient, message, options);

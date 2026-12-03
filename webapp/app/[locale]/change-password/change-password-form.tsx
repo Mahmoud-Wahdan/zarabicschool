@@ -82,7 +82,7 @@ function PasswordField({
   );
 }
 
-export default function ChangePasswordForm({ username, role }: { username: string; role: string }) {
+export default function ChangePasswordForm({ username, role, callbackPath }: { username: string; role: string; callbackPath?: string | null }) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations("changePassword");
@@ -155,6 +155,10 @@ export default function ChangePasswordForm({ username, role }: { username: strin
       return;
     }
 
+    if (callbackPath) {
+      window.location.replace(callbackPath);
+      return;
+    }
     router.replace(`/${locale}/${role.toLowerCase()}`);
     router.refresh();
   }

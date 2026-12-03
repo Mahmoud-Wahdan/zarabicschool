@@ -14,6 +14,7 @@ import {
   TEACHER_LATE_REMINDER_MINUTES,
 } from "../config/lateness";
 import { platformUrl, sessionJoinPlatformUrl } from "../config/platform-url";
+import { jobHref, type InboxRole } from "../notifications/job-href";
 import { writePaymentAudit } from "../payments/audit";
 import { formatMoney } from "../payments/format";
 import { DEFAULT_JOIN_WINDOW_MINUTES, joinWindowState } from "../config/session-join";
@@ -33,7 +34,9 @@ import { buildDailyScheduleMessage, DAILY_SCHEDULE_KIND, planDailySchedules, wit
 import { addWeeksInTimeZone } from "../schedules/recurrence";
 import { generateSeriesWeek, parseSeriesRule, SeriesRuleError, type SeriesForGeneration } from "../schedules/series";
 import { logEvent } from "../observability/logger";
-
+import {
+  formatNotificationMessage,
+} from "../messaging/templates";
 const POLL_BATCH = 50;
 const EXTENSION_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
 // 24h scan window (owner decision 2026-10-14, Phase 5 review F-10): a worker outage no
@@ -99,7 +102,8 @@ function localDayOfMonth(instant: Date, timeZone: string): number | null {
 }
 
 type JobWithRelations = NotificationJob & {
-  recipientUser: { id: string; phone: string | null; isActive: boolean; preferredLanguage: string; timezone: string };
+ isTrialSession?: boolean;
+  recipientUser: { id: string; role: InboxRole; phone: string | null; isActive: boolean; preferredLanguage: string; timezone: string };
   session: {
     scheduledStart: Date;
     scheduledEnd: Date;
@@ -113,6 +117,7 @@ type JobWithRelations = NotificationJob & {
     student: { user: { displayName: string } };
     session: { scheduledEnd: Date; timezone: string; subject: { nameAr: string; nameEn: string } };
   } | null;
+  
   monthlyReport?: {
     id: string;
     monthKey: string;
@@ -130,7 +135,199 @@ export function composeJobMessage(job: JobWithRelations, joinWindowMinutes = DEF
   // Templates in Arabic + English by the RECIPIENT's language; times rendered in the
   // RECIPIENT's IANA timezone when known, falling back to the session's (Batch D).
   const language: "ar" | "en" = job.recipientUser.preferredLanguage === "en" ? "en" : "ar";
+  
+if (job.kind === "TRIAL_REQUESTED") {
+  return language === "en"
+    ? [
+        "📩 *New Free Trial Request*",
+        "",
+        "A new free trial request has been submitted.",
+        "",
+        "Please review the request and confirm a suitable lesson time.",
+      ].join("\n")
+    : [
+        "📩 *طلب حصة تجريبية جديد*",
+        "",
+        "تم تقديم طلب جديد لحصة تجريبية مجانية.",
+        "",
+        "يرجى مراجعة الطلب وتحديد موعد مناسب للحصة.",
+      ].join("\n");
+}
 
+if (job.kind === "TRIAL_REQUEST_RECEIVED") {
+  return language === "en"
+    ? [
+        "🌿 *Free Trial Request Received!*",
+        "",
+        "Assalamu Alaikum!",
+        "",
+        "Thank you for choosing our academy.",
+        "We have received your free trial request.",
+        "",
+        "Our team will review your preferred time and confirm your lesson.",
+        "",
+        "We look forward to meeting you!",
+      ].join("\n")
+    : [
+        "🌿 *تم استلام طلب الحصة التجريبية*",
+        "",
+        "السلام عليكم ورحمة الله وبركاته",
+        "",
+        "شكرًا لاختياركم أكاديميتنا.",
+        "تم استلام طلب الحصة التجريبية المجانية بنجاح.",
+        "",
+        "سيقوم فريقنا بمراجعة الموعد المفضل وتأكيد الحصة.",
+        "",
+        "نتطلع للقائكم!",
+      ].join("\n");
+}
+if (job.kind === "TRIAL_SCHEDULED") {
+  if (!job.session) return "";
+
+  const subject =
+    language === "en"
+      ? job.session.subject.nameEn
+      : job.session.subject.nameAr;
+
+  const timeZone =
+    job.recipientUser.timezone ||
+    job.session.timezone;
+
+  const time = formatSessionTime(
+    job.session.scheduledStart,
+    timeZone,
+    language,
+  );
+
+  const duration = Math.round(
+    (
+      job.session.scheduledEnd.getTime() -
+      job.session.scheduledStart.getTime()
+    ) / 60_000,
+  );
+
+  const teacherName =
+    job.session.teacher?.user.displayName;
+
+  const isTeacher =
+    job.recipientUser.role === "TEACHER";
+
+  if (language === "en") {
+    return [
+      isTeacher
+        ? "📚 *New Free Trial Lesson Assigned*"
+        : "🎉 *Your Free Trial Is Confirmed!*",
+      "",
+      "Assalamu Alaikum!",
+      "",
+      `📚 Subject: ${subject}`,
+      `📅 Date & time: ${time}`,
+      `🌍 Time zone: ${timeZone}`,
+      `⏱️ Duration: ${duration} minutes`,
+      ...(!isTeacher && teacherName
+        ? [`👨‍🏫 Teacher: ${teacherName}`]
+        : []),
+      "",
+      isTeacher
+        ? "Please prepare for your trial lesson."
+        : "We look forward to welcoming you to your free trial lesson.",
+      "",
+      `The join link opens ${joinWindowMinutes} minutes before the lesson.`,
+      "",
+      "Please check your dashboard for lesson details.",
+    ].join("\n");
+  }
+
+  return [
+    isTeacher
+      ? "📚 *تم إسناد حصة تجريبية جديدة إليك*"
+      : "🎉 *تم تأكيد الحصة التجريبية!*",
+    "",
+    "السلام عليكم ورحمة الله وبركاته",
+    "",
+    `📚 المادة: ${subject}`,
+    `📅 التاريخ والوقت: ${time}`,
+    `🌍 المنطقة الزمنية: ${timeZone}`,
+    `⏱️ المدة: ${duration} دقيقة`,
+    ...(!isTeacher && teacherName
+      ? [`👨‍🏫 المعلم: ${teacherName}`]
+      : []),
+    "",
+    isTeacher
+      ? "يرجى الاستعداد للحصة التجريبية."
+      : "نتطلع لاستقبالكم في الحصة التجريبية المجانية.",
+    "",
+    `سيتم فتح رابط الدخول قبل الحصة بـ ${joinWindowMinutes} دقيقة.`,
+    "",
+    "يمكنكم مراجعة التفاصيل من لوحة التحكم.",
+  ].join("\n");
+}
+
+if (job.kind === "TRIAL_DECLINED") {
+  return language === "en"
+    ? [
+        "📅 *Free Trial Request Update*",
+        "",
+        "Assalamu Alaikum!",
+        "",
+        "Unfortunately, we could not confirm your requested free trial time.",
+        "",
+        "You can request another suitable time through your dashboard.",
+        "",
+        "We look forward to welcoming you soon.",
+      ].join("\n")
+    : [
+        "📅 *تحديث طلب الحصة التجريبية*",
+        "",
+        "السلام عليكم ورحمة الله وبركاته",
+        "",
+        "نعتذر عن عدم إمكانية تأكيد الموعد المطلوب للحصة التجريبية.",
+        "",
+        "يمكنكم تقديم طلب بموعد آخر مناسب من خلال لوحة التحكم.",
+        "",
+        "نتطلع للقائكم قريبًا.",
+      ].join("\n");
+}
+
+if (job.kind === "TRIAL_COMPLETED") {
+  return language === "en"
+    ? [
+        "🌟 *Free Trial Completed!*",
+        "",
+        "Thank you for joining your free trial lesson.",
+        "",
+        "We hope you enjoyed your learning experience.",
+        "",
+        "Visit your dashboard for the next steps.",
+      ].join("\n")
+    : [
+        "🌟 *تم الانتهاء من الحصة التجريبية*",
+        "",
+        "شكرًا لانضمامكم إلى الحصة التجريبية.",
+        "",
+        "نتمنى أن تكونوا قد استمتعتم بتجربة التعلم معنا.",
+        "",
+        "يمكنكم متابعة الخطوات القادمة من لوحة التحكم.",
+      ].join("\n");
+}
+
+if (job.kind === "TRIAL_CONVERSION_INVITATION") {
+  return language === "en"
+    ? [
+        "🚀 *Continue Your Learning Journey*",
+        "",
+        "We would love to help you continue learning Arabic and Quran with us.",
+        "",
+        "Explore your available learning options through your account.",
+      ].join("\n")
+    : [
+        "🚀 *استكمل رحلتك التعليمية معنا*",
+        "",
+        "يسعدنا مساعدتكم على مواصلة تعلم اللغة العربية والقرآن الكريم.",
+        "",
+        "يمكنكم الاطلاع على خيارات التعلم المتاحة من خلال حسابكم.",
+      ].join("\n");
+}
   if (job.kind === "ACCOUNT_SECURITY_NOTICE") {
     const url = platformUrl(`/${language}/login`);
     const payload = (job.payload as { action?: string; changedFields?: string[] } | null) ?? null;
@@ -230,36 +427,77 @@ export function composeJobMessage(job: JobWithRelations, joinWindowMinutes = DEF
         : `المعلم ${teacherName} لم يفتح رابط حصة ${subject} التي بدأت في ${time} (${timeZone}).`;
     }
     if (language === "en") {
-      if (job.kind === "SESSION_START") {
-        return joinUrl
-          ? `Your session (${subject}) has started. Join from the platform: ${joinUrl}`
-          : `Your session (${subject}) has started. Please join from the platform.`;
-      }
+if (job.kind === "SESSION_START") {
+  return [
+    "🟢 *Your class has started!*",
+    "",
+    `📚 Subject: ${subject}`,
+    `🕒 Scheduled time: ${time}`,
+    "",
+    "Please join your class through our platform.",
+    ...(joinUrl
+      ? ["", "🔗 Join your class:", joinUrl]
+      : []),
+  ].join("\n");
+}
       if (job.kind === "REPORT_REMINDER") {
         return `The report for ${subject} (ended ${time}, ${timeZone}) is still missing. Please submit it.`;
       }
       if (job.kind === "REPORT_REMINDER_FOLLOWUP") {
         return `Reminder: the report for ${subject} (ended ${time}) is still missing.`;
       }
-      return joinUrl
-        ? `Reminder: your session (${subject}) starts at ${time} (${timeZone}). Join from the platform: ${joinUrl}`
-        : `Reminder: your session (${subject}) starts at ${time} (${timeZone}). The join link opens on the platform ${joinWindowMinutes} minutes before the start.`;
-    }
-    if (job.kind === "SESSION_START") {
-      return joinUrl
-        ? `حصتك (${subject}) بدأت الآن. ادخل من المنصة: ${joinUrl}`
-        : `حصتك (${subject}) بدأت الآن. يرجى الدخول من المنصة.`;
-    }
+      return [
+  "🔔 *Upcoming Class Reminder*",
+  "",
+  "Assalamu Alaikum!",
+  "",
+  `📚 Subject: ${subject}`,
+  `📅 Date & time: ${time}`,
+  `🌍 Time zone: ${timeZone}`,
+  "",
+  joinUrl
+    ? "Your class is ready to join through the platform."
+    : `The join link opens ${joinWindowMinutes} minutes before the class.`,
+  ...(joinUrl
+    ? ["", "🔗 Join your class:", joinUrl]
+    : []),
+].join("\n");}
+
+if (job.kind === "SESSION_START") {
+  return [
+    "🟢 *بدأ موعد حصتك الآن!*",
+    "",
+    `📚 المادة: ${subject}`,
+    `🕒 الموعد المحدد: ${time}`,
+    "",
+    "يرجى الانضمام إلى الحصة من خلال المنصة.",
+    ...(joinUrl
+      ? ["", "🔗 الدخول إلى الحصة:", joinUrl]
+      : []),
+  ].join("\n");
+}
     if (job.kind === "REPORT_REMINDER") {
       return `لديك تقرير غير مسجل لحصة ${subject} التي انتهت في ${time} (${timeZone}).`;
     }
     if (job.kind === "REPORT_REMINDER_FOLLOWUP") {
       return `التقرير ما زال ناقصاً لحصة ${subject} المنتهية في ${time}. يرجى تسجيله.`;
     }
-    return joinUrl
-      ? `تذكير: حصتك (${subject}) تبدأ في ${time} (${timeZone}). ادخل من المنصة: ${joinUrl}`
-      : `تذكير: حصتك (${subject}) تبدأ في ${time} (${timeZone}). يُفتح رابط الدخول على المنصة قبل البداية بـ ${joinWindowMinutes} دقيقة.`;
-  }
+   return [
+  "🔔 *تذكير بموعد الحصة القادمة*",
+  "",
+  "السلام عليكم ورحمة الله وبركاته",
+  "",
+  `📚 المادة: ${subject}`,
+  `📅 التاريخ والوقت: ${time}`,
+  `🌍 المنطقة الزمنية: ${timeZone}`,
+  "",
+  joinUrl
+    ? "يمكنك الدخول إلى الحصة من خلال المنصة."
+    : `سيتم فتح رابط الدخول قبل الحصة بـ ${joinWindowMinutes} دقيقة.`,
+  ...(joinUrl
+    ? ["", "🔗 الدخول إلى الحصة:", joinUrl]
+    : []),
+].join("\n");  }
   if (job.kind === "SESSION_REQUEST") {
     // Outage/absence requests land in the Admin/Supervisor queue (CONTEXT §6);
     // these jobs carry no session link, so no join URL or schedule is involved.
@@ -445,7 +683,11 @@ function sleep(ms: number) {
 
 /** Session reminders/start notices are pointless once the session has ended. */
 function isSessionNoticeKind(kind: string) {
-  return kind === "SESSION_REMINDER" || kind === "SESSION_START";
+  return (
+    kind === "SESSION_REMINDER" ||
+    kind === "SESSION_START" ||
+    kind === "TRIAL_SCHEDULED"
+  );
 }
 
 export async function recoverStaleProcessingJobs(now = new Date(), academyId?: string) {
@@ -497,7 +739,7 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
       kind: true,
       attempts: true,
       ...(session1Ready ? { payload: true } : {}),
-      recipientUser: { select: { id: true, phone: true, isActive: true, preferredLanguage: true, timezone: true } },
+      recipientUser: { select: { id: true, role: true, phone: true, isActive: true, preferredLanguage: true, timezone: true } },
       session: {
         select: {
           scheduledStart: true,
@@ -553,9 +795,24 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
       // Session nudges only fire while the session is SCHEDULED; late-report nudges also
       // fire for COMPLETED sessions because a completed session still owes its reports
       // (Phase 5 review F-09). Cancelled and missed sessions never owe reports.
-      const sessionEligible =
-        job.session.status === "SCHEDULED" ||
-        (isReportNudgeKind(job.kind) && job.session.status === "COMPLETED");
+const isCompletedSessionNotice =
+  isReportNudgeKind(job.kind) ||
+  job.kind === "REPORT_SUBMITTED" ||
+  job.kind === "REPORT_APPROVED" ||
+  job.kind === "REPORT_REJECTED" ||
+  job.kind === "ATTENDANCE_RESOLVED" ||
+  job.kind === "ATTENDANCE_RESOLUTION_MISMATCH" ||
+  job.kind === "SETTLED_WITHOUT_SUBSCRIPTION" ||
+  job.kind === "TRIAL_COMPLETED" ||
+  job.kind === "TRIAL_CONVERSION_INVITATION" ||
+  job.kind === "SETTLED_OUTSIDE_PACKAGE_PERIOD";
+
+const sessionEligible =
+  job.session.status === "SCHEDULED" ||
+  (
+    isCompletedSessionNotice &&
+    job.session.status === "COMPLETED"
+  );
       if (!sessionEligible) {
         await prisma.notificationJob.update({ where: { id: job.id }, data: { status: "CANCELLED" }, select: { id: true } });
         continue;
@@ -682,16 +939,50 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
       joinWindowMinutes = await getJoinWindowMinutes(job.academyId);
       joinWindowByAcademy.set(job.academyId, joinWindowMinutes);
     }
+    const isTrialSession =
+  job.sessionId &&
+  (
+    job.kind === "SESSION_REMINDER" ||
+    job.kind === "SESSION_START"
+  )
+    ? Boolean(
+        await prisma.trialSession.findFirst({
+          where: {
+            sessionStudent: {
+              sessionId: job.sessionId,
+              session: {
+                academyId: job.academyId,
+              },
+            },
+            status: "SCHEDULED",
+          },
+          select: {
+            id: true,
+          },
+        }),
+      )
+    : false;
     // Never a raw Zoom link in WhatsApp, whatever built the text (an Admin message or an
     // announcement may contain one typed by hand): it becomes the platform join link.
     const message = replaceRawZoomLinks(
-      dailyScheduleText ?? composeJobMessage({ ...job, monthlyReport, adminMessageBody, announcement }, joinWindowMinutes),
+      dailyScheduleText ?? composeJobMessage(
+  {
+    ...job,
+    monthlyReport,
+    adminMessageBody,
+    announcement,
+    isTrialSession,
+  },
+  joinWindowMinutes,
+),
       {
         platformLink: job.sessionId ? sessionJoinPlatformUrl(job.sessionId) : null,
         language: job.recipientUser.preferredLanguage === "en" ? "en" : "ar",
       },
     );
-    if (!message && job.kind === "ACCOUNT_SECURITY_NOTICE") {
+    const language = job.recipientUser.preferredLanguage === "en" ? "en" : "ar";
+    const destination = platformUrl(`/${language}${jobHref(job.kind, job.recipientUser.role, job.sessionId)}`);
+    if (!message || !destination) {
       await prisma.notificationJob.update({ where: { id: job.id }, data: { status: "FAILED", lastError: "Platform link unavailable." }, select: { id: true } });
       continue;
     }
@@ -702,11 +993,31 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
     }
     sendsThisTick += 1;
     // The job id is the provider idempotency key: a retried job is never delivered twice.
-    const result = await provider.sendText(
-      { userId: job.recipientUser.id, phone: job.recipientUser.phone },
-      message,
-      { idempotencyKey: `notification-job:${job.id}` },
-    );
+const joinLink = job.sessionId
+  ? sessionJoinPlatformUrl(job.sessionId)
+  : null;
+
+const formattedMessage =
+  formatNotificationMessage(
+    message,
+    language,
+    destination,
+    joinLink,
+  );
+
+const result = await provider.sendText(
+  {
+    userId: job.recipientUser.id,
+    phone: job.recipientUser.phone,
+    preferredLanguage:
+      job.recipientUser.preferredLanguage,
+    role: job.recipientUser.role,
+  },
+  formattedMessage,
+  {
+    idempotencyKey: `notification-job:${job.id}`,
+  },
+);
     const attemptsSoFar = job.attempts + 1;
     const retryDelay = RETRY_DELAYS_MS[Math.min(attemptsSoFar - 1, RETRY_DELAYS_MS.length - 1)];
     const waiting = result.waitingForSession === true;

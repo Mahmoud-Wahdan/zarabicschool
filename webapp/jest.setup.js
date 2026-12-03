@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-require("dotenv").config({ path: ".env" });
+require("dotenv").config({
+  path: ".env",
+  quiet: true,
+});
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {

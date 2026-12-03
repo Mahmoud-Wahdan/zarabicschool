@@ -26,10 +26,11 @@ export default function TrialWorkflowCard({
   const request = entitlement?.bookingRequests[0];
   const trialSession = entitlement?.trialSessions[0];
   const session = trialSession?.sessionStudent.session;
-  const currentStatus = trialSession?.status
-    ?? (request?.status === "PENDING" ? "PENDING" : request?.status)
-    ?? entitlement?.status
-    ?? "UNAVAILABLE";
+  const currentStatus = entitlement?.status === "AVAILABLE"
+    ? request?.status === "PENDING" || request?.status === "DECLINED"
+      ? request.status
+      : trialSession?.status === "CANCELLED" ? "CANCELLED" : "AVAILABLE"
+    : entitlement?.status ?? "UNAVAILABLE";
   const dateFormat = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -64,11 +65,16 @@ export default function TrialWorkflowCard({
           {t("preferredTime")}: {formatDate(request.preferredStartAt, request.timezone)}
         </p>
       ) : null}
-      {session ? (
+      {session && trialSession?.status !== "CANCELLED" ? (
         <div className="mt-3 space-y-1 text-body-sm text-on-surface">
           <p>{t("teacher")}: {session.teacher.user.displayName}</p>
           <p>{t("subject")}: {locale === "ar" ? session.subject.nameAr : session.subject.nameEn}</p>
-          <p>{formatDate(session.scheduledStart, session.timezone)} – {formatDate(session.scheduledEnd, session.timezone)}</p>
+          <p>
+            {t("confirmedTime")}: <time dateTime={session.scheduledStart}>{dateFormat.format(new Date(session.scheduledStart))}</time>
+            {" – "}
+            <time dateTime={session.scheduledEnd}>{dateFormat.format(new Date(session.scheduledEnd))}</time>
+            {" "}<bdi>({timeZone})</bdi>
+          </p>
           <p>{t("duration", { minutes: session.durationMinutes })}</p>
         </div>
       ) : null}

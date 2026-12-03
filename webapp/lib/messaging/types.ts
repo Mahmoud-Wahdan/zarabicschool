@@ -24,8 +24,10 @@ export type MessagingCredentials = {
 export type MessagingRecipient = {
   userId: string;
   phone: string | null;
+  preferredLanguage?: string;
+  displayName?: string;
+  role?: "ADMIN" | "SUPERVISOR" | "TEACHER" | "STUDENT" | "GUARDIAN";
 };
-
 export type MessagingSendOptions = {
   /** Forwarded as OpenWA's `Idempotency-Key` so a retried send is never delivered twice. */
   idempotencyKey?: string;

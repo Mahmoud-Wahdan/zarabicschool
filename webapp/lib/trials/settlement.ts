@@ -1,5 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client";
-
+import {
+  enqueueTrialNotification,
+} from "../notifications/trial-jobs";
 export async function isPersistedTrialSessionStudent(
   tx: Prisma.TransactionClient,
   sessionId: string,
@@ -54,5 +56,43 @@ export async function completeTrialOccurrence(
       reason: input.attendanceOutcome,
     },
   });
+  if (input.attendanceOutcome === "ATTENDED") {
+  const student = await tx.student.findFirst({
+    where: {
+      id: input.studentId,
+      trialEntitlements: {
+        some: {
+          id: trial.entitlementId,
+        },
+      },
+    },
+    select: {
+      academyId: true,
+      userId: true,
+      guardian: {
+        select: {
+          userId: true,
+        },
+      },
+    },
+  });
+
+  if (student) {
+    const recipientUserIds = [
+      student.userId,
+      ...(student.guardian
+        ? [student.guardian.userId]
+        : []),
+    ];
+
+    await enqueueTrialNotification(tx, {
+      academyId: student.academyId,
+      kind: "TRIAL_COMPLETED",
+      recipientUserIds,
+      referenceId: trial.id,
+      sessionId: input.sessionId,
+    });
+  }
+}
   return true;
 }

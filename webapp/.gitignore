@@ -16,6 +16,8 @@
 !/tests/
 /tests/*
 !/tests/trial-admin-management.test.tsx
+!/tests/trial-workflow-card.test.tsx
+!/tests/notification-links.test.ts
 !/tests/trial-booking.test.ts
 !/tests/trial-entitlement.test.ts
 !/tests/trial-eligibility.test.ts

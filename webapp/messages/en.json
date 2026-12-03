@@ -6,6 +6,7 @@
     "ineligibleTrialHistory": "A free trial entitlement was already granted or used.",
     "noEntitlement": "No trial entitlement is currently available. Contact the academy for help.",
     "preferredTime": "Preferred trial time",
+    "confirmedTime": "Confirmed trial time",
     "timezone": "IANA time zone",
     "requestTrial": "Request trial",
     "submitting": "Submitting...",
@@ -2500,6 +2501,10 @@
     "zoomHostLink": "Optional host link",
     "assignmentOverrideReason": "Reason if the student is not assigned to this teacher and subject",
     "assignmentOverrideRequired": "This student has no active assignment to the selected teacher and subject. Enter a reason to continue.",
+    "requestFailed": "Unable to complete the request. Please try again.",
+    "errors": {
+      "TEACHER_TIME_CONFLICT": "The teacher has another class at this time. Choose another time or teacher."
+    },
     "timeZone": "Times use {zone}.",
     "selectTeacher": "Select an approved teacher",
     "selectSubject": "Select a subject",

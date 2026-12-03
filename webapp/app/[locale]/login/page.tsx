@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import LocaleSwitcher from "../../_components/locale-switcher";
 import LogoPlaceholder from "../../_components/logo-placeholder";
 import ThemeSwitch from "../../_components/theme-switch";
-import { safeCallbackPath } from "../../../lib/auth/callback-url";
+import { authPagePath, safeCallbackPath } from "../../../lib/auth/callback-url";
 import { getAuthSession } from "../../../lib/dal";
 import LoginForm from "./login-form";
 import Icon from "../../_components/ui/icon";
@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user) {
     const locale = await getLocale();
     redirect(
-      user.mustChangePassword ? `/${locale}/change-password` : callbackPath ?? `/${locale}/${user.role.toLowerCase()}`,
+      user.mustChangePassword ? authPagePath(locale, "change-password", callbackPath) : callbackPath ?? `/${locale}/${user.role.toLowerCase()}`,
     );
   }
 

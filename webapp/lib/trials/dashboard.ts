@@ -130,13 +130,21 @@ export async function getTrialDashboardEntries(
 
   return Promise.all(studentIds.map(async (studentId) => {
     const entitlement = entitlementByStudent.get(studentId);
+    if (entitlement?.status === "AVAILABLE") {
+      return {
+        studentId,
+        eligible: true,
+        eligibilityReason: "ELIGIBLE" as const,
+        entitlement: toDashboardEntitlement(entitlement),
+      };
+    }
     const eligibility = await getTrialEligibility(tx, {
       academyId: input.academyId,
       studentId,
     });
     return {
       studentId,
-      eligible: entitlement?.status === "AVAILABLE" || eligibility.eligible,
+      eligible: eligibility.eligible,
       eligibilityReason: eligibility.reason,
       entitlement: entitlement ? toDashboardEntitlement(entitlement) : null,
     };

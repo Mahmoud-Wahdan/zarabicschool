@@ -3,6 +3,7 @@ import { getToken } from "next-auth/jwt";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
+import { authPagePath } from "./lib/auth/callback-url";
 import { allowRequest } from "./lib/rate-limit";
 import { getClientIp } from "./lib/request";
 
@@ -88,11 +89,13 @@ function routeWithCsp(req: NextRequest) {
 }
 
 function rolesForRoute(rest: string): string[] | undefined {
+  if (["/notifications", "/announcements", "/account"].includes(rest)) return ["ADMIN", "SUPERVISOR", "TEACHER", "GUARDIAN", "STUDENT"];
   if (rest === "/admin/applications" || rest.startsWith("/admin/applications/")) {
     return ["ADMIN"];
   }
   if (
     rest === "/admin/users" ||
+    rest === "/admin/trials" || rest.startsWith("/admin/trials/") ||
     rest === "/admin/students" || rest.startsWith("/admin/students/") ||
     rest === "/admin/guardians" || rest.startsWith("/admin/guardians/") ||
     rest === "/admin/teachers" || rest.startsWith("/admin/teachers/") ||
@@ -130,6 +133,7 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const { locale, rest } = splitLocale(pathname);
   const effectiveLocale = locale ?? routing.defaultLocale;
+  const destination = `/${effectiveLocale}${rest}${req.nextUrl.search}`;
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
   if (pathname.startsWith("/api/")) {
@@ -138,17 +142,17 @@ export async function proxy(req: NextRequest) {
 
   if (rest === "/change-password") {
     if (!token) {
-      return NextResponse.redirect(localizedUrl("/login", effectiveLocale, req.nextUrl));
+      return NextResponse.redirect(new URL(authPagePath(effectiveLocale, "login", req.nextUrl.searchParams.get("callbackUrl")), req.nextUrl));
     }
   } else {
     // The login page checks the database. A revoked cookie must still reach it.
     if (rest !== "/login" && token?.mustChangePassword) {
-      return NextResponse.redirect(localizedUrl("/change-password", effectiveLocale, req.nextUrl));
+      return NextResponse.redirect(new URL(authPagePath(effectiveLocale, "change-password", destination), req.nextUrl));
     }
     const allowedRoles = rolesForRoute(rest);
     if (allowedRoles) {
       if (!token) {
-        return NextResponse.redirect(localizedUrl("/login", effectiveLocale, req.nextUrl));
+        return NextResponse.redirect(new URL(authPagePath(effectiveLocale, "login", destination), req.nextUrl));
       }
       if (!allowedRoles.includes(String(token.role))) {
         const ownDashboard = `/${String(token.role ?? "STUDENT").toLowerCase()}`;

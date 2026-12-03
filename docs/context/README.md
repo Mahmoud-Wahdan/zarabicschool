@@ -14,6 +14,8 @@ Start here when taking over project work. These short files are a navigation and
 
 ## Active implementation documents
 
+**Start the mobile-first Free Trial update here.** Read the [current handoff](HANDOFF.md), then follow the [seven-phase delivery register](../specs/phase-free-trial-experience-and-acquisition.md) in order. Start each UI and acceptance slice on mobile in Arabic and English, then verify desktop. Keep implementation documentation and evidence in English. Retain bilingual product copy.
+
 - [Free Trial experience, WhatsApp and five role dashboards](../superpowers/plans/2026-12-01-free-trial-experience.md)
 - [Combined phase register and acceptance gates](../specs/phase-free-trial-experience-and-acquisition.md)
 - [Google Ads, GA4, GTM and SEO specification](../superpowers/specs/2026-12-02-google-acquisition.md) and [local implementation plan](../superpowers/plans/2026-12-02-google-acquisition.md). Added 2026-12-02 for planning and CLI handoff. Account setup, publication and ad spend require separate authorization.

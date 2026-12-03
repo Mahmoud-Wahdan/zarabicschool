@@ -1,175 +1,91 @@
-# خطة تنفيذ تجربة الحصة التجريبية في ZarabicSchool
+# Free Trial experience implementation plan
 
-**وثيقة عمل قابلة للتعديل • ١ ديسمبر ٢٠٢٦ • إعداد ChatGPT Work**  
-النطاق هو رحلة الحجز حتى تأكيد أول اشتراك، ورسائل واتساب، ولوحات الأدوار الخمسة. الأولوية أن يقدر كل مستخدم يعرف الخطوة التالية وينفذها من حسابه، وأن يقدر الموظف يتتبّع قرارًا أو رسالة من نفس الحصة. هذه الوثيقة للتخطيط. كل مربعات التحقق أدناه تخص التنفيذ اللاحق.
+Use the [mobile-first phase register](../../specs/phase-free-trial-experience-and-acquisition.md) for sequence and status, the [approved trial design](../specs/2026-11-30-free-trial-design.md) for domain rules and the [acquisition plan](2026-12-02-google-acquisition.md) for the public funnel. Documentation is in English; user-facing copy is Arabic and English.
 
-## ١. نقطة البداية والأدلة
+## Baseline and first slice
 
-**تحديث ٢ ديسمبر ٢٠٢٦.** تشمل الخطة الآن وصول الأسرة من نتائج Google أو إعلان بحث، وقياس الطلب العام عبر Google Tag Manager وGoogle Analytics 4. استخدم [سجل المراحل الموحد](../../specs/phase-free-trial-experience-and-acquisition.md) لتنسيق مراحل الحجز مع مراحل الاكتساب، و[مواصفات التسويق والقياس](../specs/2026-12-02-google-acquisition.md) و[خطة Google التنفيذية](2026-12-02-google-acquisition.md) للتنفيذ والقبول. يظل أول اشتراك مدفوع مؤشرًا تشغيليًا مبنيًا على تأكيد الدفع.
+The original inventory found trial grant, eligibility, request, staff scheduling, report settlement and payment conversion helpers in webapp/lib/trials. The staff trial panel includes scheduling, editing, cancellation, report review and absence actions. Student/Guardian cards and Teacher session/report surfaces exist. Verify them from normal navigation on the current checkout. Earlier read-only Admin descriptions predate the panel. Source presence and old test counts do not prove acceptance.
 
-المراجعة قراءة للكود المحلي على فرع `remove_overTime_addsomeFetueres` عند `9b7a455`، وتشمل تعديلات محلية وملفات جديدة خارج الـcommit. «موجود» هنا معناه أن مسارًا أو استدعاءً ظهر في المصدر. إثبات السلوك الفعلي له بوابات منفصلة في القسم ٨. المسارات البرمجية أدناه نسبةً إلى `webapp/`.
+Start on a 390px mobile viewport with a Guardian who has two linked children. Select one child, submit a preferred time and reload. As Supervisor confirm a different final time with teacher and duration. Return as Guardian and check the correct child's confirmed class while the sibling's state stays independent. Repeat with a teacher overlap, correct the time in place, then check desktop. Capture both languages, persisted records and actual error codes.
 
-| المجال | الموجود في نسخة العمل | الفجوة التي يبدأ منها التنفيذ |
+## State transitions and permissions
+
+| Starting point | Actor and operation | Required result |
 |---|---|---|
-| الطلب العام والهوية | مراجعة Admin في `app/api/applications/[id]/identity-review/route.ts`، وقرار مسبب وربط Student قائم في `lib/trials/application-identity-resolution.ts`. تقبل `lib/provisioning.ts` اختيار Guardian قائم عند إنشاء الطفل | إثبات رحلة ولي الأمر المسجل لطفل جديد. مسار إعادة استخدام Student له شروط مختلفة عن ربط طفل بولي أمر. اختبار الاثنين من واجهة عادية |
-| الأهلية والحجز | `lib/trials/{eligibility,requests,dashboard}.ts` تقرأ سجل الدفع والحصص والاستحقاقات وتنشئ الاستحقاق عند الحاجة. النموذج يخدم الطالب وولي الأمر. مصدر الاستحقاق التاريخي اسمه `AUTOMATIC_NEW_STUDENT` حتى للطالب القديم | الاستحقاق الآلي المتاح يُعاد قبل فحص الدفع، والشاشة تفضّل أي استحقاق متاح. اختبر الدفع بين فتح الشاشة والحجز ثم طبّق قاعدة الأهلية عند العملية. اختبر وجود استثناء بجانب طلب قائم |
-| الجدولة والإدارة | صفحة `/[locale]/admin/trials` تستعمل `trial-management-panel.tsx`، وبها جدولة مباشرة، مراجعة، تعديل، إلغاء وقرار غياب. `admin/profiles-panel.tsx` وواجهة `/api/admin/trials` نقطة المنح. وصف «قراءة فقط» في الخطة القديمة سابق لهذه التعديلات | إثبات كل زر من التنقل حتى إعادة تحميل الصفحة، وتوحيد نتيجة العمليات المتزامنة والبحث عبر كل النتائج، وفحص بيانات المشرف المرسلة للمتصفح |
-| التقارير والمال | `app/api/reports/[id]/review/route.ts` يستدعي `lib/trials/settlement.ts`. مسارا التأكيد في `lib/payments/settlement.ts` يستدعيان `recordFirstPaidTrialConversion`. المساعد يقبل PAID ووجود استحقاق، ويقرأ التحويل قبل إنشائه | إثبات أول اشتراك مؤكد، بما فيه replay متزامن، وعزل أرصدة الطالب عن أجر المعلم. لا تضف شرط إتمام الحصة إلى التحويل من غير قرار |
-| الرسائل | `lib/trials/scheduling.ts` يستدعي `lib/notifications/session-jobs.ts` لإنشاء تذكير فتح نافذة الدخول ورسالة بدء للمعلم والطالب وولي الأمر المرتبط. `lib/worker/notifications.ts` يبني الرسالة ويرسلها عبر OpenWA ويسجل الحالة | جرد الأنواع الحالية قبل إضافة أي حدث. توصيل نتيجة الطلب والتغييرات والقرارات بقوالب ملائمة للتجربة. اختبار التذكير عند تبديل المعلم وتغيير الوقت بعد إرسال تذكير سابق |
-| الواجهات | صفحات الأدوار، `app/_components/trials/trial-workflow-card.tsx`، `lib/dashboard/`، ومكونات سجل النشاط موجودة. صفحة الإدارة تقرأ تواريخ التحويل وتمررها للوحة المشتركة | تخصيص الإسقاط على الخادم قبل تمرير الخصائص للمشرف. البدء بمهام اليوم وربط كل عنصر بالإجراء المناسب |
-| الترجمة | النسختان تضمان `trial.requestFailed`. تستدعي لوحة الإدارة `trialManagementUI.requestFailed` الغائب. مسار schedule يُرجع عدة أسباب لـ409 | عالج المفتاح والسبب كلًّا على حدة. السجل المعروض لا يحتوي كود التعارض الأصلي |
+| Public application | Applicant submits; Admin resolves identity conflicts with a reason and approves provisioning | Neutral receipt. Shared phones or emails do not establish identity. No automatic reuse, overwrite, merging, deletion or OTP. An existing Guardian can apply for a new child; verify that relationship before exposing the child. |
+| Eligible student without entitlement | Materialize one automatic entitlement on first eligible access/request | AVAILABLE for existing or new students with no previous trial or paid enrollment/lesson. Zero credit alone is insufficient. No bulk migration. |
+| AVAILABLE | Student for self or Guardian for a verified child requests a future preferred time and timezone | Booking PENDING; entitlement remains AVAILABLE. Only one active request per student even with multiple entitlements. |
+| PENDING | Admin/Supervisor declines with reason | Record DECLINED, preserve opportunity and allow another preferred time. Keep internal notes private. |
+| PENDING or direct staff booking | Staff select approved teacher, subject, start/end, timezone and validated manual Zoom link | Atomically persist session, participant and trial occurrence, mark entitlement SCHEDULED and approve the request if present. Resolve an existing request before direct booking. No paid credit reservation. |
+| SCHEDULED | Staff reschedule, reassign or cancel | Same entitlement on reschedule. Cancellation retains CANCELLED history and restores AVAILABLE. Prevent cancellation of settled reports. Refresh recipients and reminder jobs. |
+| Class ended | Assigned Teacher submits per-student report; reviewer returns it with reason or approves | Draft/returned work stays distinct from submitted evidence. Only approval records explicit attendance and settles the report. Link clicks and elapsed time cannot establish attendance. |
+| Approved report | Admin/Supervisor reviews attendance | Attended marks occurrence and entitlement COMPLETED. Student absence marks REVIEW_REQUIRED. Staff can close with reason; only Admin can grant an additional opportunity. Record the original closure and new AVAILABLE entitlement atomically. |
+| First subscription payment | Verified gateway webhook or explicit Admin confirmation under the existing manual process | One conversion per student/invoice. Browser return, receipt upload and trial completion never trigger conversion. Trial does not create invoice/subscription. |
 
-مراجع القرار والتسلسل: [الفهرس المشترك](../../context/README.md)، [قواعد العمل](../../context/BUSINESS_RULES.md)، [القرارات](../../context/DECISIONS.md)، [السياق الأصلي](../../CONTEXT.md)، [ضوابط المشروع](../../INSTRUCTIONS.md)، [تصميم التجربة](../specs/2026-11-30-free-trial-design.md)، [خطة التنفيذ السابقة](2026-11-30-free-trial-implementation.md)، [أعمال اللوحات المؤجلة](../../specs/deferred-dashboard-improvements.md). قرار شمول الطلاب القدامى موثّق بالفعل. أي تعارض جديد مع قرار تاريخي يُسجّل في سجل القرارات قبل تغيير القاعدة.
+Lock/re-read student-scoped active records in a consistent order for concurrent grants, requests, direct schedules and eligibility changes. Existing partial indexes constrain pending/scheduled rows per entitlement. Test two entitlements for one student and payment between page load and submission. Use stable operation identity on retried exceptional grants. Preserve existing unique constraints.
 
-## ٢. رحلة واحدة، بثلاثة سجلات مستقلة
+Keep report approval, attendance, trial outcome, ledger and settlement markers atomic. Apply existing compensation rules and approved duration using the rate effective at session start, applicable custom policy or effective academy default. Preserve explicit return-to-default history and minor-unit snapshots. Missing rates roll back with an actionable Admin error and a finance-free Supervisor escalation. One teacher credit per session, including groups. Never debit paid credits for a trial, rewrite payouts or introduce overtime/incentives.
 
-الاستحقاق يجيب «هل للطالب فرصة؟»، وطلب الحجز يحفظ الوقت المفضّل وقرار الموظف، وواقعة الحصة تربط الموعد والتقرير. تعرض الواجهة وصفًا مشتقًا من الثلاثة. التحويل سجل مستقل مرتبط بالطالب والفاتورة. خزّن الوقت UTC، واعرض التاريخ والساعة والمنطقة الزمنية للمشاهد أو مستلم الرسالة.
+## Mobile role wireframes
 
-| الانتقال | من ينفذه والشرط | النتيجة المحفوظة والخطوة الظاهرة |
-|---|---|---|
-| تقديم عام ← مراجعة الهوية | المتقدم يسجل رغبة. تشابه الهاتف أو البريد أو اختلاف الحسابين المرشحين يحوّل إلى مراجعة Admin | تأكيد استلام محايد. لا كشف لحساب موجود ولا تفعيل ولا اشتراك. Admin يختار هوية متحققة أو عدم الربط مع السبب، ثم يعتمد الطلب. احتفظ ببيانات المستخدم الأصلي، من دون دمج أو حذف أو OTP |
-| أسرة مسجلة ← طفل جديد | ولي الأمر يدخل بحسابه ويطلب لطفل جديد؛ يُراجع الموظف هوية الطفل وعلاقة الأسرة ثم يعتمد Admin إنشاء/ربط الملف الصحيح | أعد استخدام ولي الأمر بعد التحقق. لا تنسخ حسابه ولا تربط طالبًا آخر لمجرد تطابق رقم الأسرة. يظهر الطفل في المحدد بعد تأكيد العلاقة فقط |
-| ملف طالب ← AVAILABLE | عند عرض الطالب المؤهل أو طلبه، افحص داخل الأكاديمية عدم وجود التحاق/حصة مدفوعة سابقة أو تجربة سابقة. تشمل القاعدة الملفات القديمة والجديدة. رصيد صفر وحده غير كافٍ | فرصة آلية واحدة تُنشأ عند الحاجة بلا ترحيل جماعي. عرض «اطلب موعدًا». منح Admin الاستثنائي مستقل بسبب وفاعل وتاريخ |
-| AVAILABLE ← طلب PENDING | الطالب لنفسه أو Guardian للطفل المحدد يُدخل الموعد المفضل والمنطقة. تحقق من المستقبل، الصلاحية والطلب النشط على مستوى الطالب | الاستحقاق يظل AVAILABLE. اعرض «طلبك قيد المراجعة» والوقت المفضل. إعادة التحميل/النقر لا تنشئ طلبًا آخر |
-| PENDING ← DECLINED | Admin/Supervisor يرفض بسبب. أي سبب داخلي يُعرض للموظفين فقط ما لم توجد صياغة معتمدة للأسرة | الطلب محفوظ والاستحقاق AVAILABLE. يستطيع المستفيد تقديم وقت جديد |
-| PENDING ← APPROVED أو جدولة مباشرة | Admin/Supervisor يختار معلمًا معتمدًا، مادة، بداية ونهاية ومدة معتمدة ورابط Zoom يدويًا حسب الضوابط. الجدولة المباشرة تستعمل استحقاقًا موجودًا. إذا كان طلب نشطًا استخدمه أو أعد تعارضًا مفهومًا | عملية ذرية تنشئ Session وSessionStudent وTrialSession، وتحوّل الاستحقاق إلى SCHEDULED، وتربط الطلب إن وُجد. يظهر الموعد المؤكد مع المعلم والمدة. لا حجز رصيد مدفوع |
-| SCHEDULED ← وقت/معلم جديد | الموظف يعدّل نفس الموعد بعد إعادة فحص التعارضات. المعلم يطلب تغييرًا فقط | الاستحقاق نفسه، وسجل من غيّر ومتى. حدّث المستلمين والتذكيرات وألغِ القديمة. يرى كل مشارك التفاصيل الحالية فقط |
-| SCHEDULED ← إلغاء | الموظف يؤكد الحصة والطفل والسبب. امنع إلغاء حصة ذات تقرير تمت تسويته | الواقعة CANCELLED، الاستحقاق AVAILABLE، والسجل القديم محفوظ. تظهر إعادة الحجز. لا تعويض مدفوع ولا رسالة «عاد رصيد الباقة» |
-| انتهاء الوقت ← تقرير | المعلم المعيّن بعد النهاية يقدّم تقريرًا لكل طالب. الموظف يعيد التقرير بسبب أو يوافق عليه. المسودة خاصة بالمعلم | «بانتظار التقرير/المراجعة» حالة عرض مشتقة. عند الإعادة يستطيع المعلم التعديل وإعادة التقديم. انتهاء الوقت أو فتح Zoom لا يثبت حضورًا |
-| موافقة ← COMPLETED أو REVIEW_REQUIRED | قرار Admin/Supervisor على التقرير يسجل الحضور الصريح. الحضور يكمل الواقعة والاستحقاق. غياب الطالب يحيلهما للمراجعة | قرار الغياب منفصل عن موافقة التقرير. اعرض الأدلة للموظف. لا عقوبة تلقائية، ولا وعد بفرصة بديلة |
-| REVIEW_REQUIRED ← CLOSED | Admin/Supervisor يغلق بسبب؛ إضافة فرصة تتطلب Admin وسببًا. المشرف يحيل طلب الاستثناء للإدارة | احتفظ بالواقعة الغائبة. عند الموافقة على استثناء أغلِق القديم وأنشئ استحقاقًا مستقلًا AVAILABLE في معاملة واحدة. اشتق حالة «اتُخذ قرار» من قرار الاستحقاق حتى لا تعاود الواقعة الظهور في الطابور |
-| أول اشتراك مدفوع ← تحويل مؤكد | webhook موثّق أو تأكيد Admin الصريح للدليل اليدوي عبر مسار التسوية الحالي. تحقق من الطالب والأكاديمية ونوع العملية وأسبقية الدفع | تحويل واحد للطالب والفاتورة مع الوقت. فتح صفحة الدفع، العودة من البوابة، رفع إيصال، أو إكمال التجربة لا يغيّر الحالة. لا تُنشئ التجربة فاتورة أو اشتراكًا |
+| Home screen, top to bottom | Primary action and scope |
+|---|---|
+| Guardian: child selector → trial state → preferred/confirmed time → next class → homework and credits | Request/book for selected child, initiate new-child intake, join within the authorized window. Check family ownership on every read, write and deep link. Only the authorized payer sees payments. |
+| Student: trial state or eligibility reason → next action → teacher/time/duration → homework and remaining credits | Request and join for self. A student with a guardian receives no invoice/price fields or links. |
+| Supervisor: nearest class missing a link → booking/change queue → overdue reports → absence reviews → session history | Schedule, edit, cancel, review, close or refer an exception. Exclude financial fields, payment-derived conversions and financial error details from serialized responses and history. |
+| Admin: actionable queues → searchable student eligibility/history → scheduling and decisions → delivery failures → financial follow-up | Grant from Student Management, record exception reason, schedule directly, resolve identity, review evidence, follow invoice/renewal/payout links. Display low credits at two or fewer; overdue requires an approved due date and unpaid status. |
+| Teacher: next class/timezone → join and approved homework → missing/returned reports → saved drafts → change requests → own earnings | Teacher requests a change; staff decide. Server-side drafts recover on a second device with ownership/version checks. Separate pending estimate, credited earnings and actual payouts. |
 
-**عقد التزامن المقترح.** الفهرسان الجزئيان الحاليان يقيّدان الطلب المعلّق والواقعة المجدولة لكل استحقاق. قاعدة المنتج تخص الطالب وقد يملك أكثر من استحقاق. وحّد ترتيب قفل سجل الطالب داخل معاملات الطلب والمنح والجدولة المباشرة وتغيير الحالة، وأعد قراءة كل الفرص النشطة بعد القفل. شمل مسار الدفع في اختبار سباق الأهلية. أعد النتيجة القائمة عند إعادة نفس العملية المعروفة، أو تعارضًا مترجمًا عند اختلاف القصد. عند غموض إعادة إرسال منح استثنائي لا تساوِ بين عمليتين مستقلتين لهما نفس نص السبب؛ استعمل معرّف عملية ثابتًا لكل تأكيد مستخدم. افحص الفهارس على PostgreSQL قبل اقتراح أي قيد إضافي.
+Reuse POST /api/trials, POST /api/admin/trials (GRANT, GRANT_ADDITIONAL, SCHEDULE), request schedule/review routes, PATCH /api/sessions/[id], report review and entitlement disposition. Validate role, academy, ownership, origin, inputs and source state on the server. Implement and persist any missing approved escalation before showing its action. Search across pages on the server. Restore focus after dialogs, announce errors, keep entered values and distinguish loading, empty, forbidden and retry states. Show times in the viewer's IANA timezone. Record who changed links without storing the secret link in history.
 
-**عقد الأجر.** حافظ على مسار التقرير المعتمد ومعاملته الواحدة للحضور، وحالة التقرير، وسجل التجربة وأجر المعلم. تُحتسب الدقائق وفق المدة المعتمدة، بسعر المعلم الفعّال عند بداية الحصة أو السعر الافتراضي الفعّال حسب تاريخ السياسة. العودة للافتراضي قرار مؤرّخ. خزّن لقطة السعر والعملة بوحدات نقدية صغرى، وائتمانًا واحدًا لكل حصة حتى مع عدة تقارير. عند غياب سعر صالح تتراجع المعاملة ويظل التقرير قابلًا لإعادة المحاولة. يضبط Admin السعر والتاريخ صراحة؛ المشرف يرى طلب تدخل الإدارة فقط. حافظ على قواعد الحضور والأجر القائمة، والدفعات والقيود التاريخية؛ لا حوافز ولا overtime ولا إعادة حساب ولا خصم حصص مدفوعة للتجربة.
+## Error recovery
 
-## ٣. الصلاحيات والإجراءات التنفيذية
+The panel historically requested trialManagementUI.requestFailed while the dictionaries contained trial.requestFailed. Exercise the precise namespace on both success and failure branches. Inspect error.code before choosing localized copy. Verify HTTP 409 with an actual conflicting schedule; the historic report alone does not establish its cause.
 
-| الدور | مكان العمل والإجراءات | قيد يطبّق في الخادم |
-|---|---|---|
-| Admin | الطلاب ← ملف الطالب ← «منح حصة تجريبية» مع بيان الأهلية. عند عدم الأهلية/فرصة إضافية يظهر سبب إلزامي. الطلبات العامة ← تحقق ثم اعتماد. التجارب ← تصفية وبحث، جدولة مباشرة أو من طلب، رفض، تعديل، إلغاء، مراجعة التقرير، قرار الغياب، سجل الرسائل وإعادة المحاولة المسموحة. روابط المتابعة المالية إلى الفاتورة/الرواتب القائمة | داخل الأكاديمية. كل عملية حساسة لها فاعل وهدف ونتيجة. تأكيد الدفع اليدوي فقط داخل مسار الفواتير المحمي، بلا زر «اعتبره متحوّلًا» |
-| Supervisor | العمليات ← التجارب ← جدولة وتعديل وإلغاء ورفض ومراجعة تقرير وإغلاق غياب. إحالة استثناء إلى Admin. فتح عنصر ناقص الرابط وتحديثه وفق صلاحية المسار | إسقاط حقول مسموحة صراحة في الصفحة والـAPI والبحث والسجل والرسائل. حجب التحويلات المبنية على الدفع والفواتير والأسعار وأرصدة الرواتب وأسباب مالية داخل الأخطاء. منع المنح والهوية وتأكيد الدفع حتى بطلب مباشر |
-| Teacher | يومي ← الحصة ← تحضير، دخول، طلب تغيير/مشكلة، تقرير وحفظ مسودة ومراجعة سبب الإعادة، ثم عرض أجره الخاص عبر مسار الرواتب | جلساته وطلابه المعيّنون فقط. لا اعتماد ذاتي أو تغيير الموعد بنفسه أو رؤية أسعار الطلاب |
-| Student | الرئيسية ← الحصة التجريبية ← اختيار وقت، متابعة القرار، دخول من المنصة، واجب/تقرير منشور وفق الصلاحية | ملفه فقط، والطالب المرتبط بولي أمر محجوب عن الفواتير والأسعار والدفع في البيانات والروابط |
-| Guardian | الرئيسية ← اختيار الطفل ← نفس رحلة الطالب، مع إجراء «طلب لطفل جديد» ومسار مالي لولي الأمر المخوّل | تحقق من علاقة الطفل بكل قراءة وكتابة ودخول ورابط. لا خلط للمواعيد أو الواجب أو الرصيد أو الدفع بين الإخوة |
+| Code or response | Recovery shown to the user |
+|---|---|
+| TEACHER_TIME_CONFLICT | Choose another teacher or time and keep other values. |
+| STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT | Choose a valid assignment or enter a reason only where authorized. |
+| TEACHER_SUBJECT_NOT_ASSIGNED / TEACHER_PENDING_APPROVAL | Refresh the list of approved teachers for the subject. |
+| TRIAL_REQUEST_CONFLICT / TRIAL_REQUEST_NOT_PENDING | Fetch the current request and display its pending or confirmed state. |
+| SESSION_HAS_SETTLED_REPORTS | Block cancellation and link authorized Admin to the established correction flow. |
+| Invalid time/link or 400 | Focus the invalid field. For 401 restore sign-in; for 403/404 show a privacy-safe unavailable state. |
+| Unknown error or interrupted response | Localized fallback, refresh persisted status before retry. Never show raw server exceptions. |
 
-**ربط الأزرار.** استخدم POST على `/api/trials` للطلب، وعلى `/api/admin/trials` للإجراءات GRANT وGRANT_ADDITIONAL وSCHEDULE، وعلى `/api/admin/trial-requests/[requestId]/{schedule,review}` للجدولة أو الرفض، وPATCH على `/api/sessions/[id]` للتعديل/الإلغاء. اعتماد/إرجاع التقرير عبر `/api/reports/[id]/review` وقرار الغياب عبر `/api/admin/trials/[entitlementId]/disposition`. افتح شاشة الهوية أو الرسائل أو الفاتورة المختصة عند الحاجة. أضف مسار إحالة/متابعة فقط إذا لم تغطّه وظيفة قائمة، مع حفظه وظهوره فعلًا عند الجهة التالية. كل نجاح يعيد جلب الحالة والعدادات. تحقّق من الدور والأكاديمية والملكية وحالة المصدر والمدخلات وأصل طلب الكتابة داخل المسار.
+## WhatsApp notification matrix
 
-## ٤. تصميم الشاشات من منظور المستخدم
+These bilingual drafts retain the existing wording for language review. Placeholder names in the draft represent localized render values; use shared named parameters in implementation. Format dates in the recipient's timezone. Links lead to authenticated platform views. Family means authorized student/linked guardian for that specific event. Acknowledge public unverified intake on screen. Route staff notifications to the authorized owner; confirm routing before activating a new staff broadcast.
 
-هذه مخططات ترتيب وقرارات تفاعل. استخدم مكونات النظام الحالية. السطر الأول هو أول محتوى على الهاتف. التبويبات تفتح بيانات حقيقية وتحتفظ بمرشح أو طفل محدد عند العودة.
-
-```text
-Admin       اليوم  [طلبات تنتظر القرار] [تقارير] [غياب] [رسائل فشلت]
-            بحث عن طالب ← بطاقة الهوية والأهلية ← منح / استثناء بسبب
-            طابور التجارب | الطالب، المفضل، المؤكد، الحالة، الإجراء التالي
-            تفاصيل الصف ← جدولة / تعديل / إلغاء / مراجعة ← سجل وأثر القرار
-            متابعة مالية ← تجديد، فاتورة مستحقة، مستحقات جاهزة للصرف
-
-Supervisor  العمليات اليوم ← أقرب حصة ينقصها رابط [إضافة الرابط]
-            طلبات التجربة [جدولة] | تغيير الموعد [بتّ] | تقارير متأخرة [فتح]
-            مراجعة الغياب [إغلاق / إحالة للإدارة] ← سجل الحصة التشغيلي
-
-Teacher     حصتي التالية | الطالب، المادة، التوقيت المحلي، آخر واجب معتمد [الدخول]
-            بعد الحصة [كتابة التقرير] | أعيد للمراجعة [عرض السبب والمتابعة]
-            مسودتي ← آخر حفظ | طلب تغيير/مشكلة ← رد الأكاديمية
-            أجري ← تقدير قيد الاعتماد / قيد معتمد / دفعة ← استفسار عن القيد
-
-Student     تجربتي ← حالتها أو سبب عدم الإتاحة ← الإجراء التالي
-            الموعد المؤكد والمعلم والمدة [الدخول عند فتح النافذة]
-            آخر واجب معتمد | حصصي المدفوعة المتبقية | متابعة بعد الحصة
-
-Guardian    [اختيار الطفل ▾] [طلب لطفل جديد]
-            تجربة الطفل المختار ← الوقت المفضّل / المؤكد ← طلب أو دخول
-            واجبه | رصيده | تقريره المتاح | الدفع المخوّل لهذا الطفل
-```
-
-اعرض التنبيه عند رصيد مدفوع ≤٢، وحدد «متأخرة» لفاتورة غير مدفوعة تجاوزت تاريخ استحقاق موجودًا وفق قاعدة معتمدة. افصل تقدير أجر المعلم عن الائتمان المسجل وعن المدفوع. احفظ مسودة المعلم على الخادم بملكية المعلم والطالب والحصة، مع وقت آخر حفظ، وحالة فشل واضحة، والتحقق من نسخة المسودة عند الحفظ من جهازين. لا تدخل المسودة طابور الاعتماد. اعرض حدث تغيير الرابط وفاعله من دون حفظ الرابط في السجل، وسمّ التاريخ غير المسجل «غير متاح».
-
-لكل شاشة حالات تحميل وفراغ وفشل وإعادة محاولة. عند عدم وجود طلبات اعرض «لا توجد طلبات تنتظر الجدولة» وأبقِ البحث وجدولة طالب مؤهل متاحين للموظف. على الهاتف استخدم بطاقات ذات إجراء أساسي واحد وتفاصيل قابلة للفتح. عرّف حالة الدخول قبل النافذة وداخلها وبعدها وبغياب الرابط. استخدم نهاية فعلية للصفحات وفلترة على الخادم؛ لا تعرض «لا توجد نتائج» بناءً على أول ١٠٠ صف. احتفظ بالتركيز بعد إغلاق الحوار، وأعلن الخطأ لقارئ الشاشة، واعرض الحالة بالنص في RTL/LTR حتى مع تعطيل الألوان.
-
-## ٥. مصفوفة واتساب ونصوص أولية
-
-المصفوفة تصميم مستهدف للمراجعة اللغوية. «الأسرة» تعني الطالب المعني وولي أمره المرتبط والمخوّل وفق نوع الحدث؛ إقرار استلام الطلب يذهب إلى مقدّمه فقط. رسائل الموظفين تذهب لصاحب المهمة المخوّل وفق توزيع الأكاديمية. إن لم توجد جهة معيّنة، تظهر المهمة في الطابور ويُتفق على وجهة التنبيه قبل تفعيله. نص الدفع محصور في صاحب صلاحية الدفع. لا ترسل تفاصيل إلى رقم طلب عام غير متحقق منه. أعطِ المتقدم إقرار الاستلام على الشاشة، وأبقِ مراجعة الهوية داخل المنصة.
-
-في النصوص، {موعد}/{when} هو التاريخ والساعة مع المنطقة المحلية، و{طفل}/{learner} اسم عرض مختصر للمستلم المخوّل، و{رابط}/{link} رابط منصة يتطلب تسجيل الدخول ويفحص الصلاحية عند الفتح. اختر لغة المستلم المخزنة. عندما يُخاطَب الطالب مباشرة يمكن استعمال «حصتك» و“your trial”.
-
-| الحدث والتوقيت | المستلم | العربية | English |
+| Committed event | Recipient | Arabic draft | English draft |
 |---|---|---|---|
-| استلام طلب مسجل، بعد الحفظ | مقدم الطلب | استلمنا طلب الحصة التجريبية لـ{طفل}. الوقت المقترح {موعد}. سنرسل الموعد بعد التأكيد. | We received the trial request for {learner}. Your preferred time is {when}. We’ll confirm the booking separately. |
-| طلب ينتظر قرارًا | الموظف المسؤول | طلب تجربة جديد بانتظار الجدولة. راجع الوقت المقترح من قائمة الطلبات: {رابط} | A trial request is ready to schedule. Review the preferred time in your queue: {link} |
-| تعارض هوية يحتاج مراجعة | Admin المخوّل | طلب تسجيل يحتاج إلى مراجعة الهوية قبل الاعتماد: {رابط} | An application needs identity review before approval: {link} |
-| رفض الطلب بعد القرار | مقدم الطلب | لم نتمكن من تأكيد الوقت المطلوب. يمكنك اختيار وقت آخر من حسابك: {رابط} | We couldn’t confirm the requested time. Choose another time in your account: {link} |
-| تأكيد موعد من طلب أو مباشرة | الأسرة | تأكدت الحصة التجريبية لـ{طفل} يوم {موعد} ومدتها {دقائق} دقيقة. تفاصيل المعلم والدخول: {رابط} | The trial for {learner} is confirmed for {when}, for {minutes} minutes. See your teacher and joining details: {link} |
-| إسناد حصة مؤكدة | المعلم المعيّن | لديك حصة تجريبية في {المادة} يوم {موعد} لمدة {دقائق} دقيقة. افتح تفاصيل الحصة: {رابط} | You’re teaching a {minutes}-minute {subject} trial on {when}. Open the class details: {link} |
-| تعديل بعد التأكيد | المشاركون الحاليون | تغيّرت تفاصيل الحصة التجريبية. الموعد الحالي {موعد}. راجع التفاصيل قبل الدخول: {رابط} | Your trial details changed. The current time is {when}. Check the updated class before joining: {link} |
-| سحب الإسناد | المعلم السابق فقط | أُزيلت الحصة التجريبية بتاريخ {موعد} من جدولك. راجع جدولك المحدّث: {رابط} | The trial on {when} was removed from your schedule. View your updated timetable: {link} |
-| إلغاء مؤكد | الأسرة / المعلم | أُلغيت الحصة التجريبية بتاريخ {موعد}. راجع جدولك: {رابط} | The trial on {when} was cancelled. View your updated schedule: {link} |
-| فتح نافذة الدخول، الوظيفة القائمة SESSION_REMINDER | الأسرة والمعلم | تبدأ الحصة التجريبية في {موعد}. يمكنك الآن فتح صفحة الدخول: {رابط} | Your trial starts at {when}. You can now open the join page: {link} |
-| بداية الحصة، الوظيفة القائمة SESSION_START | الأسرة والمعلم | حان موعد الحصة التجريبية. ادخل عبر المنصة: {رابط} | It’s time for your trial. Join through the platform: {link} |
-| نقص تقرير مستحق وفق توقيت التذكير القائم | المعلم | حصة {موعد} التجريبية تنتظر تقريرك. افتح النموذج: {رابط} | Your trial on {when} is awaiting its report. Open the form: {link} |
-| تقرير قُدّم / أُعيد | الموظف المراجع / المعلم على الترتيب | تقرير تجربة جاهز للمراجعة: {رابط} / أُعيد تقريرك للتعديل. افتح سبب الإعادة: {رابط} | A trial report is ready for review: {link} / Your report needs a revision. View the reviewer’s note: {link} |
-| إتمام معتمد | الأسرة | اكتملت الحصة التجريبية لـ{طفل}. راجع الخطوة التالية في حسابك: {رابط} | The trial for {learner} is complete. Your next step is in your account: {link} |
-| غياب سجله التقرير المعتمد | الموظف المسؤول / الأسرة | توجد حالة غياب تنتظر قرارك: {رابط} / تراجع الأكاديمية نتيجة الموعد التجريبي. يمكنك متابعة القرار في حسابك: {رابط} | A trial absence needs your decision: {link} / The academy is reviewing the trial outcome. Follow the decision in your account: {link} |
-| إغلاق بعد المراجعة / منح فرصة إضافية | الأسرة | أُغلقت هذه الفرصة بعد المراجعة. للتواصل مع الأكاديمية: {رابط} / أُتيحت فرصة تجريبية إضافية لـ{طفل}. اختر وقتًا مفضلًا: {رابط} | This opportunity was closed after review. Contact the academy: {link} / An additional trial is available for {learner}. Choose a preferred time: {link} |
-| إحالة استثناء / فشل رسالة يحتاج تدخّلًا | Admin المعني | طلب فرصة إضافية ينتظر قرارك: {رابط} / تعذّر تأكيد إرسال إشعار. راجع سجل الرسائل: {رابط} | An additional trial request needs your decision: {link} / A notification needs attention. Review its sending history: {link} |
-| أول اشتراك مؤكد الدفع | صاحب صلاحية الدفع فقط | تم تأكيد دفع الاشتراك الأول لـ{طفل}. تفاصيل الاشتراك في حسابك: {رابط} | Payment for the first subscription for {learner} has been confirmed. View the subscription in your account: {link} |
+| Request saved | Requester | استلمنا طلب الحصة التجريبية لـ{طفل}. الوقت المقترح {موعد}. سنرسل الموعد بعد التأكيد. | We received the trial request for {learner}. Your preferred time is {when}. We’ll confirm the booking separately. |
+| Request ready to schedule | Assigned staff | طلب تجربة جديد بانتظار الجدولة. راجع الوقت المقترح من قائمة الطلبات: {رابط} | A trial request is ready to schedule. Review the preferred time in your queue: {link} |
+| Identity review | Admin | طلب تسجيل يحتاج إلى مراجعة الهوية قبل الاعتماد: {رابط} | An application needs identity review before approval: {link} |
+| Request declined | Requester | لم نتمكن من تأكيد الوقت المطلوب. يمكنك اختيار وقت آخر من حسابك: {رابط} | We couldn’t confirm the requested time. Choose another time in your account: {link} |
+| Booking confirmed | Family | تأكدت الحصة التجريبية لـ{طفل} يوم {موعد} ومدتها {دقائق} دقيقة. تفاصيل المعلم والدخول: {رابط} | The trial for {learner} is confirmed for {when}, for {minutes} minutes. See your teacher and joining details: {link} |
+| Class assigned | Assigned teacher | لديك حصة تجريبية في {المادة} يوم {موعد} لمدة {دقائق} دقيقة. افتح تفاصيل الحصة: {رابط} | You’re teaching a {minutes}-minute {subject} trial on {when}. Open the class details: {link} |
+| Booking changed | Current participants | تغيّرت تفاصيل الحصة التجريبية. الموعد الحالي {موعد}. راجع التفاصيل قبل الدخول: {رابط} | Your trial details changed. The current time is {when}. Check the updated class before joining: {link} |
+| Assignment removed | Previous teacher | أُزيلت الحصة التجريبية بتاريخ {موعد} من جدولك. راجع جدولك المحدّث: {رابط} | The trial on {when} was removed from your schedule. View your updated timetable: {link} |
+| Class cancelled | Family and teacher | أُلغيت الحصة التجريبية بتاريخ {موعد}. راجع جدولك: {رابط} | The trial on {when} was cancelled. View your updated schedule: {link} |
+| SESSION_REMINDER at join-window opening | Family and teacher | تبدأ الحصة التجريبية في {موعد}. يمكنك الآن فتح صفحة الدخول: {رابط} | Your trial starts at {when}. You can now open the join page: {link} |
+| SESSION_START at scheduled start | Family and teacher | حان موعد الحصة التجريبية. ادخل عبر المنصة: {رابط} | It’s time for your trial. Join through the platform: {link} |
+| Missing report | Teacher | حصة {موعد} التجريبية تنتظر تقريرك. افتح النموذج: {رابط} | Your trial on {when} is awaiting its report. Open the form: {link} |
+| Report submitted / returned | Reviewer / teacher respectively | تقرير تجربة جاهز للمراجعة: {رابط} / أُعيد تقريرك للتعديل. افتح سبب الإعادة: {رابط} | A trial report is ready for review: {link} / Your report needs a revision. View the reviewer’s note: {link} |
+| Completion approved | Family | اكتملت الحصة التجريبية لـ{طفل}. راجع الخطوة التالية في حسابك: {رابط} | The trial for {learner} is complete. Your next step is in your account: {link} |
+| Approved absence | Responsible staff / family respectively | توجد حالة غياب تنتظر قرارك: {رابط} / تراجع الأكاديمية نتيجة الموعد التجريبي. يمكنك متابعة القرار في حسابك: {رابط} | A trial absence needs your decision: {link} / The academy is reviewing the trial outcome. Follow the decision in your account: {link} |
+| Opportunity closed / extra grant | Family | أُغلقت هذه الفرصة بعد المراجعة. للتواصل مع الأكاديمية: {رابط} / أُتيحت فرصة تجريبية إضافية لـ{طفل}. اختر وقتًا مفضلًا: {رابط} | This opportunity was closed after review. Contact the academy: {link} / An additional trial is available for {learner}. Choose a preferred time: {link} |
+| Exception escalation / uncertain delivery | Responsible Admin | طلب فرصة إضافية ينتظر قرارك: {رابط} / تعذّر تأكيد إرسال إشعار. راجع سجل الرسائل: {رابط} | An additional trial request needs your decision: {link} / A notification needs attention. Review its sending history: {link} |
+| First subscription payment verified | Authorized payer only | تم تأكيد دفع الاشتراك الأول لـ{طفل}. تفاصيل الاشتراك في حسابك: {رابط} | Payment for the first subscription for {learner} has been confirmed. View the subscription in your account: {link} |
 
-**عقد الإرسال المقترح**
+Create notification jobs in the domain transaction; send after commit using the existing worker and OpenWA interface. Prefer a variant of the existing session/report/payment event to a second producer. One extra-grant decision needs one family notice. Use the in-app queue for provider outages. Keep credentials, raw Zoom URLs, contact numbers and report text out of stored errors.
 
-1. اكتب حدث المجال ووظيفة NotificationJob داخل معاملة تغيير الحالة. فشل المعاملة يلغي الاثنين. الإرسال عمل منفصل بعد الالتزام، وفشله يُبقي الحجز/القرار سليمًا ومتاحًا داخل المنصة. لا تنشئ مزودًا أو طابورًا موازيًا.
-2. حدّد لكل صف منتجًا واحدًا. إن غطّاه إشعار الجلسة أو التقرير أو الدفع القائم فأضف تنويع النص للتجربة. مثال: تأكيد الدفع الحالي هو الرسالة الوحيدة عند التحويل. لا ترسل رسالتي «إغلاق» و«فرصة إضافية» للأسرة عند قرار منح واحد. عند تعطل واتساب نفسه استخدم طابور الإدارة داخل التطبيق لتفادي إرسال تنبيه فشل عن نفسه.
-3. مفتاح الحدث الجديد يربط الأكاديمية، هوية الانتقال الملتزم أو مراجعته، النوع والمستلم. احتفظ بفهرس dedupKey الفريد. المفاتيح الحالية للتذكير/البدء تعتمد على الجلسة والمستلم. حدّث الموعد للوظائف المعلّقة، واربط أي تذكير لنسخة موعد جديدة برقم تلك النسخة حتى عند إرسال القديمة. ألغِ الأعمال القديمة للتوقيت/المعلم السابق فقط، ولا تحرّك إشعار تعديل فوري مع تذكيرات الموعد. تكرار webhook أو الضغط أو إعادة تشغيل العامل لا ينتج وظيفة منطقية أخرى.
-4. أعد قراءة حالة الجلسة ونسخة الموعد وعلاقة المستلم ونشاط الحساب قبل الإرسال. لا ترسل تذكيرًا انتهت صلاحيته. مشاركة رقم هاتف بين حسابين ليست إثبات هوية؛ امنع دمج رسالتين لطفلين أو لدورين بنطاقي إفصاح مختلفين. عند الالتباس اكتفِ بتوجيه محايد للمنصة أو المتابعة الداخلية، ولا تكشف تفاصيل أحد الحسابين للآخر.
-5. اعرض الحالات الموثقة PENDING وPROCESSING وSENT وFAILED وCANCELLED. SENT تعني قبول المزود للإرسال فقط. اعرض تسليمًا/قراءة عند ورود دليل مطابق لمعرّف الرسالة وفق الحالات المدعومة، مع وقت آخر تحديث. عالج إيصالات مكررة أو متأخرة دون تراجع من حالة مؤكدة. غياب الإيصال يبقى «التسليم غير مؤكد».
-6. للعطل العابر استخدم سياسة العامل القائمة، حتى ٣ محاولات إجمالًا بفاصل دقيقتين ثم عشر دقائق. افصل انتظار الجاهزية عن محاولة فعلية. الخطأ الدائم يُعرض بإجراء تصحيح. الانقطاع بعد تسليم الطلب للمزوّد أو PROCESSING المتروك يحتمل الإرسال فعلًا؛ لا تعد تلقائيًا. راجع السجل وأظهر احتمال التكرار قبل إعادة يدوية مخوّلة ومدققة. ميّز ضمان وظيفة منطقية واحدة عن ضمان التسليم الخارجي.
-7. خزن معرفات الحدث والوظيفة والمحاولة والأوقات وسبب فشل منقّح. احجب كلمات المرور وأرقام الهاتف الكاملة ونصوص التقارير وروابط Zoom للمشاركين والمضيف من السجلات والرسائل. أدخل المعلم/الطالب عبر رابط المنصة ونافذة الدخول. اعرض نتيجة العملية في الحساب حتى عند غياب رقم صالح أو فشل المزود.
+Deduplicate by academy, stable event/revision, type and recipient. Update or cancel pending reminders on reschedule; version new reminders if the prior reminder was already sent. Recheck assignment, ownership, window, schedule version and cancellation just before sending. Shared phone numbers do not establish shared access. Expose PENDING, PROCESSING, SENT, FAILED and CANCELLED. Mark delivered/read only on matching provider evidence. Handle late and duplicate receipts monotonically. Follow the existing transient retry policy (up to three sends with two- and ten-minute delays); distinguish provider readiness, permanent failure and uncertain acceptance. Never silently retry an uncertain or interrupted send; allow an audited authorized decision after checking duplication risk.
 
-## ٦. عقد الأخطاء، بدءًا من 409
+## Verification and conditional release
 
-استخدم `error.code` لتحديد النص والإجراء، وحالة HTTP لتحديد السلوك العام. أبقِ مدخلات الحوار بعد الخطأ، وضع التركيز على الحقل القابل للإصلاح. اربط fallback الموجود في `trial.requestFailed` بمترجم النطاق الصحيح أو أضف المفتاح في نطاق الإدارة للغتين. اختبر كل مفاتيح الفروع المستعملة فعليًا، إذ إن تطابق ملفي اللغات وحده يمر حتى لو غاب المفتاح من كليهما.
-
-| الحالة / مثال من المصدر | العربية / English | سلوك الواجهة |
-|---|---|---|
-| 409 TEACHER_TIME_CONFLICT | لدى المعلم حصة في هذا الوقت. / The teacher has another class at that time. | اختيار وقت أو معلم آخر، بلا تجاوز للتعارض |
-| 409 STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT | الطالب غير مسند لهذا المعلم في المادة المحددة. / This student isn’t assigned to this teacher for this subject. | تغيير الاختيار أو تقديم سبب التجاوز حين يسمح المسار؛ لا تطبق الاستثناء على أي كود آخر |
-| TEACHER_SUBJECT_NOT_ASSIGNED أو TEACHER_PENDING_APPROVAL | اختر معلمًا معتمدًا لهذه المادة. / Choose an approved teacher assigned to this subject. | تحديث قائمة المعلمين/المواد |
-| 409 TRIAL_REQUEST_CONFLICT أو TRIAL_REQUEST_NOT_PENDING | تغيّرت حالة الطلب. راجع آخر تحديث. / The request has changed. Review its latest status. | أعد الجلب وأظهر الحجز القائم قبل إعادة المحاولة. عند طلب أسري مكرر اعرض «يوجد طلب قيد المراجعة» |
-| 409 SESSION_HAS_SETTLED_REPORTS | تم اعتماد تقرير الحصة. راجع سجلها قبل اتخاذ إجراء. / This class has an approved report. Review its history. | امنع الإلغاء. وجّه Admin للمسار المعتمد للتصحيح |
-| زمن/رابط غير صالح أو 400 VALIDATION_ERROR | راجع الموعد ورابط Zoom. / Check the time and Zoom link. | بيّن الحقل المحدد وقاعدة التحقق ولو جاء الخطأ بصيغة 409 |
-| 401 / 403 / 404 | سجّل الدخول مجددًا / الإجراء غير متاح لحسابك / العنصر غير متاح. / Sign in again / This action is unavailable to your account / This item is unavailable. | حافظ على الخصوصية، وأعد فتح العنصر من طابور مخوّل |
-| كود غير معروف أو فشل شبكة | تعذّر إتمام الطلب. حدّث الحالة قبل المحاولة مجددًا. / We couldn’t confirm the result. Refresh the status before trying again. | رابط تحديث، ومعرّف تتبع منقّح إن توفر. لا تعرض استثناء الخادم أو تترجم كل 409 إلى تعارض وقت |
-
-## ٧. ترتيب التنفيذ وبوابات القبول
-
-| الأولوية والترتيب | حزمة التنفيذ وموضعها | شرط الانتقال للمرحلة التالية |
-|---|---|---|
-| P0 • ١. خط أساس قابل للتكرار | ثبّت بصمة الفرع والتعديلات، وقارن آخر تنفيذ بالخطة السابقة. حضّر بيئة القسم ٨. أضف اختبار فشل لفرع 409 في `tests/trial-admin-management.test.tsx` ثم أصلح مفاتيح لوحة الإدارة ومحوّل الأخطاء | رسالتان صحيحتان عربي/إنجليزي من الجدولة المباشرة ومن الطلب. لا MISSING_MESSAGE، وتظل قاعدة التعارض فعالة |
-| P0 • ٢. الهوية والأهلية | أكمل حالتي الطالب السابق والطفل الجديد عبر التطبيق والمراجعة وprovisioning. اربط تمييز الآلي والاستثنائي بملف الطالب. نفّذ اختبارات `tests/trial-{eligibility,entitlement,booking}.test.ts` مع اختبارات سباق فعلية | ملف واحد عند الربط المؤكد، فرصة آلية واحدة لكل طالب مؤهل، استثناء بسبب، طلب نشط واحد حتى مع فرصتين |
-| P0 • ٣. التشغيل والتسوية | أتمّ دورة الطلب والجدولة المباشرة والإلغاء والمراجعة والغياب في لوحة الموظف وبطاقات الأدوار. نفّذ اختبارات المعاملات على scheduling وsettlement وrecord-conversion، وجرد بيانات المشرف على الخادم | الموظف يستطيع إنهاء كل مهمة من القوائم، الطالب يعيد الحجز بعد الإلغاء، والغائب يتلقى قرارًا. الأجر والتحويل وقيود الرصيد تحقق شروط القسم ٨ |
-| P1 • ٤. اتصال موثوق | طابق كل صف في المصفوفة مع المنتج والمستلم والقالب الموجودين، وثبّت المفقود في `lib/notifications` و`lib/worker/notifications.ts` وسجل أحداث التجربة. راجع قوالب أدوار الأسرة ووجهة الموظفين قبل التفعيل | عند replay أو reschedule يطابق عدد الوظائف والمستلمين النسخة الصحيحة، وفشل الإرسال يظهر في المنصة. عيّن حالة قبول لكل صف ولكل لغة |
-| P1 • ٥. لوحات الأدوار | بعد اجتياز مسار التجربة، ابنِ Daily Operations للمشرف ثم Admin ثم My Day للمعلم ثم Next steps للطالب/ولي الأمر، مستعملًا صفحات الدور و`lib/dashboard` وdashboard-shell. أضف تاريخ الحصة، المسودات، والمتابعة المالية المصرح بها على شرائح مستقلة | المستخدم يبدأ من الرئيسية ويُتم الإجراء ثم يرى تغيّر الحالة بعد التحديث. اختبارات صلاحية وRTL/هاتف لكل شريحة. أي وظيفة مؤجلة تُذكر باسمها ولا تُعرض كزر عامل |
-| P1 • ٦. التحقق وتسليم الأدلة | نفّذ مصفوفة القسم ٨ بتغيير الحالة من الواجهة، وراجع SQL وأدلة المتصفح وسجل نتائج كل متطلبات القبول. حدّث السياق المشترك عند التنفيذ ليطابق المشاهدة | لا تُعتمد الشريحة مع اختبار أساسي محجوب. يحدد السجل السيناريو المتعطل وسببه والمتطلب المتأثر |
-
-## ٨. بروتوكول الاختبار والأدلة المطلوبة
-
-- [ ] **عزل حقيقي أولًا.** قاعدة PostgreSQL محلية مؤقتة مخصصة للاختبار، ببيانات اصطناعية، مع DATABASE_URL وDIRECT_URL صريحين للخادم والعامل وأداة الترحيل. ارفض أي عنوان خارج قائمة البيئة المعزولة، وتحقق من اسم القاعدة والهوية الفعلية. افحص `playwright.dashboard.config.ts` كقاعدة محتملة؛ تأكد من عدم تحميل .env الحقيقي أو تشغيل OpenWA أو دفع خارجي. استخدم بديل مزود داخل الاختبار فقط. لا تستعمل بيانات إنتاج أو أسرار حقيقية.
-- [ ] **الترحيل والبيانات السابقة.** اختبر على قاعدة فارغة وعلى نسخة اصطناعية عند الإصدار السابق فيها طلاب قدامى، سياسات أسعار متعاقبة، تقارير معتمدة ودفعات. طبّق تسلسل migrations داخل العزل وافحص foreign keys والفهارس الجزئية والفريدة والقيود وسلامة السجلات قبل/بعد. طابق schema وClient المولّد وكتالوج PostgreSQL خصوصًا `TrialEvent.eventType @map("event_type")` وفهارس/مفاتيح الرواتب. لا تعديل لترحيل سبق تطبيقه أو إسقاط قيد لتجميل الفروق.
-- [ ] **الهوية والخصوصية.** متقدم جديد؛ Student مسجل برقم مطابق؛ هاتف وبريد يطابقان شخصين؛ ولي أمر مسجل لطفل جديد؛ أسرة بطفلين وGuardian آخر. اختبر قرار الربط المسبب ورفض هدف بدور خاطئ أو خارج الأكاديمية، وألا تؤدي إعادة الاعتماد إلى حساب آخر أو استبدال بيانات. جرّب الروابط وطلبات API لكل دور بما فيها تبديل childId وsessionId. افحص JSON وبيانات الصفحة المرسلة للمتصفح للمشرف وللطالب ذي الوصي.
-- [ ] **الأهلية والسباقات.** طالب قديم مؤهل، طالب جديد، مدفوع سابقًا برصيد صفر، حصة مدفوعة سابقة، تجربة سابقة، وفرصة استثنائية. استخدم اتصالين فعليين متزامنين لعرض/منح وطلب/طلب وجدولة/جدولة وجدولة مباشرة/طلب، ومنح مقابل طلب قائم. جرّب الدفع بعد عرض الأهلية. عدّ الصفوف والأحداث بعد كل سباق، ثم أعد نفس العملية بمفتاحها. لا تكتفِ بنتيجة HTTP.
-- [ ] **الجدولة.** قارن الوقت المفضّل بالمؤكد عبر منطقتين وتاريخ يمر بتغير التوقيت الصيفي. أظهر الغموض/الوقت غير الموجود قبل التأكيد. اختبر مدة غير صالحة، معلمًا متعارضًا، استثناء إسناد بسبب، تحديث رابط فقط، تبديل المعلم، وإلغاء ثم إعادة حجز بنفس الاستحقاق. تحقق من منع الوصول لرابط المضيف ومن نافذة الدخول وتخطي تذكير ملغى.
-- [ ] **الحضور والأجر والتحويل.** قبل الموافقة عدد قيود الأجر الجديدة صفر. بعد اعتماد صالح مرة أو مرتين بالتوازي يوجد ائتمان واحد للحصة وصفر خصم/حجز مدفوع للتجربة. جرّب إعادة التقرير، الغياب ثم الإغلاق أو استثناء، ومجموعة لها تقريران. افحص سعرًا مخصصًا ثم الرجوع للافتراضي بتاريخ فعّال، وسعرًا ناقصًا يترك التقرير قابلًا للمحاولة من دون أي آثار جزئية. اختبر حصة مدفوعة عادية كمرجع. عند تعطل متعمّد وسط المعاملة لا تبقى أحداث أو دفعات جزئية. توقيع دفع غير صالح، عودة متصفح، إثبات غير معتمد أو دفعة فاشلة = صفر تحويل؛ أول تأكيد صالح أو تأكيد يدوي مدقق = واحد. أعد الحدث ونافسه بتأكيد آخر، وتحقق من سلامة التسوية الأصلية عند الفاتورة التالية.
-- [ ] **الرسائل.** لكل صف في المصفوفة اختبر المستلم المسموح والممنوع، اللغتين، التوقيت والمفتاح، ومحتوى الرابط. اختبر طفلين على رقم مشترك، إعادة تشغيل عاملين، تعديل الموعد قبل/بعد إرسال تذكير، إلغاء أثناء المعالجة، رفض دائم، عطل عابر، قبول مجهول وإيصالات معكوسة الترتيب. تحقق من السجل المنقّح ومن نجاح عملية الحجز عند فشل المزود.
-- [ ] **متصفح حقيقي متصل بقاعدة الاختبار.** Playwright مع خمس جلسات دخول منفصلة للأدوار، بالعربية RTL والإنجليزية LTR، عرض هاتف 390px وسطح مكتب 1440px، ووضع فاتح/داكن. ابدأ من التنقل المعتاد. اطلب لطفل، جدوِل كمشرف، تابع كطالب، قدّم كمعلم، اعتمد كموظف ثم اختبر الاستثناء والدفع بدوريهما. كرّر فرع الحجز المباشر ومعالجة 409 حقيقي بتعارض وقت مُحضّر. افحص reload/back وتبديل الطفل ولوحة المفاتيح ورسائل الخطأ وعدم قص الأزرار أو تسرب بيانات. للمسودة استأنف من جهاز/سياق ثانٍ. اربط كل انتقال بحالة UI وصف DB أو حدث مسجل.
-- [ ] **فحوص المشروع.** داخل البيئة المعزولة نفّذ `npm test -- --runInBand`، `npm run typecheck`، ESLint للملفات المتأثرة، `npx prisma validate`، `npm run db:generate`، فحص نطاقات الترجمة والقيم المتغيرة، `npm run build`، و`git diff --check`. سجّل الأمر والنسخة والنتيجة وتاريخ التشغيل، مع لقطات شاشة وأثر Playwright منقّح وعينات عدّ مقارنة بلا معلومات شخصية. المرور بالمحاكاة وحدها لا يغلق بند PostgreSQL أو المتصفح.
-
-## ٩. استراتيجية إصدار مشروطة
-
-1. **قبل أي إصدار مستقبلي:** راجع الفرق عن النسخة المقصودة للإصدار واعزل التعديلات غير المتعلقة بهذه الميزة. افحص الحاجة الفعلية إلى تغيير schema. إذا احتاجت الإحالة أو منع التكرار أو المسودات إلى تخزين إضافي، راجع SQL إضافيًا ومتوافقًا مع الإصدار السابق، ثم اختبر ترقية بيانات قديمة اصطناعية وإعادة تشغيل عامل أقدم. لا bulk backfill لاستحقاقات الطلاب.
-2. **بروفة معزولة:** فعّل الشرائح بالترتيب، واستخدم عامل رسائل اختباريًا. قارن الطوابير والسجلات المالية قبل البروفة وبعدها وجرّب إيقاف توليد أحداث واتساب الجديدة مع استمرار الحجز. تحقّق من توافق إصدار العامل مع أنواع الوظائف الجديدة قبل تشغيل المنتج الذي ينشئها.
-3. **قرار المالك:** سلّم أدلة القبول وأوجه الفشل المفتوحة وتبعيات التطبيق والعامل والترحيلات. عند غياب PostgreSQL أو المتصفح الآمن أو عدم حسم مستلم موظف، يظل البند المعني مفتوحًا. أي تطبيق إنتاجي أو ترحيل أو push أو نشر للتطبيق/العامل يحتاج تفويضًا مستقلًا.
-4. **عند تفويض إصدار لاحق:** قدّم توافق القراءة أولًا ثم المنتج والعامل المتوافقين، وفعّل الرسائل الجديدة تدريجيًا بعد التحقق من التوجيه. راقب أعمار الطلبات المعلّقة، تعارضات الجدولة حسب الكود، محاولات إرسال قديمة/مكررة، الفشل غير المحسوم، وفروق قيود الأجر والرصيد. قارن بخط أساس معلوم واعرض البسط والمقام وفترة القياس. لا تحدد عتبات أداء أو أهداف تحويل من غير قياس وقرار.
-5. **الرجوع الآمن:** عند كشف بيانات أو تكرار مالي أو إرسال لمستلم خاطئ، أوقف المسار المتأثر وتوليد رسائله، واحفظ الأدلة المنقّحة وصالح حالة الوظائف المقبولة لدى المزود قبل الاستئناف. أعد نسخة تطبيق/عامل متوافقة مع البيانات المضافة بعد اختبارها في البروفة. صحّح ماليًا عبر قيود تعويضية معتمدة فقط. حافظ على التقارير والدفعات والأحداث والترحيلات المطبقة.
-
-**حدّ الإنجاز لهذه الوثيقة:** الخطة مبنية على قراءة المصدر. نتائج PostgreSQL والمتصفح والتسليم الحقيقي وإثبات عدم التكرار المالي تخص التنفيذ اللاحق. لم يُشغَّل التطبيق أو تُرسل رسالة أو يُطبَّق ترحيل لإعداد الخطة.
+- Use loopback-only disposable PostgreSQL, synthetic data, explicit DATABASE_URL and DIRECT_URL, a test-only provider and no real credentials. Inspect the Playwright configuration before starting servers. Test fresh migration history and upgrade from an older synthetic dataset. Compare generated Prisma Client, schema, catalog, partial indexes, payroll keys and TrialEvent.eventType → event_type. Preserve applied migrations.
+- Run simultaneous independent transactions for request/request, schedule/schedule, grant/retry, request/direct schedule and payment/eligibility. Check row counts, ownership, events and no partial writes. Cover paid history, zero credits, two siblings, shared contact details, cross-academy denial and a new child under an existing guardian.
+- Test settled and returned reports, absent/closed and extra-grant paths, effective rate changes, missing-rate rollback, multiple group reports, paid-session control and duplicate payment notifications. A failed payment or invalid signature creates zero conversions. Review finance-free network responses as Supervisor and guarded Student.
+- Test schedule changes before/after reminder dispatch, teacher reassignment, cancellation during processing, multiple workers, invalid recipient, transient failure and uncertain acceptance. Check content, language, links, number of jobs and redaction.
+- In a real browser verify both locales, light/dark, keyboard/focus, touch actions, mobile overflow, refresh/back, offline/error recovery, two-device drafts and local-time boundaries including ambiguous/nonexistent times. Record each transition against the matching database record. Run relevant tests, full Jest, typecheck, lint, Prisma validation/generation, build, translation usage/parity and git diff --check in isolation.
+- Record revision, command, fixtures and redacted evidence per phase. For future separately authorized release, rehearse additive migration and rollback compatibility, stage worker support before new job producers and monitor failures and queue age. On disclosure, duplicate financial records or misdelivery, stop the affected producer, retain evidence and reconcile accepted sends. Use authorized compensating ledger entries. Local implementation excludes production DB access, deployment, push, live sends and ad spend.

@@ -14,6 +14,7 @@ test("the login page can validate a forced-change session against the database",
 
 test.each([
   ["SUPERVISOR", "/ar/admin/users", 200],
+  ["SUPERVISOR", "/ar/admin/trials", 200],
   ["ADMIN", "/en/admin/users", 200],
   ["TEACHER", "/en/admin/users", 307],
   ["SUPERVISOR", "/ar/admin/applications", 307],

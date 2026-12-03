@@ -1,0 +1,36 @@
+warning: in the working copy of 'docs/context/CURRENT_STATE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/context/HANDOFF.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/specs/PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/specs/phase-free-trial-experience-and-acquisition.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/superpowers/plans/2026-12-01-free-trial-experience.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/superpowers/plans/2026-12-02-google-acquisition.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/superpowers/specs/2026-12-02-google-acquisition.md', LF will be replaced by CRLF the next time Git touches it
+ docs/context/CURRENT_STATE.md                      |  18 [32m++[m
+ docs/context/HANDOFF.md                            |  18 [32m+[m[31m-[m
+ docs/context/README.md                             |   2 [32m+[m
+ docs/specs/PROGRESS.md                             |   4 [32m+[m
+ .../phase-free-trial-experience-and-acquisition.md |  64 [32m++++[m[31m--[m
+ .../plans/2026-12-01-free-trial-experience.md      | 228 [32m+++++++[m[31m--------------[m
+ .../plans/2026-12-02-google-acquisition.md         |  15 [32m+[m[31m-[m
+ .../specs/2026-12-02-google-acquisition.md         |  42 [32m++[m[31m--[m
+ webapp/.gitignore                                  |   2 [32m+[m
+ .../app/[locale]/admin/trial-management-panel.tsx  |  19 [32m+[m[31m-[m
+ webapp/app/[locale]/admin/trials/page.tsx          |   9 [32m+[m[31m-[m
+ .../change-password/change-password-form.tsx       |   6 [32m+[m[31m-[m
+ webapp/app/[locale]/change-password/page.tsx       |  10 [32m+[m[31m-[m
+ webapp/app/[locale]/guardian/page.tsx              |  37 [32m++[m[31m--[m
+ webapp/app/[locale]/login/login-form.tsx           |   3 [32m+[m[31m-[m
+ webapp/app/[locale]/login/page.tsx                 |   4 [32m+[m[31m-[m
+ .../app/_components/trials/trial-workflow-card.tsx |  18 [32m+[m[31m-[m
+ webapp/app/api/admin/trials/route.ts               |   7 [32m+[m[31m-[m
+ webapp/jest.setup.js                               |   5 [32m+[m[31m-[m
+ webapp/lib/auth/callback-url.ts                    |   8 [32m+[m
+ webapp/lib/messaging/openwa-provider.ts            |   7 [32m+[m[31m-[m
+ webapp/lib/notifications/inbox.ts                  |  26 [32m+[m[31m--[m
+ webapp/lib/trials/dashboard.ts                     |  10 [32m+[m[31m-[m
+ webapp/lib/worker/notifications.ts                 |  13 [32m+[m[31m-[m
+ webapp/messages/ar.json                            |   6 [32m+[m
+ webapp/messages/en.json                            |   5 [32m+[m
+ webapp/proxy.ts                                    |  10 [32m+[m[31m-[m
+ webapp/tests/session-login-proxy.test.ts           |   1 [32m+[m
+ 28 files changed, 314 insertions(+), 283 deletions(-)

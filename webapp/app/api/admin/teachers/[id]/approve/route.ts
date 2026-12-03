@@ -31,8 +31,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "The optional custom rate is invalid.");
   const teacher = await prisma.teacher.findFirst({
     where: { id, academyId: user.academyId },
-    select: { id: true, approvalStatus: true, user: { select: { id: true, username: true, phone: true } } },
-  });
+select: {
+  id: true,
+  approvalStatus: true,
+  user: {
+    select: {
+      id: true,
+      username: true,
+      phone: true,
+      displayName: true,
+      preferredLanguage: true,
+    },
+  },
+},  });
   if (!teacher) return errorResponse(404, "NOT_FOUND", "Teacher was not found.");
   if (teacher.approvalStatus !== "PENDING") return errorResponse(409, "NOT_PENDING", "This teacher is already approved.");
 
@@ -68,10 +79,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // recorded without the password and never rolls back the approval.
   try {
     const academyName = (await prisma.academy.findUnique({ where: { id: user.academyId }, select: { name: true } }))?.name;
-    const result = await getMessagingProvider().sendCredentials(
-      { userId: teacher.user.id, phone: teacher.user.phone },
-      { username: teacher.user.username, tempPassword, academyName },
-    );
+ const result = await getMessagingProvider().sendCredentials(
+  {
+    userId: teacher.user.id,
+    phone: teacher.user.phone,
+    displayName: teacher.user.displayName,
+    preferredLanguage: teacher.user.preferredLanguage,
+    role: "TEACHER",
+  },
+  {
+    username: teacher.user.username,
+    tempPassword,
+    academyName,
+  },
+);
     if (!result.ok) {
       await prisma.notificationJob.createMany({
         data: [{ academyId: user.academyId, recipientUserId: teacher.user.id, kind: "CREDENTIALS", dedupKey: `CREDENTIALS:${teacher.user.id}:teacher-approval`, scheduledFor: now, status: "FAILED", lastError: result.error ?? "Messaging provider failed." }],

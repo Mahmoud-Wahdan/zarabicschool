@@ -2,7 +2,9 @@ import { getMessagingProvider } from "../messaging/provider";
 import { prisma } from "../prisma";
 import { platformUrl } from "../config/platform-url";
 import type { Prisma, UserSecurityAction } from "../../generated/prisma/client";
-
+import {
+  formatNotificationMessage,
+} from "../messaging/templates";
 export type AccountNoticeField =
   | "username"
   | "displayName"
@@ -100,53 +102,100 @@ export async function recordAccountSecurityEvent(
 export function composeAccountSecurityNotice(
   language: "ar" | "en",
   loginUrl: string,
-  options?: { action?: UserSecurityAction | string; changedFields?: AccountNoticeField[] },
+  options?: {
+    action?: UserSecurityAction | string;
+    changedFields?: AccountNoticeField[];
+  },
 ): string {
   const action = options?.action;
-  const fields = options?.changedFields?.filter((f): f is AccountNoticeField => f in FIELD_LABELS[language]) ?? [];
 
-  if (action === "PASSWORD_RESET") {
-    return language === "en"
-      ? `Your account password was reset by the administration. Sign in to set a new password: ${loginUrl}`
-      : `تم إعادة تعيين كلمة المرور لحسابك من قبل الإدارة. يرجى تسجيل الدخول لتعيين كلمة مرور جديدة: ${loginUrl}`;
-  }
-  if (action === "PASSWORD_CHANGED") {
-    return language === "en"
-      ? `Your account password was changed. If you did not make this change, contact the administration immediately: ${loginUrl}`
-      : `تم تغيير كلمة المرور لحسابك. إذا لم تقم بذلك تواصل مع الإدارة فورًا: ${loginUrl}`;
-  }
-  if (action === "SESSIONS_REVOKED") {
-    return language === "en"
-      ? `All active sessions for your account were signed out by the administration: ${loginUrl}`
-      : `تم تسجيل خروج جميع الجلسات النشطة لحسابك من قبل الإدارة: ${loginUrl}`;
-  }
-  if (action === "ACCOUNT_DEACTIVATED") {
-    return language === "en"
-      ? `Your account has been deactivated by the administration. Contact the administration for details: ${loginUrl}`
-      : `تم إيقاف حسابك من قبل الإدارة. للمزيد يرجى التواصل مع الإدارة: ${loginUrl}`;
-  }
-  if (action === "ACCOUNT_ACTIVATED") {
-    return language === "en"
-      ? `Your account has been activated by the administration. You can sign in here: ${loginUrl}`
-      : `تم تفعيل حسابك من قبل الإدارة. يمكنك تسجيل الدخول من هنا: ${loginUrl}`;
+  const fields = options?.changedFields?.filter(
+    (field): field is AccountNoticeField =>
+      Object.prototype.hasOwnProperty.call(
+        FIELD_LABELS[language],
+        field,
+      ),
+  ) ?? [];
+
+  let details: string;
+
+  switch (action) {
+    case "PASSWORD_RESET":
+      details = language === "en"
+        ? "Your account password was reset by the administration. Sign in using your temporary credentials to set a new password."
+        : "تم إعادة تعيين كلمة المرور لحسابك من قبل الإدارة. يرجى تسجيل الدخول باستخدام بياناتك المؤقتة لتعيين كلمة مرور جديدة.";
+      break;
+
+    case "PASSWORD_CHANGED":
+      details = language === "en"
+        ? "Your account password was changed."
+        : "تم تغيير كلمة المرور لحسابك.";
+      break;
+
+    case "SESSIONS_REVOKED":
+      details = language === "en"
+        ? "All active sessions for your account were signed out by the administration."
+        : "تم تسجيل خروج جميع الجلسات النشطة لحسابك من قبل الإدارة.";
+      break;
+
+    case "ACCOUNT_DEACTIVATED":
+      details = language === "en"
+        ? "Your account has been deactivated by the administration."
+        : "تم إيقاف حسابك من قبل الإدارة.";
+      break;
+
+    case "ACCOUNT_ACTIVATED":
+      details = language === "en"
+        ? "Your account has been activated by the administration."
+        : "تم تفعيل حسابك من قبل الإدارة.";
+      break;
+
+    default: {
+      if (fields.includes("phone") && fields.length === 1) {
+        details = language === "en"
+          ? "The phone number on your account was changed."
+          : "تم تغيير رقم الهاتف المسجل في حسابك.";
+      } else if (fields.length > 0) {
+        const labels = fields
+          .map((field) => FIELD_LABELS[language][field])
+          .join(language === "en" ? ", " : "، ");
+
+        details = language === "en"
+          ? `Your account (${labels}) was updated.`
+          : `تم تحديث (${labels}) في حسابك.`;
+      } else {
+        details = language === "en"
+          ? "Your account information has changed."
+          : "تم تغيير معلومات حسابك.";
+      }
+      break;
+    }
   }
 
-  if (fields.includes("phone") && fields.length === 1) {
-    return language === "en"
-      ? `The phone number on your account was changed. If you did not make this change, contact the administration: ${loginUrl}`
-      : `تم تغيير رقم الهاتف المسجل في حسابك. إذا لم تقم بذلك تواصل مع الإدارة: ${loginUrl}`;
-  }
+  const warning = language === "en"
+    ? "If you did not request or expect this change, please contact the academy administration immediately."
+    : "إذا لم تطلب هذا التغيير أو لم تكن تتوقعه، يرجى التواصل مع إدارة الأكاديمية فورًا.";
 
-  if (fields.length > 0) {
-    const labels = fields.map((f) => FIELD_LABELS[language][f]).join(language === "en" ? ", " : "، ");
-    return language === "en"
-      ? `Your account (${labels}) was updated. If you did not expect this change, contact the administration: ${loginUrl}`
-      : `تم تحديث (${labels}) في حسابك. إذا لم تكن تتوقع هذا التغيير تواصل مع الإدارة: ${loginUrl}`;
-  }
+  const actionLabel = language === "en"
+    ? "🔗 Access the platform:"
+    : "🔗 الدخول إلى المنصة:";
 
-  return language === "en"
-    ? `Your account information has changed. ${loginUrl}`
-    : `تم تغيير معلومات حسابك. ${loginUrl}`;
+  return [
+    language === "en"
+      ? "🔐 *Account Security Alert*"
+      : "🔐 *تنبيه أمان الحساب*",
+    "",
+    language === "en"
+      ? "Assalamu Alaikum!"
+      : "السلام عليكم ورحمة الله وبركاته",
+    "",
+    details,
+    "",
+    warning,
+    "",
+    actionLabel,
+    loginUrl,
+  ].join("\n");
 }
 
 type PhoneChangeNotice = {
@@ -163,14 +212,32 @@ export async function sendPhoneChangeNotice(input: PhoneChangeNotice): Promise<{
   let sent = false;
   try {
     if (input.oldPhone && url) {
-      const result = await getMessagingProvider().sendText(
-        { userId: input.userId, phone: input.oldPhone },
-        composeAccountSecurityNotice(input.language, url, {
-          action: input.action,
-          changedFields: input.changedFields,
-        }),
-        { idempotencyKey: `notification-job:${input.notificationJobId}` },
-      );
+const message = composeAccountSecurityNotice(
+  input.language,
+  url,
+  {
+    action: input.action,
+    changedFields: input.changedFields,
+  },
+);
+
+const formattedMessage = formatNotificationMessage(
+  message,
+  input.language,
+  url,
+);
+
+const result = await getMessagingProvider().sendText(
+  {
+    userId: input.userId,
+    phone: input.oldPhone,
+  },
+  formattedMessage,
+  {
+    idempotencyKey:
+      `notification-job:${input.notificationJobId}`,
+  },
+);
       sent = result.ok;
     }
   } catch {

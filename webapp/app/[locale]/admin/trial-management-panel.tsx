@@ -138,7 +138,7 @@ export default function TrialManagementPanel({
     const trial = item.trialSessions[0];
     const session = trial?.sessionStudent.session;
     const report = session?.reports[0];
-    const conversion = availableConversions.get(item.studentId);
+    const conversion = role === "ADMIN" ? availableConversions.get(item.studentId) : undefined;
     const ended = session ? new Date(session.scheduledEnd).getTime() <= new Date(now).getTime() : false;
     const matchesFilter = filter === "ALL"
       || (filter === "AVAILABLE" && item.status === "AVAILABLE")
@@ -247,9 +247,12 @@ export default function TrialManagementPanel({
       });
       const payload = await response.json();
       if (!response.ok) {
-        setError(payload?.error?.code === "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT"
+        const code = payload?.error?.code;
+        setError(code === "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT"
           ? t("assignmentOverrideRequired")
-          : t("requestFailed"));
+          : code === "TEACHER_TIME_CONFLICT"
+            ? t("errors.TEACHER_TIME_CONFLICT")
+            : t("requestFailed"));
         return;
       }
       setFeedback(t(scheduleTarget.session ? "sessionUpdated" : "scheduled"));
@@ -388,7 +391,9 @@ export default function TrialManagementPanel({
     }
   }
 
-  const filterOptions: Filter[] = ["ALL", "AVAILABLE", "PENDING", "SCHEDULED", "AWAITING_SUBMISSION", "AWAITING_APPROVAL", "COMPLETED", "CANCELLED", "REVIEW_REQUIRED", "FOLLOW_UP", "CONVERTED"];
+  const filterOptions: Filter[] = role === "ADMIN"
+    ? ["ALL", "AVAILABLE", "PENDING", "SCHEDULED", "AWAITING_SUBMISSION", "AWAITING_APPROVAL", "COMPLETED", "CANCELLED", "REVIEW_REQUIRED", "FOLLOW_UP", "CONVERTED"]
+    : ["ALL", "AVAILABLE", "PENDING", "SCHEDULED", "AWAITING_SUBMISSION", "AWAITING_APPROVAL", "COMPLETED", "CANCELLED", "REVIEW_REQUIRED"];
 
   return <div className="space-y-5">
     <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
@@ -453,7 +458,7 @@ export default function TrialManagementPanel({
         const trial = item.trialSessions[0];
         const session = trial?.sessionStudent.session;
         const report = session?.reports[0];
-        const conversion = availableConversions.get(item.studentId);
+        const conversion = role === "ADMIN" ? availableConversions.get(item.studentId) : undefined;
         const awaitingSubmission = Boolean(session && trial?.status === "SCHEDULED" && !report && new Date(session.scheduledEnd).getTime() <= new Date(now).getTime());
         const cancellationRequested = cancelTarget === session?.id;
         const rejectionRequested = rejectTarget === request?.id;
@@ -530,10 +535,10 @@ export default function TrialManagementPanel({
               <button type="submit" disabled={saving || !dispositionReason.trim()} className="btn btn-outline self-end disabled:opacity-60">{t("confirmDecision")}</button>
             </form> : null}
           </section> : null}
-          {trial?.status === "COMPLETED" ? <p className="mt-3 text-body-sm">
+          {role === "ADMIN" && trial?.status === "COMPLETED" ? <p className="mt-3 text-body-sm">
             {conversion ? `${t("conversionConfirmed")} · ${formatDate(conversion.confirmedAt)}` : t("followUpRequired")}
           </p> : null}
-          {conversion && trial?.status !== "COMPLETED" ? <p className="mt-3 text-body-sm">{t("conversionConfirmed")} · {formatDate(conversion.confirmedAt)}</p> : null}
+          {role === "ADMIN" && conversion && trial?.status !== "COMPLETED" ? <p className="mt-3 text-body-sm">{t("conversionConfirmed")} · {formatDate(conversion.confirmedAt)}</p> : null}
           {trial?.status === "CANCELLED" ? <p className="mt-3 text-body-sm text-on-surface-variant">{t("sessionCancelled")}</p> : null}
           {item.events.length ? <details className="mt-3 border-t border-outline-variant pt-3">
             <summary className="cursor-pointer rounded-sm text-label-sm font-semibold text-secondary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary">{t("eventHistory")}</summary>

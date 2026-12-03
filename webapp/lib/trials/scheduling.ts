@@ -2,7 +2,9 @@ import type { Prisma } from "../../generated/prisma/client";
 import { enqueueSessionJobs } from "../notifications/session-jobs";
 import { assertTeacherFree, resolveParticipants } from "../scheduling/checks";
 import { validateZoomUrl } from "../validation/zoom-url";
-
+import {
+  enqueueTrialNotification,
+} from "../notifications/trial-jobs";
 export class TrialSchedulingError extends Error {
   constructor(
     public readonly code:
@@ -177,5 +179,27 @@ export async function createTrialSession(
       ...(bookingRequest ? { bookingRequestId: bookingRequest.id } : {}),
     },
   });
+  const trialRecipientIds = [
+  recipients.teacher.userId,
+
+  ...recipients.students.map(
+    ({ student }) => student.userId,
+  ),
+
+  ...recipients.students.flatMap(
+    ({ student }) =>
+      student.guardian
+        ? [student.guardian.userId]
+        : [],
+  ),
+];
+
+await enqueueTrialNotification(tx, {
+  academyId: input.academyId,
+  kind: "TRIAL_SCHEDULED",
+  recipientUserIds: trialRecipientIds,
+  referenceId: trialSession.id,
+  sessionId: session.id,
+});
   return session;
 }

@@ -20,7 +20,21 @@ afterEach(() => {
 });
 
 test("messages describe the specific account action or changed fields and link to login", () => {
-  expect(composeAccountSecurityNotice("en", url)).toBe(`Your account information has changed. ${url}`);
+const notice = composeAccountSecurityNotice("en", url);
+
+expect(notice).toContain("Account Security Alert");
+
+expect(notice).toContain(
+  "Your account information has changed.",
+);
+
+expect(notice).toContain(
+  "contact the academy administration immediately.",
+);
+
+expect(notice).toContain(url);
+
+expect(notice.split(url)).toHaveLength(2);
   expect(composeAccountSecurityNotice("ar", url)).toContain(url);
   expect(composeAccountSecurityNotice("ar", url, { action: "PASSWORD_RESET" })).toContain("إعادة تعيين كلمة المرور");
   expect(composeAccountSecurityNotice("en", url, { action: "PASSWORD_RESET" })).toContain("password was reset");
@@ -34,8 +48,26 @@ test("direct failure stores a redacted status even when provider throws sensitiv
   jest.mocked(getMessagingProvider).mockReturnValue({ sendText } as never);
   expect(await sendPhoneChangeNotice({ notificationJobId: "job", userId: "user", oldPhone: "+201111111111", language: "en", action: "ACCOUNT_UPDATED", changedFields: ["phone"] }))
     .toEqual({ status: "FAILED" });
-  expect(sendText).toHaveBeenCalledWith({ userId: "user", phone: "+201111111111" },
-    composeAccountSecurityNotice("en", url, { action: "ACCOUNT_UPDATED", changedFields: ["phone"] }), { idempotencyKey: "notification-job:job" });
+const expectedMessage = composeAccountSecurityNotice(
+  "en",
+  url,
+  {
+    action: "ACCOUNT_UPDATED",
+    changedFields: ["phone"],
+  },
+);
+
+expect(sendText).toHaveBeenCalledWith(
+  {
+    userId: "user",
+    phone: "+201111111111",
+  },
+  `*ZarabicSchool*\n\n${expectedMessage}`,
+  {
+    idempotencyKey: "notification-job:job",
+  },
+);
+composeAccountSecurityNotice("en", url, { action: "ACCOUNT_UPDATED", changedFields: ["phone"] }), { idempotencyKey: "notification-job:job" };
   const write = jest.mocked(prisma.notificationJob.update).mock.calls.at(-1);
   expect(write?.[0].data.status).toBe("FAILED");
   expect(JSON.stringify(write)).not.toContain("+201111111111");
@@ -52,7 +84,11 @@ test.each([["ACCOUNT_SECURITY_NOTICE", true], ["SESSION_START", false]])("inacti
   }] as never).mockResolvedValueOnce([]);
   await processDueNotificationJobs();
   expect(sendText).toHaveBeenCalledTimes(sends ? 1 : 0);
-  if (sends) expect(sendText.mock.calls[0][1]).toBe(composeAccountSecurityNotice("en", url));
+ if (sends) {
+  expect(sendText.mock.calls[0][1]).toBe(
+    `*ZarabicSchool*\n\n${composeAccountSecurityNotice("en", url)}`
+  );
+}
 });
 
 test.each([{ inAppOnly: true }, null])("requeued direct or unrecognized jobs never send to the new number", async payload => {
@@ -76,4 +112,64 @@ test("delivery logging failure returns a warning after the account change has co
   jest.mocked(prisma.notificationJob.update).mockRejectedValueOnce(new Error("database unavailable"));
   await expect(sendPhoneChangeNotice({ notificationJobId: "job", userId: "user", oldPhone: "+201111111111", language: "en", action: "ACCOUNT_UPDATED", changedFields: ["phone"] }))
     .resolves.toEqual({ status: "FAILED" });
+});
+test("direct phone change notice uses the unified template and old phone only", async () => {
+  const sendText = jest.fn().mockResolvedValue({
+    ok: true,
+  });
+
+  jest.mocked(getMessagingProvider).mockReturnValue({
+    sendText,
+  } as never);
+
+  jest.mocked(
+    prisma.notificationJob.update,
+  ).mockResolvedValue({ id: "job" } as never);
+
+  await expect(
+    sendPhoneChangeNotice({
+      notificationJobId: "job",
+      userId: "user",
+      oldPhone: "+201111111111",
+      language: "en",
+      action: "ACCOUNT_UPDATED",
+      changedFields: ["phone"],
+    }),
+  ).resolves.toEqual({
+    status: "SENT",
+  });
+
+  expect(sendText).toHaveBeenCalledTimes(1);
+
+  const [recipient, message, options] =
+    sendText.mock.calls[0];
+
+  expect(recipient).toEqual({
+    userId: "user",
+    phone: "+201111111111",
+  });
+
+  expect(message).toContain("*ZarabicSchool*");
+  expect(message).toContain("Account Security Alert");
+  expect(message).toContain("phone number");
+  expect(message).toContain(url);
+
+  expect(message.split(url)).toHaveLength(2);
+
+  expect(message).not.toContain("+201111111111");
+
+  expect(options).toEqual({
+    idempotencyKey: "notification-job:job",
+  });
+
+  expect(prisma.notificationJob.update)
+    .toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: "job" },
+        data: expect.objectContaining({
+          status: "SENT",
+          lastError: null,
+        }),
+      }),
+    );
 });

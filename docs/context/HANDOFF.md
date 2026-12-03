@@ -1,6 +1,18 @@
 # Handoff
 
-## Current Free Trial continuation (2026-12-01)
+## Notification links and sign-in continuation (2026-12-03)
+
+Local edits connect outbound WhatsApp messages to role-specific platform destinations and preserve a validated return path through sign-in and mandatory password change. Credential messages now include a login link. Shared inbox routing moved to `webapp/lib/notifications/job-href.ts`. The previously ignored family-card regression test now has a Git inclusion rule. These edits are pending typecheck, focused tests and a destination audit, including expired sessions, daily schedules, report notifications and messages with existing links. Continue with those checks first. The owner deferred Playwright and set a 50% five-hour usage ceiling.
+
+## Mobile-first Free Trial updates (2026-12-02)
+
+Latest local verification on `0b97d2c` plus working changes: the staff panel now has localized time-conflict recovery and both staff data sources filter conversion events for Supervisor. The confirmed family schedule now displays the viewer's timezone and the card reflects rebooking and closed absence decisions. See the [phase register](../specs/phase-free-trial-experience-and-acquisition.md#mobile-rerun-and-family-card-regressions) for fresh evidence and the open mobile gate.
+
+At documentation handoff, local HEAD and the locally stored origin tracking ref both pointed to `0b97d2cf94306e0d8b17b73969758227ba28aed7` on `remove_overTime_addsomeFetueres`. This observation does not verify the running website. Recheck the local working tree before edits and preserve owner changes.
+
+Read the [phase register](../specs/phase-free-trial-experience-and-acquisition.md) and its linked plans. Implement locally from the existing code. First demonstrate the Guardian → Supervisor → Guardian booking journey at 390px with a successful confirmation and a genuine conflict. Follow every mobile slice with desktop regression coverage. Record evidence and outstanding checks in English. Use the December 1 inventory below as historical context.
+
+## Previous Free Trial continuation (2026-12-01)
 
 - Active workspace: `G:\programming\zarabicschool`, branch `remove_overTime_addsomeFetueres`, HEAD `9b7a455` (`DB`). Preserve this checkout and do not create or switch worktrees.
 - Owner authorized immediate completion of the existing Free Trial implementation and confirmed the recent production database issues are resolved. This does not authorize production database access/mutation, production migrations, deployment or remote push.
@@ -62,3 +74,7 @@ Use the plan's task IDs and checkboxes, and update `CURRENT_STATE.md` after each
 - Code review is resolved with no remaining material issue. The reviewer noted a possible brief stale display if another approval creates a credit after the page reads the ledger; this affects only the estimate, not the idempotent settlement. No PostgreSQL migration execution, database-backed rollback/retry or concurrency test, or Playwright verification was possible. The configured `.env` targets remote Supabase and was not used for tests; no production DB was accessed.
 - Before deployment, apply `prisma/migrations/20261130171500_default_teacher_hourly_rate` in the intended environment and have an Admin enter the real amount, currency, and effective date. Do not invent a rate or recalculate approved earnings. No production migration, push, deployment, or data modification occurred.
 - Keep Free Trial and Data Integrity paused. Retain PostgreSQL/Playwright checks as release blockers, and do not deploy until the migration is applied and an Admin configures the actual rate.
+
+## 2026-12-02 implementation continuation
+
+Resume at the first bilingual mobile Guardian-to-Supervisor booking journey. See the [continuation checkpoint](CURRENT_STATE.md#2026-12-02-continuation-checkpoint) for the local changes, database restart command and open browser checks.

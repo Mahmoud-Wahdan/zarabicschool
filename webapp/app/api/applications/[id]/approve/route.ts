@@ -77,13 +77,36 @@ export async function POST(
     .then((academy) => academy?.name)
     .catch(() => undefined);
 
-  for (const account of accounts) {
-    try {
-      const provider = getMessagingProvider();
-      const result = await provider.sendCredentials(
-        { userId: account.userId, phone: account.deliveryPhone },
-        { username: account.username, tempPassword: account.tempPassword, academyName }
-      );
+for (const account of accounts) {
+  try {
+    const recipientUser = await prisma.user.findFirst({
+      where: {
+        id: account.userId,
+        academyId: user.academyId,
+      },
+      select: {
+        displayName: true,
+        preferredLanguage: true,
+        role: true,
+      },
+    });
+
+    const provider = getMessagingProvider();
+
+    const result = await provider.sendCredentials(
+      {
+        userId: account.userId,
+        phone: account.deliveryPhone,
+        displayName: recipientUser?.displayName ?? account.displayName,
+        preferredLanguage: recipientUser?.preferredLanguage,
+        role: recipientUser?.role,
+      },
+      {
+        username: account.username,
+        tempPassword: account.tempPassword,
+        academyName,
+      },
+    );
       if (!result.ok) {
         // Redacted failure row so Admin can retry when WhatsApp is connected
         // (the job table doubles as the NotificationLog). Never stores the

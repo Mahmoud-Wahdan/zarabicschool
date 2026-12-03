@@ -31,18 +31,18 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
       select: { id: true, user: { select: { displayName: true } } } }),
     getTranslations("calendar"), getTranslations("activity"),
   ]);
+  const child = children.find(row => row.id === params.child) ?? children[0];
   const [trialEntries, joinWindowMinutes] = await Promise.all([
-    children.length
+    child
       ? prisma.$transaction((tx) => getTrialDashboardEntries(tx, {
           academyId: user.academyId,
           actorId: user.id,
-          studentIds: children.map((row) => row.id),
-        }))
+          studentIds: [child.id],
+        }), { maxWait: 10_000, timeout: 30_000 })
       : Promise.resolve([]),
     getJoinWindowMinutes(user.academyId),
   ]);
-  const trialEntryByStudent = new Map(trialEntries.map((entry) => [entry.studentId, entry]));
-  const child = children.find(row => row.id === params.child) ?? children[0];
+  const trialEntry = trialEntries[0];
   const upcoming = { session: { academyId: user.academyId, status: "SCHEDULED" as const, scheduledStart: { gte: now } } };
   const student = child && await prisma.student.findFirst({
     where: { ...scope, id: child.id },
@@ -61,26 +61,21 @@ export default async function GuardianDashboard({ searchParams }: { searchParams
       <PageHeader title={t("guardian.title")} subtitle={t("guardian.welcome", { name: user.displayName })} />
 
       {children.length > 1 && <nav aria-label={calendar("childTabs")} className="flex flex-wrap gap-2">
-        {children.map(row => <Link key={row.id} href={{ pathname: "/guardian", query: { child: row.id, activity: params.activity } }}
+        {children.map(row => <Link key={row.id} prefetch={false} href={{ pathname: "/guardian", query: { child: row.id, activity: params.activity } }}
           className={row.id === child.id ? "btn btn-primary" : "btn btn-outline"} aria-current={row.id === child.id ? "page" : undefined}>
           {row.user.displayName}
         </Link>)}
       </nav>}
-      {children.length ? <section id="free-trial" className="mt-4 space-y-3 scroll-mt-24" aria-label={t("guardian.trialSection")}>
-        {children.map((row) => {
-          const entry = trialEntryByStudent.get(row.id);
-          return entry ? (
-            <TrialWorkflowCard
-              key={row.id}
-              entry={entry}
-              studentName={row.user.displayName}
-              timeZone={user.timezone || "Africa/Cairo"}
-              now={now.toISOString()}
-              joinWindowMinutes={joinWindowMinutes}
-            />
-          ) : null;
-        })}
-      </section> : null}
+      {child && trialEntry ? <div id="free-trial" className="mt-4 scroll-mt-24">
+        <TrialWorkflowCard
+          key={child.id}
+          entry={trialEntry}
+          studentName={child.user.displayName}
+          timeZone={user.timezone || "Africa/Cairo"}
+          now={now.toISOString()}
+          joinWindowMinutes={joinWindowMinutes}
+        />
+      </div> : null}
       {student ? <>
         <section className="activity-panel">
           <h2 className="text-headline-sm font-semibold text-primary">{child.user.displayName} · {t("guardian.sections.schedule")}</h2>

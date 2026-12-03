@@ -17,6 +17,13 @@ describe("trial booking requests", () => {
   });
   test("trial scheduling reserves no paid credit", async () => {
     const tx = {
+      user: {
+  findMany: jest.fn().mockResolvedValue([
+    { id: "teacher-user-1" },
+    { id: "student-user-1" },
+    { id: "guardian-user-1" },
+  ]),
+},
       trialBookingRequest: {
         findFirst: jest.fn().mockResolvedValue({
           id: "request-1",
@@ -90,10 +97,43 @@ describe("trial booking requests", () => {
     expect(tx.notificationJob.createMany).toHaveBeenCalledWith(
       expect.objectContaining({ skipDuplicates: true }),
     );
+    expect(tx.notificationJob.createMany).toHaveBeenCalledTimes(2);
+
+const trialJobs =
+  tx.notificationJob.createMany.mock.calls[1][0].data;
+
+expect(trialJobs).toHaveLength(3);
+
+expect(trialJobs).toEqual(
+  expect.arrayContaining(
+    [
+      "teacher-user-1",
+      "student-user-1",
+      "guardian-user-1",
+    ].map((recipientUserId) =>
+      expect.objectContaining({
+        academyId: "academy-1",
+        sessionId: "session-1",
+        kind: "TRIAL_SCHEDULED",
+        recipientUserId,
+        dedupKey:
+          `TRIAL_SCHEDULED:trial-session-1:${recipientUserId}`,
+      }),
+    ),
+  ),
+);
+
+expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
   });
 
   test("Admin can schedule an available entitlement without a student booking request", async () => {
     const tx = {
+      user: {
+  findMany: jest.fn().mockResolvedValue([
+    { id: "teacher-user-1" },
+    { id: "student-user-1" },
+  ]),
+},
       trialBookingRequest: { findFirst: jest.fn().mockResolvedValue(null) },
       trialEntitlement: {
         findFirst: jest.fn().mockResolvedValue({
@@ -206,6 +246,26 @@ describe("trial booking requests", () => {
   test("Student can request self trial", async () => {
     const entitlement = { id: "entitlement-1", academyId: "academy-1", studentId: "student-1", status: "AVAILABLE" };
     const tx = {
+      user: {
+  findMany: jest.fn()
+    .mockResolvedValueOnce([
+      { id: "admin-1" },
+      { id: "supervisor-1" },
+    ])
+    .mockResolvedValueOnce([
+      { id: "admin-1" },
+      { id: "supervisor-1" },
+    ])
+    .mockResolvedValueOnce([
+      { id: "user-1" },
+    ]),
+},
+
+notificationJob: {
+  createMany: jest.fn().mockResolvedValue({
+    count: 1,
+  }),
+},
       student: { findFirst: jest.fn().mockResolvedValue({ id: "student-1", academyId: "academy-1", guardianId: null, userId: "user-1" }) },
       trialEntitlement: { findFirst: jest.fn().mockResolvedValue(entitlement), update: jest.fn() },
       trialBookingRequest: {
@@ -224,6 +284,57 @@ describe("trial booking requests", () => {
       preferredStartAt: new Date("2026-12-10T10:00:00.000Z"),
       timezone: "Africa/Cairo",
     })).resolves.toMatchObject({ status: "PENDING" });
+    expect(tx.notificationJob.createMany).toHaveBeenCalledTimes(2);
+
+const trialJobs =
+  tx.notificationJob.createMany.mock.calls[1][0].data;
+
+expect(trialJobs).toHaveLength(2);
+
+expect(trialJobs).toEqual(
+  expect.arrayContaining(
+    ["teacher-user-1", "student-user-1"].map(
+      (recipientUserId) =>
+        expect.objectContaining({
+          sessionId: "session-1",
+          kind: "TRIAL_SCHEDULED",
+          recipientUserId,
+        }),
+    ),
+  ),
+);
+expect(tx.notificationJob.createMany).toHaveBeenCalledTimes(2);
+
+expect(tx.notificationJob.createMany).toHaveBeenNthCalledWith(
+  1,
+  {
+    data: expect.arrayContaining([
+      expect.objectContaining({
+        kind: "TRIAL_REQUESTED",
+        recipientUserId: "admin-1",
+      }),
+      expect.objectContaining({
+        kind: "TRIAL_REQUESTED",
+        recipientUserId: "supervisor-1",
+      }),
+    ]),
+    skipDuplicates: true,
+  },
+);
+
+expect(tx.notificationJob.createMany).toHaveBeenNthCalledWith(
+  2,
+  {
+    data: [
+      expect.objectContaining({
+        kind: "TRIAL_REQUEST_RECEIVED",
+        recipientUserId: "user-1",
+        dedupKey: "TRIAL_REQUEST_RECEIVED:request-1:user-1",
+      }),
+    ],
+    skipDuplicates: true,
+  },
+);
   });
 
   test("Guardian cannot request an unrelated child", async () => {

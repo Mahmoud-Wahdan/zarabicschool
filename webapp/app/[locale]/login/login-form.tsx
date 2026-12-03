@@ -1,5 +1,6 @@
 
 "use client";
+import { authPagePath } from "../../../lib/auth/callback-url";
 
 import { useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -115,7 +116,7 @@ export default function LoginForm({
       }
 
       const destination = session.user?.mustChangePassword
-        ? `/${locale}/change-password`
+        ? authPagePath(locale, "change-password", callbackPath)
         : `/${locale}/${role.toLowerCase()}`;
 
       window.location.replace(destination);

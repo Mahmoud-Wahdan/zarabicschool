@@ -430,3 +430,7 @@ Documented only for now: multi-academy onboarding and billing, tenant administra
 ## 2026-12-02 • Free Trial experience and Google acquisition
 
 Planning documents are available in the [combined phase register](phase-free-trial-experience-and-acquisition.md). It links the role workflows, Google Ads, GA4, GTM and SEO specification and the local verification plan. Runtime acceptance and external activation remain pending.
+
+The English mobile-first handoff uses seven delivery phases, starting with the shipped-code baseline and a two-child Guardian booking journey. See the [current handoff](../context/HANDOFF.md) for the observed revision and first browser gate.
+
+Local runtime verification has started on revision 0b97d2c. See the phase register and Shared Context for the first mobile reproduction and the disposable PostgreSQL migration evidence.

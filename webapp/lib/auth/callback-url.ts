@@ -12,6 +12,14 @@ const LOCALIZED_PAGE = /^\/(ar|en)(\/[A-Za-z0-9\-_./]*)?(\?[A-Za-z0-9\-_.=&%]*)?
 export function safeCallbackPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_LENGTH) return null;
   if (value.includes("//") || value.includes("\\")) return null;
+  const pathname = value.split("?")[0];
+  if (pathname.split("/").some(segment => segment === "." || segment === "..")) return null;
+  if (/^\/(ar|en)\/(login|change-password)\/?$/.test(pathname)) return null;
   if (JOIN_PATH.test(value) || LOCALIZED_PAGE.test(value)) return value;
   return null;
+}
+
+export function authPagePath(locale: string, page: "login" | "change-password", destination: unknown) {
+  const path = safeCallbackPath(destination);
+  return `/${locale}/${page}${path ? `?callbackUrl=${encodeURIComponent(path)}` : ""}`;
 }

@@ -1,6 +1,8 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { ensureAutomaticTrialEntitlement } from "./eligibility";
-
+import {
+  enqueueTrialNotification,
+} from "../notifications/trial-jobs";createTrialRequest
 export class TrialRequestError extends Error {
   constructor(
     public readonly code:
@@ -48,10 +50,14 @@ export async function declineTrialBookingRequest(
       "This trial request is not pending and cannot be declined.",
     );
   }
-  const request = await tx.trialBookingRequest.findUnique({
-    where: { id: input.requestId },
-    select: { id: true, entitlementId: true },
-  });
+const request = await tx.trialBookingRequest.findUnique({
+  where: { id: input.requestId },
+  select: {
+    id: true,
+    entitlementId: true,
+    requestedByUserId: true,
+  },
+});
   if (!request) {
     throw new TrialRequestError("TRIAL_REQUEST_NOT_FOUND", "The trial request was not found.");
   }
@@ -68,6 +74,12 @@ export async function declineTrialBookingRequest(
       reason,
     },
   });
+  await enqueueTrialNotification(tx, {
+  academyId: input.academyId,
+  kind: "TRIAL_DECLINED",
+  recipientUserIds: [request.requestedByUserId],
+  referenceId: request.id,
+});
   return request;
 }
 
@@ -160,13 +172,40 @@ export async function createTrialRequest(
   if (!request) {
     throw new Error("The new trial request could not be loaded after insertion.");
   }
-  await tx.trialEvent.create({
-    data: {
-      entitlementId: entitlement.id,
-      actorUserId: input.actorUserId,
-      eventType: "BOOKING_REQUESTED",
-      bookingRequestId: request.id,
+await tx.trialEvent.create({
+  data: {
+    entitlementId: entitlement.id,
+    actorUserId: input.actorUserId,
+    eventType: "BOOKING_REQUESTED",
+    bookingRequestId: request.id,
+  },
+});
+
+const staff = await tx.user.findMany({
+  where: {
+    academyId: input.academyId,
+    role: {
+      in: ["ADMIN", "SUPERVISOR"],
     },
-  });
-  return request;
-}
+    isActive: true,
+  },
+  select: {
+    id: true,
+  },
+});
+
+await enqueueTrialNotification(tx, {
+  academyId: input.academyId,
+  kind: "TRIAL_REQUESTED",
+  recipientUserIds: staff.map((user) => user.id),
+  referenceId: request.id,
+});
+
+await enqueueTrialNotification(tx, {
+  academyId: input.academyId,
+  kind: "TRIAL_REQUEST_RECEIVED",
+  recipientUserIds: [input.actorUserId],
+  referenceId: request.id,
+});
+
+return request;}
