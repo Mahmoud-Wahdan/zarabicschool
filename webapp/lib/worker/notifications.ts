@@ -1266,9 +1266,9 @@ export async function processMonthlyReportReminders(now = new Date(), academyId?
 
 /**
  * Teacher late start (owner decision 2026-10-26, lib/config/lateness.ts): for every
- * SCHEDULED, still-running session that started 5–60 minutes ago and whose ASSIGNED
+ * SCHEDULED, still-running session that started 3–60 minutes ago and whose ASSIGNED
  * teacher has no platform link click yet:
- *  (a) from T+5 → one TEACHER_LATE_START WhatsApp job to the teacher;
+ *  (a) from T+3 → one TEACHER_LATE_START WhatsApp job to the teacher;
  *  (b) from T+10 → one TEACHER_LATE_START_ADMIN job per active Admin.
  * Idempotent per session through the unique dedup keys (createMany skipDuplicates).
  * Students and guardians are never involved. No link is ever put in these jobs.
@@ -1314,7 +1314,7 @@ export async function processLateStartAlerts(now = new Date(), academyId?: strin
         recipientUserId: session.teacher.userId,
         kind: "TEACHER_LATE_START",
         // Per (session, ASSIGNED teacher) — owner 2026-10-27: a teacher replaced
-        // after the T+5 reminder is reminded once too (the old one is cancelled at send).
+        // after the T+3 reminder is reminded once too (the old one is cancelled at send).
         dedupKey: `TEACHER_LATE_START:${session.id}:${session.teacher.userId}`,
         scheduledFor: now,
       });
@@ -1407,7 +1407,7 @@ export async function extendDueSeries(now = new Date(), academyId?: string, corr
 
 /**
  * One worker tick (review #3, owner 2026-10-27): the scans run FIRST so the jobs they
- * create (T+5 / T+10 lateness, report nudges, monthly reminders) are sent in the same
+ * create (T+3 / T+10 lateness, report nudges, monthly reminders) are sent in the same
  * tick; then due jobs are sent — ordinary kinds before the throttled announcements.
  * `academyId` limits every step to one academy (tests use per-run academies only).
  */

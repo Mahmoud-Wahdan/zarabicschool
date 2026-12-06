@@ -236,7 +236,6 @@ export default function MonthlyReportForm({
           placeholder={content.nextMonthObjectivesPlaceholder}
           className="z-textarea min-h-20 w-full"
         />
-        <span className="text-label-sm text-on-surface-variant">{t("objectivesVisibilityHint")}</span>
       </label>
 
       {error ? (

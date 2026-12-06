@@ -27,8 +27,8 @@ export default function JoinWindowSetting({ initialMinutes }: { initialMinutes: 
         body: JSON.stringify({ minutes: Number(minutes) }),
       });
       if (response.ok) {
-        const payload = (await response.json()) as { data: { minutes: number; retimedReminders: number } };
-        setNote(t("saved", { minutes: payload.data.minutes, count: payload.data.retimedReminders }));
+        const payload = (await response.json()) as { data: { minutes: number } };
+        setNote(t("saved", { minutes: payload.data.minutes }));
       } else {
         setNote(response.status === 400 ? t("invalid", { min: MIN_JOIN_WINDOW_MINUTES, max: MAX_JOIN_WINDOW_MINUTES }) : t("error"));
       }

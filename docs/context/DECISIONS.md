@@ -1,5 +1,13 @@
 # Takeover Decisions and Open Questions
 
+## Session reminders and report copy (owner directive, 2026-12-06)
+
+- Send the existing pre-session WhatsApp reminder at T−120 minutes. This supersedes the reminder-timing portion of D4/D28, S-04 and the Free Trial notification plan, which tied the reminder to the configurable join window (default 30 minutes). Treat this as a reminder scheduling change. The join window still controls when joining is allowed, and the separate T+0 start notification still applies.
+- Send the assigned teacher's late-start reminder from T+3 minutes after scheduled start. This supersedes the earlier T+5 reminder. Scope is the teacher reminder only. The T+10 Admin escalation and the punctuality metric are separate rules. Use the existing scheduled-session and platform join/host-click checks.
+- Remove the monthly report teacher-form hint beneath next-month objectives in Arabic and English. The screenshot and source refer to a student *with* a guardian. The requested change concerns the visible hint. Any change to which report fields either student group can access needs a separate decision.
+- Implementation choice (2026-12-06): already-queued reminders are realigned by a reviewed data-only migration (`20261206120000_session_reminder_two_hours`) rather than permanent worker code. It only moves never-attempted PENDING reminders of future SCHEDULED sessions earlier. Applying it to any shared or production database requires owner authorization.
+- The session report label `أحداث تشغيلية` / `Operational events` is present in the source and is appropriate for documenting operational incidents. A different label or input design has not been requested explicitly. Events remain evidence for staff review.
+
 ## Decisions recorded for this takeover
 
 | ID | Status | Decision |

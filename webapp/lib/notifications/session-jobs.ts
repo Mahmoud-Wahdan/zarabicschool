@@ -1,5 +1,12 @@
 import type { Prisma } from "../../generated/prisma/client";
-import { getJoinWindowMinutes } from "../sessions/join-window";
+
+/**
+ * Pre-session WhatsApp reminder lead time (owner directive 2026-12-06; supersedes the
+ * D4 rule that sent it when the join window opened). Fixed at T−120 minutes for every
+ * recipient. The Admin join window still controls only when joining is allowed; the
+ * reminder text checks the actual window at send time before offering a join link.
+ */
+export const SESSION_REMINDER_LEAD_MINUTES = 120;
 
 export async function enqueueSessionJobs(
   tx: Prisma.TransactionClient,
@@ -11,9 +18,6 @@ export async function enqueueSessionJobs(
   guardianUserIds: string[],
 ) {
   const recipientUserIds = [...new Set([teacherUserId, ...studentUserIds, ...guardianUserIds])];
-  // D4 (owner, 2026-10-27): the reminder goes out when the join window opens and
-  // carries the platform join link; it replaces the old T−2h reminder.
-  const windowMinutes = await getJoinWindowMinutes(academyId, tx);
   const jobs = recipientUserIds.flatMap((recipientUserId) => [
     {
       academyId,
@@ -21,7 +25,7 @@ export async function enqueueSessionJobs(
       recipientUserId,
       kind: "SESSION_REMINDER",
       dedupKey: `SESSION_REMINDER:${sessionId}:${recipientUserId}`,
-      scheduledFor: new Date(scheduledStart.getTime() - windowMinutes * 60 * 1000),
+      scheduledFor: new Date(scheduledStart.getTime() - SESSION_REMINDER_LEAD_MINUTES * 60 * 1000),
     },
     {
       academyId,

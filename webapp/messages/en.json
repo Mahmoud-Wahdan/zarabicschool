@@ -1721,7 +1721,6 @@
     "languageHint": "The form labels follow the selected language.",
     "rescheduledComputedHint": "Computed automatically from replacement sessions — read-only.",
     "optionalChip": "optional",
-    "objectivesVisibilityHint": "A student with a guardian sees only the next-month objectives from this report.",
     "submittedMessage": "Monthly report saved. The family can see it now.",
     "errorGeneric": "The operation failed. Please try again."
   },
@@ -2150,10 +2149,10 @@
     "cancelReason": "Cancelled by operations",
     "joinWindow": {
       "title": "Join window",
-      "hint": "How many minutes before the start the join link opens for teachers, students and guardians ({min}–{max}). The WhatsApp reminder with the platform link is sent at that moment.",
+      "hint": "How many minutes before the start the join link opens for teachers, students and guardians ({min}–{max}). The WhatsApp reminder is always sent two hours before the start; it includes the platform link only if joining is already open.",
       "label": "Minutes before the start",
       "save": "Save",
-      "saved": "Saved: {minutes} minutes. {count, plural, =0 {No queued reminder needed a new time.} one {# queued reminder moved.} other {# queued reminders moved.}}",
+      "saved": "Saved: {minutes} minutes.",
       "invalid": "Enter a whole number from {min} to {max}.",
       "error": "Could not save. Try again."
     },
