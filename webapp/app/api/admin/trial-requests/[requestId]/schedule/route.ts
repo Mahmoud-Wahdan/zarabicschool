@@ -20,6 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ req
   try {
     const session = await prisma.$transaction((tx) => createTrialSession(tx, {
       actorId: user.id,
+      actorRole: user.role,
       academyId: user.academyId,
       requestId,
       teacherId: parsed.data.teacherId,

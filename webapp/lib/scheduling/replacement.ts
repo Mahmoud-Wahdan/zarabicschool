@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "../../generated/prisma/client";
 
 import { reserveCredit } from "../credits/reservation";
+import { recordSessionEvent } from "../sessions/events";
 import { prisma } from "../prisma";
 import { enqueueSessionJobs } from "../notifications/session-jobs";
 import { SchedulingValidationError, assertTeacherFree, resolveParticipants } from "./checks";
@@ -10,6 +11,7 @@ import { SchedulingValidationError, assertTeacherFree, resolveParticipants } fro
 export type ReplacementSessionInput = {
   academyId: string;
   actorId: string;
+  actorRole: string;
   sourceSessionId: string;
   teacherId: string;
   subjectId: string;
@@ -32,6 +34,20 @@ export type ReplacementSessionInput = {
  * transaction (runSerializable at the call sites). No money moves.
  */
 export async function createReplacementSession(tx: Prisma.TransactionClient, input: ReplacementSessionInput) {
+  if (input.sessionType === "PRIVATE" && input.studentIds.length !== 1) {
+    throw new SchedulingValidationError("REPLACEMENT_STUDENT_MISMATCH", "Private sessions require exactly one student.");
+  }
+  const sourceRoster = await tx.sessionStudent.findMany({
+    where: { sessionId: input.sourceSessionId, session: { academyId: input.academyId } },
+    select: { studentId: true },
+  });
+  const sourceStudentIds = new Set(sourceRoster.map(({ studentId }) => studentId));
+  if (!input.studentIds.every((studentId) => sourceStudentIds.has(studentId))) {
+    throw new SchedulingValidationError(
+      "REPLACEMENT_STUDENT_MISMATCH",
+      "Each replacement student must belong to the original session.",
+    );
+  }
   const participants = await resolveParticipants(tx, {
     academyId: input.academyId,
     teacherId: input.teacherId,
@@ -78,6 +94,17 @@ export async function createReplacementSession(tx: Prisma.TransactionClient, inp
       insufficientStudentIds,
     );
   }
+  await recordSessionEvent(tx, {
+    academyId: input.academyId,
+    sessionId: created.id,
+    eventType: "CREATED",
+    actor: { userId: input.actorId, role: input.actorRole },
+    after: { scheduledStart: input.scheduledStart.toISOString(), scheduledEnd: input.scheduledEnd.toISOString(), teacherId: input.teacherId, subjectId: input.subjectId },
+    refs: {
+      originalSessionId: input.sourceSessionId,
+      ...(replacementStudentIds.length === 1 ? { studentId: replacementStudentIds[0] } : {}),
+    },
+  });
   return created;
 }
 

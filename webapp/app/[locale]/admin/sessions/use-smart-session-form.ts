@@ -35,16 +35,18 @@ function dayWindowUtc(day: string, timeZone: string): { from: Date; to: Date } |
  * with subject/student resets and real-time Zoom link feedback.
  * The API remains the final authority; this is guidance only.
  */
-export function useSmartSessionForm(viewerTimezone: string) {
+export function useSmartSessionForm(viewerTimezone: string, showGroupScheduling: boolean) {
   const [teacherId, setTeacherId] = useState("");
   const [subjectId, setSubjectId] = useState("");
-  const [sessionType, setSessionType] = useState("PRIVATE");
+  const [selectedSessionType, setSelectedSessionType] = useState<"PRIVATE" | "GROUP">("PRIVATE");
+  const sessionType = showGroupScheduling ? selectedSessionType : "PRIVATE";
   const [scheduledStart, setScheduledStart] = useState("");
   const [scheduledEnd, setScheduledEnd] = useState("");
   const [timezone, setTimezone] = useState(viewerTimezone);
   const [zoomJoinUrl, setZoomJoinUrl] = useState("");
   const [zoomHostUrl, setZoomHostUrl] = useState("");
-  const [studentIds, setStudentIds] = useState<string[]>([]);
+  const [selectedStudentIds, setStudentIds] = useState<string[]>([]);
+  const studentIds = sessionType === "PRIVATE" ? selectedStudentIds.slice(0, 1) : selectedStudentIds;
   const [weekCount, setWeekCount] = useState(8);
 
   const [context, setContext] = useState<TeacherContext | null>(null);
@@ -118,10 +120,18 @@ export function useSmartSessionForm(viewerTimezone: string) {
   const zoomJoinCheck: ZoomUrlValidation | null = zoomJoinUrl ? validateZoomUrl(zoomJoinUrl) : null;
   const zoomHostCheck: ZoomUrlValidation | null = zoomHostUrl ? validateZoomUrl(zoomHostUrl) : null;
 
+  function setSessionType(value: string) {
+    const nextType = showGroupScheduling && value === "GROUP" ? "GROUP" : "PRIVATE";
+    setSelectedSessionType(nextType);
+    if (nextType === "PRIVATE") setStudentIds((current) => current.slice(0, 1));
+  }
+
   function toggleStudent(studentId: string) {
-    setStudentIds((current) =>
-      current.includes(studentId) ? current.filter((item) => item !== studentId) : [...current, studentId],
-    );
+    if (sessionType === "PRIVATE") {
+      setStudentIds(studentIds.includes(studentId) ? [] : [studentId]);
+    } else {
+      setStudentIds((current) => current.includes(studentId) ? current.filter((item) => item !== studentId) : [...current, studentId]);
+    }
   }
 
   function toUtcIso(value: string): string | null {
@@ -137,6 +147,7 @@ export function useSmartSessionForm(viewerTimezone: string) {
     teacherId,
     subjectId,
     sessionType,
+    showGroupScheduling,
     scheduledStart,
     scheduledEnd,
     timezone,

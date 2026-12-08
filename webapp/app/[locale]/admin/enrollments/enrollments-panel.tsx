@@ -43,11 +43,13 @@ const KNOWN_ERRORS = [
 export default function EnrollmentsPanel({
   sessions,
   students,
+  showGroupScheduling,
   timeZone,
   now,
 }: {
   sessions: Session[];
   students: Student[];
+  showGroupScheduling: boolean;
   /** The viewer's stored zone — session times render in it (time-zone audit, 2026-10-27). */
   timeZone: string;
   /** Server time (ISO), so "upcoming" and "ended" match on server and client. */
@@ -251,7 +253,7 @@ export default function EnrollmentsPanel({
                       {available.map((student) => (
                         <li key={student.id} className="flex items-center justify-between gap-3 py-2.5">
                           <span className="text-body-md text-on-surface">{student.displayName}</span>
-                          {canChange && !privateFull ? (
+                          {canChange && !privateFull && (isPrivate || showGroupScheduling) ? (
                             <button
                               type="button"
                               className="btn btn-soft"

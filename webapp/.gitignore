@@ -16,6 +16,8 @@
 !/tests/
 /tests/*
 !/tests/trial-admin-management.test.tsx
+!/tests/session-events.test.ts
+!/tests/session-update-events.test.ts
 !/tests/trial-workflow-card.test.tsx
 !/tests/notification-links.test.ts
 !/tests/session-reminder-timing.test.ts

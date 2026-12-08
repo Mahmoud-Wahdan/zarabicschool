@@ -4,6 +4,7 @@ import DashboardShell from "../../../_components/dashboard-shell";
 import PageHeader from "../../../_components/ui/page-header";
 import { requireRoles } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
+import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
 import EnrollmentsPanel from "./enrollments-panel";
 
 export async function generateMetadata() {
@@ -14,7 +15,7 @@ export async function generateMetadata() {
 export default async function EnrollmentsPage() {
   const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
   const t = await getTranslations("management");
-  const [sessions, students] = await Promise.all([
+  const [sessions, students, showGroupScheduling] = await Promise.all([
     prisma.session.findMany({
       where: { academyId: user.academyId },
       orderBy: { scheduledStart: "desc" },
@@ -35,6 +36,7 @@ export default async function EnrollmentsPage() {
       orderBy: { user: { displayName: "asc" } },
       select: { id: true, user: { select: { displayName: true } } },
     }),
+    getShowGroupScheduling(user.academyId),
   ]);
 
   return (
@@ -47,6 +49,7 @@ export default async function EnrollmentsPage() {
           scheduledEnd: session.scheduledEnd.toISOString(),
         }))}
         students={students}
+        showGroupScheduling={showGroupScheduling}
         timeZone={user.timezone || "Africa/Cairo"}
         now={new Date().toISOString()}
       />

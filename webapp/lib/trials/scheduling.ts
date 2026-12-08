@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { enqueueSessionJobs } from "../notifications/session-jobs";
+import { recordSessionEvent } from "../sessions/events";
 import { assertTeacherFree, resolveParticipants } from "../scheduling/checks";
 import { validateZoomUrl } from "../validation/zoom-url";
 import {
@@ -21,6 +22,8 @@ export class TrialSchedulingError extends Error {
 
 type TrialSessionScheduleInput = {
   actorId: string;
+  /** The actor's role, recorded in the session history. */
+  actorRole: string;
   academyId: string;
   teacherId: string;
   subjectId: string;
@@ -150,6 +153,14 @@ export async function createTrialSession(
     recipients.students.map(({ student }) => student.userId),
     recipients.students.flatMap(({ student }) => student.guardian ? [student.guardian.userId] : []),
   );
+  await recordSessionEvent(tx, {
+    academyId: input.academyId,
+    sessionId: session.id,
+    eventType: "CREATED",
+    actor: { userId: input.actorId, role: input.actorRole },
+    after: { scheduledStart: input.scheduledStart.toISOString(), scheduledEnd: input.scheduledEnd.toISOString(), teacherId: input.teacherId, subjectId: input.subjectId },
+    refs: { studentId: entitlement.studentId },
+  });
   const sessionStudent = await tx.sessionStudent.findUnique({
     where: { sessionId_studentId: { sessionId: session.id, studentId: entitlement.studentId } },
     select: { id: true },

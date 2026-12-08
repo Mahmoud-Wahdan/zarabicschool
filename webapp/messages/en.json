@@ -1637,6 +1637,14 @@
     }
   },
   "privilegedUsers": {
+    "groupScheduling": {
+      "title": "Academy settings",
+      "label": "Show group scheduling options",
+      "hint": "Show group sessions in new scheduling and allow adding students to groups. Existing groups stay on the schedule when this is off.",
+      "saving": "Saving…",
+      "saved": "Group scheduling setting saved.",
+      "error": "The setting could not be saved. Try again."
+    },
     "title": "User accounts",
     "subtitle": "Manage account details, time zones, active status, and sign-in sessions.",
     "created": "Account created.",

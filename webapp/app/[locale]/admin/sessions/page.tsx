@@ -9,6 +9,7 @@ import { prisma } from "../../../../lib/prisma";
 import { findLinkOverlaps } from "../../../../lib/scheduling/link-overlap";
 import SessionManagementPanel from "./session-management-panel";
 import JoinWindowSetting from "../../../_components/sessions/join-window-setting";
+import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
 import { getJoinWindowMinutes } from "../../../../lib/sessions/join-window";
 
 export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
@@ -17,7 +18,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   const sessionId = typeof session === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session) ? session : undefined;
   const locale = await getLocale();
   const t = await getTranslations("sessionsAdmin");
-  const [sessions, seriesList, changeRequests, today] = await Promise.all([
+  const [sessions, seriesList, changeRequests, today, showGroupScheduling] = await Promise.all([
     prisma.session.findMany({
       where: { academyId: user.academyId, id: sessionId },
       orderBy: { scheduledStart: "asc" },
@@ -67,6 +68,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
     }),
     // S-14: the header tiles count the whole viewer-local day (same source as the Admin home).
     getTodaySessions(user.academyId, new Date(), user.timezone || "Africa/Cairo"),
+    getShowGroupScheduling(user.academyId),
   ]);
   // Same-link overlap WARNING ids (never a block): shown in the admin list.
   const linkOverlap = findLinkOverlaps(sessions);
@@ -85,6 +87,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
       {joinWindowMinutes !== null ? <JoinWindowSetting initialMinutes={joinWindowMinutes} /> : null}
       <SessionManagementPanel key={sessionId ?? "all"}
         viewerTimezone={user.timezone}
+        showGroupScheduling={showGroupScheduling}
         locale={locale}
         // The links stay on the server (overlap check above); the editor loads them on
         // demand from GET /api/sessions/:id/link (B5).

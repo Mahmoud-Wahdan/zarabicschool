@@ -5,6 +5,7 @@ describe("trial booking requests", () => {
   test("trial duration rejects sessions longer than 720 minutes", async () => {
     await expect(createTrialSession({} as never, {
       actorId: "admin-1",
+      actorRole: "ADMIN",
       academyId: "academy-1",
       requestId: "request-1",
       teacherId: "teacher-1",
@@ -17,6 +18,8 @@ describe("trial booking requests", () => {
   });
   test("trial scheduling reserves no paid credit", async () => {
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       user: {
   findMany: jest.fn().mockResolvedValue([
     { id: "teacher-user-1" },
@@ -65,6 +68,7 @@ describe("trial booking requests", () => {
 
     await expect(createTrialSession(tx as never, {
       actorId: "admin-1",
+      actorRole: "ADMIN",
       academyId: "academy-1",
       requestId: "request-1",
       teacherId: "teacher-1",
@@ -128,6 +132,8 @@ expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
 
   test("Admin can schedule an available entitlement without a student booking request", async () => {
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       user: {
   findMany: jest.fn().mockResolvedValue([
     { id: "teacher-user-1" },
@@ -166,6 +172,7 @@ expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
 
     await expect(createTrialSession(tx as never, {
       actorId: "admin-1",
+      actorRole: "ADMIN",
       academyId: "academy-1",
       entitlementId: "entitlement-1",
       teacherId: "teacher-1",
@@ -212,6 +219,8 @@ expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
   });
   test("a competing schedule cannot claim an entitlement twice", async () => {
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       trialBookingRequest: { findFirst: jest.fn().mockResolvedValue(null) },
       trialEntitlement: {
         findFirst: jest.fn().mockResolvedValue({
@@ -232,6 +241,7 @@ expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
 
     await expect(createTrialSession(tx as never, {
       actorId: "admin-1",
+      actorRole: "ADMIN",
       academyId: "academy-1",
       entitlementId: "entitlement-1",
       teacherId: "teacher-1",
@@ -246,6 +256,8 @@ expect(JSON.stringify(trialJobs)).not.toContain("zoom.us");
   test("Student can request self trial", async () => {
     const entitlement = { id: "entitlement-1", academyId: "academy-1", studentId: "student-1", status: "AVAILABLE" };
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       user: {
   findMany: jest.fn()
     .mockResolvedValueOnce([
@@ -320,6 +332,8 @@ expect(tx.notificationJob.createMany).toHaveBeenNthCalledWith(
 
   test("Guardian cannot request an unrelated child", async () => {
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       student: { findFirst: jest.fn().mockResolvedValue(null) },
       trialEntitlement: { findFirst: jest.fn() },
       trialBookingRequest: { findFirst: jest.fn(), create: jest.fn() },
@@ -339,6 +353,8 @@ expect(tx.notificationJob.createMany).toHaveBeenNthCalledWith(
   test("duplicate active request returns a conflict", async () => {
     const entitlement = { id: "entitlement-1", academyId: "academy-1", studentId: "student-1", status: "AVAILABLE" };
     const tx = {
+      // Batch 5: trial scheduling records a CREATED session event in the same transaction.
+      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
       student: { findFirst: jest.fn().mockResolvedValue({ id: "student-1", academyId: "academy-1", guardianId: "guardian-profile-1", userId: "user-1" }) },
       trialEntitlement: { findFirst: jest.fn().mockResolvedValue(entitlement) },
       trialBookingRequest: { findFirst: jest.fn().mockResolvedValue({ id: "existing-request", status: "PENDING" }), create: jest.fn() },

@@ -9,6 +9,7 @@ import { sessionCreateSchema } from "../../../lib/validation/management";
 import { validateZoomUrl, zoomUrlReasonMessages } from "../../../lib/validation/zoom-url";
 import { requireSameOrigin } from "../../../lib/request";
 import { withoutZoomLinks } from "../../../lib/sessions/without-zoom-links";
+import { recordSessionEvent } from "../../../lib/sessions/events";
 
 function zoomUrlErrorResponse(value: string) {
   const result = validateZoomUrl(value);
@@ -138,6 +139,14 @@ export async function POST(request: Request) {
           students: { create: uniqueStudentIds.map((studentId) => ({ studentId })) },
         },
         select: { id: true, scheduledStart: true, scheduledEnd: true, timezone: true, sessionType: true },
+      });
+      await recordSessionEvent(tx, {
+        academyId: user.academyId,
+        sessionId: created.id,
+        eventType: "CREATED",
+        actor: { userId: user.id, role: user.role },
+        after: { scheduledStart: start.toISOString(), scheduledEnd: end.toISOString(), teacherId: data.teacherId, subjectId: data.subjectId },
+        refs: uniqueStudentIds.length === 1 ? { studentId: uniqueStudentIds[0] } : undefined,
       });
       const recipients = await tx.session.findUniqueOrThrow({
         where: { id: created.id },

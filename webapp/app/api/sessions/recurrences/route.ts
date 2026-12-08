@@ -107,7 +107,7 @@ export async function POST(request: Request) {
       const created: { id: string; scheduledStart: Date }[] = [];
       let paused = false;
       for (let index = 0; index < data.weekCount; index += 1) {
-        const outcome = await generateSeriesWeek(tx, seriesRecord, index);
+        const outcome = await generateSeriesWeek(tx, seriesRecord, index, { userId: user.id, role: user.role });
         if (outcome.outcome === "paused") {
           paused = true;
           break;

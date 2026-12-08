@@ -2,6 +2,7 @@ import type { Prisma, RecurrenceSeries } from "../../generated/prisma/client";
 
 import { addWeeksInTimeZone } from "./recurrence";
 import { reserveCredit } from "../credits/reservation";
+import { recordSessionEvent, type SessionEventActor } from "../sessions/events";
 import { enqueueSeriesPausedFlag, enqueueSessionJobs } from "../notifications/session-jobs";
 
 export type SeriesRecurrenceRule = {
@@ -82,6 +83,7 @@ export async function generateSeriesWeek(
   tx: Prisma.TransactionClient,
   series: SeriesForGeneration,
   weekIndex: number,
+  actor: SessionEventActor = "SYSTEM",
 ): Promise<SeriesWeekOutcome> {
   const { rule, anchorStart, anchorEnd } = parseSeriesRule(series.recurrenceRule);
   const { start: sessionStart, end: sessionEnd } = seriesWeekWindow(anchorStart, anchorEnd, weekIndex, series.timezone);
@@ -154,6 +156,19 @@ export async function generateSeriesWeek(
     await enqueueSeriesPausedFlag(tx, series.academyId, series.id, weekIndex);
     return { outcome: "paused" };
   }
+
+  await recordSessionEvent(tx, {
+    academyId: series.academyId,
+    sessionId: session.id,
+    eventType: "CREATED",
+    actor,
+    after: { scheduledStart: sessionStart.toISOString(), scheduledEnd: sessionEnd.toISOString(), teacherId: series.teacherId, subjectId: series.subjectId },
+    refs: {
+      recurrenceSeriesId: series.id,
+      recurrenceWeekIndex: weekIndex,
+      ...(studentIds.length === 1 ? { studentId: studentIds[0] } : {}),
+    },
+  });
 
   const teacher = await tx.teacher.findFirst({
     where: { id: series.teacherId },

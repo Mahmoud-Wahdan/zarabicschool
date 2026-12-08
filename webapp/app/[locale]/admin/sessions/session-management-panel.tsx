@@ -24,7 +24,7 @@ const TIMEZONES = ["Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Europe/London",
 
 const inputClass = "z-input mt-1";
 
-export default function SessionManagementPanel({ viewerTimezone, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
+export default function SessionManagementPanel({ viewerTimezone, showGroupScheduling, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; showGroupScheduling: boolean; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
   const t = useTranslations("sessionsAdmin");
   const tSessions = useTranslations("sessions");
   // Render-stable clock for the display-only "ended" check (captured once on mount).
@@ -42,8 +42,8 @@ export default function SessionManagementPanel({ viewerTimezone, locale, session
   const typeLabel = (sessionType: string) => (sessionType === "PRIVATE" ? t("labels.private") : t("labels.group"));
 
   const { teachers, teachersState } = useTeacherOptions();
-  const single = useSmartSessionForm(viewerTimezone);
-  const seriesForm = useSmartSessionForm(viewerTimezone);
+  const single = useSmartSessionForm(viewerTimezone, showGroupScheduling);
+  const seriesForm = useSmartSessionForm(viewerTimezone, showGroupScheduling);
 
   useEffect(() => {
     fetch("/api/admin/profiles?type=student")
@@ -493,7 +493,7 @@ function SmartFormFields({
       <label className="text-sm">{t("labels.sessionType")}
         <select value={form.sessionType} onChange={(event) => form.setSessionType(event.target.value)} className={inputClass}>
           <option value="PRIVATE">{t("labels.private")}</option>
-          <option value="GROUP">{t("labels.group")}</option>
+          {form.showGroupScheduling ? <option value="GROUP">{t("labels.group")}</option> : null}
         </select>
       </label>
 

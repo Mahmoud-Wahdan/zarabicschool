@@ -16,6 +16,8 @@ Start here when taking over project work. These short files are a navigation and
 
 ## Active implementation documents
 
+**Batch 5 (current, 2026-12-08):** start at the [Batch 5 spec and traceability matrix](../superpowers/specs/2026-12-08-batch-5-design.md), its [master plan](../superpowers/plans/2026-12-08-batch-5.md) and the pending decision requests at the top of [DECISIONS.md](DECISIONS.md). The Free Trial material below stays valid as reference; its browser gates remain deferred.
+
 **Start the mobile-first Free Trial update here.** Read the [current handoff](HANDOFF.md), then follow the [seven-phase delivery register](../specs/phase-free-trial-experience-and-acquisition.md) in order. Start each UI and acceptance slice on mobile in Arabic and English, then verify desktop. Keep implementation documentation and evidence in English. Retain bilingual product copy.
 
 - [Free Trial experience, WhatsApp and five role dashboards](../superpowers/plans/2026-12-01-free-trial-experience.md)

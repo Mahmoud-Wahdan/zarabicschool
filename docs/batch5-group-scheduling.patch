@@ -1,0 +1,3030 @@
+diff --git a/docs/context/BUSINESS_RULES.md b/docs/context/BUSINESS_RULES.md
+--- a/docs/context/BUSINESS_RULES.md
++++ b/docs/context/BUSINESS_RULES.md
+@@ -7,7 +7,7 @@
+ - **Roles:** Admin has financial authority. Supervisor is operational and does not receive payroll, invoice amounts, or other money fields. Server-side checks are authoritative.
+ - **Sessions:** Admin/Supervisor schedule and manage sessions. Teachers submit requests for schedule changes. Session times are stored in UTC and displayed using the viewer's IANA timezone.
+ - **Zoom:** Admin manually supplies a validated Zoom link. There is no Zoom API or event feed; link clicks are soft evidence only.
+-- **Reports and attendance:** Teacher reports are per student (every session has one student, R70). Attendance is explicit and report-based; approval is the existing settlement gate. Do not infer attendance or automatically resolve disagreement.
++- **Reports and attendance:** Teacher reports are per student, including in group sessions. Attendance is explicit and report-based; approval is the existing settlement gate. Do not infer attendance or automatically resolve disagreement.
+ - **Financial integrity:** ledgers are append-only and money-affecting actions are idempotent and transactional. Existing history must not be rewritten.
+ - **Family access:** respect the existing guardian/student report visibility and finance-wall rules. A student with a guardian must not gain invoice or price access.
+ - **Communication:** use existing notification jobs and provider interfaces. A recorded delivery state is not proof of delivery beyond that state.
+@@ -71,7 +71,7 @@
+ 
+ Decisions Q1–Q20 and their rationale are in [DECISIONS.md](DECISIONS.md).
+ 
+-- **Private sessions only.** Every session has exactly one teacher and one student: paid, trial, makeup, rescheduled and recurring. A guardian's children each have their own sessions. Group sessions do not exist: they are removed from the business model, the application and (by migration `20261208090000_remove_group_sessions`, owner-applied) the database, history included (owner, final 2026-12-08). A replacement or makeup is for the same student. Bulk scheduling creates independent private sessions.
++- **Group scheduling visibility.** Preserve private and group scheduling logic and existing group records. Admin can show group scheduling options through Accounts. The setting limits the UI for new scheduling and adding students to groups. Already booked groups retain their join, reporting and recovery workflows. Free trials remain private.
+ - **Separate concepts.** Session schedule, attendance outcome, report lifecycle, lesson reservation, lesson consumption, teacher pay, payment settlement and history are tracked separately.
+ - **Outcomes.**
+   - Both present: consume the lesson once; pay the teacher once after approval.
+diff --git a/docs/specs/database-schema.md b/docs/specs/database-schema.md
+--- a/docs/specs/database-schema.md
++++ b/docs/specs/database-schema.md
+@@ -222,7 +222,7 @@
+ | `academy_id` | UUID | FK → Academies, NOT NULL | |
+ | `teacher_id` | UUID | FK → Teachers, NOT NULL | |
+ | `subject_id` | UUID | FK → Subjects, NOT NULL | |
+-| ~~`session_type`~~ | — | — | Removed by `20261208090000_remove_group_sessions` (Batch 5, R70): every session is private. `session_students` holds exactly one row per session (unique `session_id`; deferred trigger at commit). |
++| `session_type` | ENUM | NOT NULL | `PRIVATE` (1:1), `GROUP` (1:N) |
+ | `scheduled_start` | TIMESTAMPTZ | NOT NULL | |
+ | `scheduled_end` | TIMESTAMPTZ | NOT NULL | CHECK (scheduled_end > scheduled_start) |
+ | `duration_minutes` | INTEGER | NOT NULL | Calculated duration |
+@@ -413,7 +413,7 @@
+ 
+ ## 17. Reports
+ 
+-Per-student teacher reports (one student per session since Batch 5, R70).
++Per-student teacher reports. In a group session there is one report for each student.
+ 
+ | Column | Type | Constraints | Notes |
+ |--------|------|-------------|-------|
+diff --git a/docs/specs/group-session-removal-runbook.md b/docs/specs/group-session-removal-runbook.md
+--- a/docs/specs/group-session-removal-runbook.md
++++ b/docs/specs/group-session-removal-runbook.md
+@@ -1,4 +1,6 @@
+ # Group session removal — release runbook (Batch 5, R70)
++
++> Historical record. The owner superseded this procedure with the academy group scheduling visibility setting. The SQL below is excluded from the release.
+ 
+ Owner decision 2026-12-08 (final): Group Sessions are removed from the business model, history included. Every
+ session has exactly one teacher and one student. This runbook covers the three Batch 5 migrations that make
+diff --git a/docs/superpowers/plans/2026-12-08-batch-5.md b/docs/superpowers/plans/2026-12-08-batch-5.md
+--- a/docs/superpowers/plans/2026-12-08-batch-5.md
++++ b/docs/superpowers/plans/2026-12-08-batch-5.md
+@@ -39,7 +39,7 @@
+ ## Phase order (APPROVED 2026-12-08)
+ 
+ 1. Session Events Foundation (B5-01).
+-2. Private-only sessions and group-session removal (**B5-P1 → B5-P3**, new IDs).
++2. Preserve group sessions and add the academy Accounts setting (R70).
+ 3. Business rules and session lifecycle (B5-02 … B5-11).
+ 4. Data integrity, permissions, security (B5-12 … B5-19).
+ 5. Operational features and report history (B5-20 … B5-25; **B5-21 = Report Lifecycle and Version History**).
+@@ -48,17 +48,9 @@
+ 
+ Execution: Hybrid (Q20). Independent reviewer subagents for B5-04, B5-06, B5-10, B5-13, B5-14, B5-15, B5-16/17, every migration, and B5-P3.
+ 
+-## Group sessions removed completely (R70, final 2026-12-08) — tasks
++## Group scheduling visibility (R70)
+ 
+-| Task | Status | Scope |
+-|---|---|---|
+-| **B5-P1 Dependency + historical-data audit** | DONE | Graphify + grep + direct SQL migration reading; FK graph into sessions/reports/series/session_students; append-only conflicts (subscription_ledger, payroll_ledger, attendance_resolutions). |
+-| **B5-P2 Application removal** | DONE | `sessionType` removed from schema, validation, routes, services, worker, UI and locales; Enrollments page + `/api/admin/enrollments` + `lib/scheduling/roster.ts` + `ROSTER_REMOVED` removed; per-student request scope removed; replacement must be for the session's own student (`createReplacementSession`); group labels/filters removed; public copy one-to-one. |
+-| **B5-P3 Private-only database** | MIGRATION PREPARED, disposable-DB verified | `20261208110000_private_sessions_only`: unique student per session, deferred exactly-one trigger. |
+-| **B5-P4 Group data removal** | MIGRATION PREPARED, disposable-DB verified | `20261208090000_remove_group_sessions` with fail-closed guard (money/audit links, trials, private sessions with two students) + runbook (backup, inventory, reconciliation options, release order, recovery, post-checks). |
+-| **B5-P5 History completeness** | DONE | `CREATED` on every creation path (create, recurrence incl. worker as SYSTEM, replacement, trial); `MARKED_MISSED` on request approval; locked re-read so `before` is never stale (409 `SESSION_CHANGED`). |
+-
+-Open: G1 schema shape, G2 reconciliation if the inventory finds money-linked group sessions (DECISIONS.md). E2E fixtures `free-trial.spec.ts` and `notification-links.spec.ts` must insert session + student in one transaction (deferred with E2E).
++Keep private and group support and preserve existing records. Wire an Admin-only Accounts switch to `academy_settings`. Apply the setting to the shared new-session forms and group enrollment controls. Retain history, reports, and recovery for booked groups. See `docs/context/DECISIONS.md`.
+ 
+ ## Phase 1 — Business rules and lifecycle
+ 
+@@ -122,9 +114,7 @@
+ 
+ ## Migration ordering (draft; final list in B5-35)
+ 
+-0. `20261208090000_remove_group_sessions` (B5-P4, destructive, guarded)
+ 1. `20261208100000_session_events` (B5-01)
+-1b. `20261208110000_private_sessions_only` (B5-P3)
+ 2. `sessions.original_scheduled_start`, `teacher_attendance`, `missed_source` (B5-02/03/06)
+ 3. `SessionReservationStatus` add `CARRIED` (alone) → `makeup_session_id` + unique (B5-04)
+ 4. `ReportStatus` add `REOPENED` (alone) → reopen columns (B5-07)
+diff --git a/docs/superpowers/specs/2026-12-08-batch-5-design.md b/docs/superpowers/specs/2026-12-08-batch-5-design.md
+--- a/docs/superpowers/specs/2026-12-08-batch-5-design.md
++++ b/docs/superpowers/specs/2026-12-08-batch-5-design.md
+@@ -20,7 +20,7 @@
+ | R32, R33 | Supervisor approves/rejects Student+Guardian applications and recommends on Teacher applications; Admin hires and owns money; visibility matrix as approved (Q11). | NEW / DONE |
+ | R36 | Approved: smallest compatible upgrade that fixes the actual advisory (Q12). | NEW (unblocked) |
+ | R37–R40 | Idle 30/60 min; step-up password confirmation valid **5 minutes**, scoped to user + session, invalidated on logout/revocation/security change; security events (Q13). | NEW |
+-| **R70** (new; **revised 2026-12-08 final**) | **Group sessions removed completely**: every session has exactly one teacher and one student, enforced in APIs and in the database (unique student per session + deferred exactly-one trigger; `teacher_id` NOT NULL). No session type exists. Historical and future group sessions, group series and their exclusively dependent rows are deleted by an owner-applied migration that stops on any money/audit link. Superseded: "historical group records preserved untouched". | IMPLEMENTED; migrations prepared, verified on a disposable DB |
++| **R70** (revised) | Preserve the existing group schema and records. Admin can show group scheduling options for the academy in Accounts. The flag hides new group scheduling and group enrollment actions in the UI when off. Booked groups retain join, reporting and recovery workflows. | SCOPE REVISED |
+ | **R71** (new) | **Forward-only financial cutover**: new rules never recalculate settled pay or consumed credits; old unsettled cases are categorized for the owner first (Q16). | NEW |
+ 
+ **Removed scope (not unfinished work):** report drafts, draft endpoints, cross-device sync, autosave timers and dashboard draft indicators.
+@@ -196,7 +196,7 @@
+ | `ReportStatus` + `REOPENED`; `reports.reopened_at/by/reason/reopen_deadline` | R17, R20 |
+ | ~~`report_drafts`~~ — **removed** (autosave out of scope, Q14) | ~~R19~~ |
+ | `report_versions` (academy, report_kind SESSION/MONTHLY, report_id, version int, content json, submitted_by, submitted_at; unique (report_kind, report_id, version)) + `report_events` (academy, report_kind, report_id, session_id NULL, student_id, month_key NULL, event_type, actor, actor_role, from_status, to_status, version, reason, created_at), both append-only | R19b |
+-| Group removal (`20261208090000_remove_group_sessions`, destructive, fail-closed guard) then private-only (`20261208110000_private_sessions_only`): unique `session_students(session_id)`; deferred constraint triggers keep exactly one student at commit; `sessions.session_type`, `recurrence_series.session_type` and enum `SessionType` dropped. Kept: the one-row `session_students` junction (decision G1 open: move `student_id` onto `sessions`). Runbook: `docs/specs/group-session-removal-runbook.md`. | R70 |
++| Retain `SessionType`, session and series type columns, and the existing session-student relationship. Store the UI flag in `academy_settings`. | R70 |
+ | Pair-level settlement guard: carried reservation links original → makeup with a unique `makeup_session_id`; makeup consumption keyed to the carried reservation so a pair can be consumed once; teacher-pay rule for the pair enforced in settlement with a unique key on (original session, makeup) for any makeup credit. Final shape set in the B5-04 slice plan after review. | R02, R22 |
+ | `earnings_inquiries` + `earnings_inquiry_events` | R28 |
+ | `invoice_payment_links` (invoice, token_hash unique, expires_at, created_by, revoked_at) | R25 |
+diff --git a/webapp/.gitignore b/webapp/.gitignore
+--- a/webapp/.gitignore
++++ b/webapp/.gitignore
+@@ -18,7 +18,6 @@
+ !/tests/trial-admin-management.test.tsx
+ !/tests/session-events.test.ts
+ !/tests/session-update-events.test.ts
+-!/tests/private-sessions.test.ts
+ !/tests/trial-workflow-card.test.tsx
+ !/tests/notification-links.test.ts
+ !/tests/session-reminder-timing.test.ts
+diff --git a/webapp/app/[locale]/admin/enrollments/enrollments-panel.tsx b/webapp/app/[locale]/admin/enrollments/enrollments-panel.tsx
+new file mode 100644
+--- /dev/null
++++ b/webapp/app/[locale]/admin/enrollments/enrollments-panel.tsx
+@@ -0,0 +1,340 @@
++"use client";
++
++import { useMemo, useRef, useState } from "react";
++import { useLocale, useTranslations } from "next-intl";
++
++import { useRouter } from "../../../../i18n/navigation";
++import EmptyState from "../../../_components/ui/empty-state";
++import Icon from "../../../_components/ui/icon";
++import StatusBadge from "../../../_components/ui/status-badge";
++import { localeDateTimeFormat } from "../../../../lib/schedules/display";
++
++type Session = {
++  id: string;
++  scheduledStart: string;
++  scheduledEnd: string;
++  status: string;
++  sessionType: string;
++  subject: { nameEn: string; nameAr: string };
++  teacher: { user: { displayName: string } };
++  students: { studentId: string }[];
++};
++
++type Student = { id: string; user: { displayName: string } };
++type Candidate = { id: string; displayName: string };
++type Candidates = { enrolled: Candidate[]; available: Candidate[] };
++type Feedback = { tone: "success" | "error"; text: string } | null;
++
++/** Codes the add/remove calls answer with; anything else shows the generic failure. */
++const KNOWN_ERRORS = [
++  "RENEWAL_PAST_DUE",
++  "INSUFFICIENT_SESSION_CREDIT",
++  "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT",
++  "STUDENT_NOT_FOUND_OR_INACTIVE",
++  "PRIVATE_SESSION_FULL",
++  "PRIVATE_SESSION_CANCEL_INSTEAD",
++  "SESSION_ALREADY_ENDED",
++  "SESSION_NOT_SCHEDULED",
++  "REPORT_EXISTS",
++  "ATTENDANCE_SETTLED",
++  "CONFLICT",
++] as const;
++
++export default function EnrollmentsPanel({
++  sessions,
++  students,
++  showGroupScheduling,
++  timeZone,
++  now,
++}: {
++  sessions: Session[];
++  students: Student[];
++  showGroupScheduling: boolean;
++  /** The viewer's stored zone — session times render in it (time-zone audit, 2026-10-27). */
++  timeZone: string;
++  /** Server time (ISO), so "upcoming" and "ended" match on server and client. */
++  now: string;
++}) {
++  const t = useTranslations("management.enrollments");
++  const locale = useLocale();
++  const router = useRouter();
++  const [sessionId, setSessionId] = useState("");
++  const [query, setQuery] = useState("");
++  const [feedback, setFeedback] = useState<Feedback>(null);
++  const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
++  // Only the chosen session's students: loaded from the server when the session changes.
++  const [candidates, setCandidates] = useState<Candidates | null>(null);
++  const [loading, setLoading] = useState(false);
++  // A newer request wins: a slow answer for a previously chosen session is ignored.
++  const latestRequest = useRef(0);
++
++  const dateTime = useMemo(
++    () => localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
++    [locale, timeZone],
++  );
++  const nowMs = new Date(now).getTime();
++  const upcoming = sessions
++    .filter((session) => new Date(session.scheduledEnd).getTime() > nowMs && session.status === "SCHEDULED")
++    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
++  const ended = sessions.filter((session) => !upcoming.includes(session));
++  const selected = sessions.find((session) => session.id === sessionId) ?? null;
++  const studentName = useMemo(() => new Map(students.map((student) => [student.id, student.user.displayName])), [students]);
++
++  const subjectOf = (session: Session) => (locale === "ar" ? session.subject.nameAr : session.subject.nameEn);
++  const optionLabel = (session: Session) => `${subjectOf(session)} · ${session.teacher.user.displayName} · ${dateTime.format(new Date(session.scheduledStart))}`;
++
++  async function loadCandidates(id: string) {
++    const request = ++latestRequest.current;
++    setLoading(true);
++    try {
++      const response = await fetch(`/api/admin/enrollments?sessionId=${encodeURIComponent(id)}`, { cache: "no-store" });
++      if (!response.ok) throw new Error("load");
++      const data = (await response.json()).data as Candidates;
++      if (request === latestRequest.current) setCandidates(data);
++    } catch {
++      if (request === latestRequest.current) {
++        setCandidates(null);
++        setFeedback({ tone: "error", text: t("loadFailure") });
++      }
++    } finally {
++      if (request === latestRequest.current) setLoading(false);
++    }
++  }
++
++  function chooseSession(id: string) {
++    setSessionId(id);
++    setCandidates(null);
++    setFeedback(null);
++    setQuery("");
++    if (id) {
++      void loadCandidates(id);
++    } else {
++      latestRequest.current += 1;
++      setLoading(false);
++    }
++  }
++
++  async function changeEnrollment(method: "POST" | "DELETE", student: Candidate) {
++    setFeedback(null);
++    setBusyStudentId(student.id);
++    try {
++      const response = await fetch("/api/admin/enrollments", {
++        method,
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify({ sessionId, studentId: student.id }),
++      });
++      const payload = await response.json().catch(() => null);
++      if (!response.ok) {
++        const code = payload?.error?.code as string | undefined;
++        const known = KNOWN_ERRORS.find((item) => item === code);
++        setFeedback({ tone: "error", text: known ? t(`errors.${known}`) : t("failure") });
++        return;
++      }
++      setFeedback({ tone: "success", text: t(method === "POST" ? "addedName" : "removedName", { name: student.displayName }) });
++      void loadCandidates(sessionId);
++      router.refresh();
++    } catch {
++      setFeedback({ tone: "error", text: t("failure") });
++    } finally {
++      setBusyStudentId(null);
++    }
++  }
++
++  const isPrivate = selected?.sessionType === "PRIVATE";
++  const privateFull = Boolean(isPrivate && candidates && candidates.enrolled.length >= 1);
++  const canChange = Boolean(selected && upcoming.includes(selected));
++  const needle = query.trim().toLocaleLowerCase(locale);
++  const available = (candidates?.available ?? []).filter((student) => !needle || student.displayName.toLocaleLowerCase(locale).includes(needle));
++
++  return (
++    <div className="mt-4 flex flex-col gap-6">
++      <section className="z-card rounded-xl p-4 sm:p-6" aria-labelledby="enroll-manage">
++        <h2 id="enroll-manage" className="text-headline-sm font-semibold text-primary">{t("manageTitle")}</h2>
++        <p className="mt-1 text-body-sm text-on-surface-variant">{t("manageHint")}</p>
++        <div className="mt-4 flex max-w-2xl flex-col gap-1.5">
++          <label htmlFor="enroll-session" className="text-label-md text-on-surface">{t("sessionLabel")}</label>
++          <select id="enroll-session" value={sessionId} onChange={(event) => chooseSession(event.target.value)} className="z-input">
++            <option value="">{t("chooseSession")}</option>
++            {upcoming.length ? (
++              <optgroup label={t("upcomingGroup")}>
++                {upcoming.map((session) => <option key={session.id} value={session.id}>{optionLabel(session)}</option>)}
++              </optgroup>
++            ) : null}
++            {ended.length ? (
++              <optgroup label={t("endedGroup")}>
++                {ended.map((session) => <option key={session.id} value={session.id}>{optionLabel(session)}</option>)}
++              </optgroup>
++            ) : null}
++          </select>
++        </div>
++
++        {selected ? (
++          <div className="mt-5 flex flex-col gap-5">
++            <dl className="grid gap-3 rounded-lg bg-surface-container-low p-4 sm:grid-cols-4">
++              <div>
++                <dt className="text-label-sm text-on-surface-variant">{t("summary.subject")}</dt>
++                <dd className="text-body-md font-semibold text-on-surface">{subjectOf(selected)}</dd>
++              </div>
++              <div>
++                <dt className="text-label-sm text-on-surface-variant">{t("summary.teacher")}</dt>
++                <dd className="text-body-md text-on-surface">{selected.teacher.user.displayName}</dd>
++              </div>
++              <div>
++                <dt className="text-label-sm text-on-surface-variant">{t("summary.time")}</dt>
++                <dd className="text-body-md text-on-surface tabular-nums">{dateTime.format(new Date(selected.scheduledStart))}</dd>
++              </div>
++              <div>
++                <dt className="text-label-sm text-on-surface-variant">{t("summary.type")}</dt>
++                <dd className="mt-0.5">
++                  <StatusBadge tone={isPrivate ? "neutral" : "info"}>{t(isPrivate ? "summary.private" : "summary.group")}</StatusBadge>
++                </dd>
++              </div>
++            </dl>
++
++            {!canChange ? <p className="text-body-sm text-on-surface-variant">{t("endedNote")}</p> : null}
++            {feedback ? (
++              <p role="status" className={`rounded-lg px-3 py-2 text-body-sm ${feedback.tone === "success" ? "bg-secondary-fixed/30 text-on-surface" : "bg-error-container/60 text-on-error-container"}`}>
++                {feedback.text}
++              </p>
++            ) : null}
++
++            {loading && !candidates ? (
++              <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label={t("loadingStudents")}>
++                {[0, 1].map((key) => <div key={key} className="h-40 animate-pulse rounded-lg bg-surface-container-low" />)}
++              </div>
++            ) : candidates ? (
++              <div className="grid gap-4 md:grid-cols-2">
++                <section aria-labelledby="enroll-enrolled" className="rounded-lg border border-outline-variant p-4">
++                  <div className="flex items-center justify-between gap-2">
++                    <h3 id="enroll-enrolled" className="text-title-md font-semibold text-on-surface">{t("enrolledGroup")}</h3>
++                    <span className="text-label-md text-on-surface-variant tabular-nums">{candidates.enrolled.length}</span>
++                  </div>
++                  {candidates.enrolled.length ? (
++                    <ul className="mt-3 divide-y divide-outline-variant">
++                      {candidates.enrolled.map((student) => (
++                        <li key={student.id} className="flex items-center justify-between gap-3 py-2.5">
++                          <span className="text-body-md text-on-surface">{student.displayName}</span>
++                          {canChange && !isPrivate ? (
++                            <button
++                              type="button"
++                              className="btn btn-ghost-danger"
++                              disabled={busyStudentId !== null}
++                              aria-label={t("removeName", { name: student.displayName })}
++                              onClick={() => void changeEnrollment("DELETE", student)}
++                            >
++                              {t("remove")}
++                            </button>
++                          ) : null}
++                        </li>
++                      ))}
++                    </ul>
++                  ) : (
++                    <EmptyState icon="group" title={t("noStudents")} />
++                  )}
++                  {isPrivate && candidates.enrolled.length ? <p className="mt-2 text-body-sm text-on-surface-variant">{t("privateNoRemove")}</p> : null}
++                </section>
++
++                <section aria-labelledby="enroll-available" className="rounded-lg border border-outline-variant p-4">
++                  <div className="flex items-center justify-between gap-2">
++                    <h3 id="enroll-available" className="text-title-md font-semibold text-on-surface">{t("availableTitle")}</h3>
++                    <span className="text-label-md text-on-surface-variant tabular-nums">{candidates.available.length}</span>
++                  </div>
++                  <p className="mt-1 text-body-sm text-on-surface-variant">{t("availableHint")}</p>
++                  {privateFull ? <p className="mt-3 text-body-sm text-on-surface-variant">{t("privateFull")}</p> : null}
++                  {candidates.available.length > 6 ? (
++                    <label className="mt-3 flex items-center gap-2">
++                      <span className="sr-only">{t("search")}</span>
++                      <Icon name="search" size={18} />
++                      <input type="search" className="z-input" placeholder={t("search")} value={query} onChange={(event) => setQuery(event.target.value)} />
++                    </label>
++                  ) : null}
++                  {available.length ? (
++                    <ul className="mt-3 divide-y divide-outline-variant">
++                      {available.map((student) => (
++                        <li key={student.id} className="flex items-center justify-between gap-3 py-2.5">
++                          <span className="text-body-md text-on-surface">{student.displayName}</span>
++                          {canChange && !privateFull && (isPrivate || showGroupScheduling) ? (
++                            <button
++                              type="button"
++                              className="btn btn-soft"
++                              disabled={busyStudentId !== null}
++                              aria-label={t("addName", { name: student.displayName })}
++                              onClick={() => void changeEnrollment("POST", student)}
++                            >
++                              {busyStudentId === student.id ? t("adding") : t("enroll")}
++                            </button>
++                          ) : null}
++                        </li>
++                      ))}
++                    </ul>
++                  ) : (
++                    <EmptyState icon="person" title={needle ? t("noMatch") : t("noCandidates")} />
++                  )}
++                </section>
++              </div>
++            ) : null}
++          </div>
++        ) : null}
++      </section>
++
++      <section className="z-card overflow-hidden rounded-xl" aria-labelledby="enroll-current">
++        <div className="flex items-baseline justify-between gap-2 p-4 sm:px-6">
++          <h2 id="enroll-current" className="text-headline-sm font-semibold text-primary">{t("current")}</h2>
++          <span className="text-body-sm text-on-surface-variant">{t("currentHint")}</span>
++        </div>
++        {upcoming.length ? (
++          <>
++            <ul className="divide-y divide-outline-variant border-t border-outline-variant sm:hidden">
++              {upcoming.map((session) => (
++                <li key={session.id} className="flex items-start justify-between gap-3 p-4">
++                  <div className="min-w-0">
++                    <p className="text-body-md font-semibold text-on-surface">{subjectOf(session)}</p>
++                    <p className="text-body-sm text-on-surface-variant tabular-nums">{dateTime.format(new Date(session.scheduledStart))} · {session.teacher.user.displayName}</p>
++                    <p className="mt-1 text-body-sm text-on-surface">
++                      {session.students.map((row) => studentName.get(row.studentId) ?? "—").join(locale === "ar" ? "، " : ", ") || t("noStudents")}
++                    </p>
++                  </div>
++                  <button type="button" className="btn btn-outline shrink-0" onClick={() => { chooseSession(session.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
++                    {t("manage")}
++                  </button>
++                </li>
++              ))}
++            </ul>
++            <div className="hidden overflow-x-auto sm:block">
++            <table className="z-table">
++              <thead>
++                <tr>
++                  <th scope="col">{t("summary.subject")}</th>
++                  <th scope="col">{t("summary.time")}</th>
++                  <th scope="col">{t("summary.teacher")}</th>
++                  <th scope="col">{t("studentsColumn")}</th>
++                  <th scope="col"><span className="sr-only">{t("manageTitle")}</span></th>
++                </tr>
++              </thead>
++              <tbody>
++                {upcoming.map((session) => (
++                  <tr key={session.id}>
++                    <td className="font-semibold text-on-surface">{subjectOf(session)}</td>
++                    <td className="whitespace-nowrap tabular-nums">{dateTime.format(new Date(session.scheduledStart))}</td>
++                    <td>{session.teacher.user.displayName}</td>
++                    <td className="text-on-surface-variant">
++                      {session.students.map((row) => studentName.get(row.studentId) ?? "—").join(locale === "ar" ? "، " : ", ") || t("noStudents")}
++                    </td>
++                    <td className="text-end">
++                      <button type="button" className="btn btn-outline" onClick={() => { chooseSession(session.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
++                        {t("manage")}
++                      </button>
++                    </td>
++                  </tr>
++                ))}
++              </tbody>
++            </table>
++          </div>
++          </>
++        ) : (
++          <EmptyState icon="event" title={t("noSessions")} />
++        )}
++      </section>
++    </div>
++  );
++}
+diff --git a/webapp/app/[locale]/admin/enrollments/page.tsx b/webapp/app/[locale]/admin/enrollments/page.tsx
+new file mode 100644
+--- /dev/null
++++ b/webapp/app/[locale]/admin/enrollments/page.tsx
+@@ -0,0 +1,58 @@
++import { getTranslations } from "next-intl/server";
++
++import DashboardShell from "../../../_components/dashboard-shell";
++import PageHeader from "../../../_components/ui/page-header";
++import { requireRoles } from "../../../../lib/dal";
++import { prisma } from "../../../../lib/prisma";
++import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
++import EnrollmentsPanel from "./enrollments-panel";
++
++export async function generateMetadata() {
++  const t = await getTranslations("management");
++  return { title: `${t("enrollments.title")} | Zarabicschool` };
++}
++
++export default async function EnrollmentsPage() {
++  const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
++  const t = await getTranslations("management");
++  const [sessions, students, showGroupScheduling] = await Promise.all([
++    prisma.session.findMany({
++      where: { academyId: user.academyId },
++      orderBy: { scheduledStart: "desc" },
++      take: 50,
++      select: {
++        id: true,
++        scheduledStart: true,
++        scheduledEnd: true,
++        status: true,
++        sessionType: true,
++        subject: { select: { nameEn: true, nameAr: true } },
++        teacher: { select: { user: { select: { displayName: true } } } },
++        students: { select: { studentId: true } },
++      },
++    }),
++    prisma.student.findMany({
++      where: { academyId: user.academyId, user: { isActive: true } },
++      orderBy: { user: { displayName: "asc" } },
++      select: { id: true, user: { select: { displayName: true } } },
++    }),
++    getShowGroupScheduling(user.academyId),
++  ]);
++
++  return (
++    <DashboardShell role={user.role} userName={user.displayName}>
++      <PageHeader title={t("enrollments.title")} subtitle={t("enrollments.subtitle")} />
++      <EnrollmentsPanel
++        sessions={sessions.map((session) => ({
++          ...session,
++          scheduledStart: session.scheduledStart.toISOString(),
++          scheduledEnd: session.scheduledEnd.toISOString(),
++        }))}
++        students={students}
++        showGroupScheduling={showGroupScheduling}
++        timeZone={user.timezone || "Africa/Cairo"}
++        now={new Date().toISOString()}
++      />
++    </DashboardShell>
++  );
++}
+diff --git a/webapp/app/[locale]/admin/sessions/[id]/page.tsx b/webapp/app/[locale]/admin/sessions/[id]/page.tsx
+--- a/webapp/app/[locale]/admin/sessions/[id]/page.tsx
++++ b/webapp/app/[locale]/admin/sessions/[id]/page.tsx
+@@ -54,6 +54,7 @@
+     select: {
+       id: true,
+       status: true,
++      sessionType: true,
+       scheduledStart: true,
+       scheduledEnd: true,
+       timezone: true,
+@@ -154,6 +155,7 @@
+           <StatusBadge tone={session.status === "COMPLETED" ? "success" : session.status === "CANCELLED" || session.status === "MISSED" ? "danger" : "pending"}>
+             {tSessions(`statuses.${session.status}`)}
+           </StatusBadge>
++          <StatusBadge tone="info">{tSessions(`types.${session.sessionType}`)}</StatusBadge>
+         </div>
+       </div>
+ 
+diff --git a/webapp/app/[locale]/admin/sessions/page.tsx b/webapp/app/[locale]/admin/sessions/page.tsx
+--- a/webapp/app/[locale]/admin/sessions/page.tsx
++++ b/webapp/app/[locale]/admin/sessions/page.tsx
+@@ -9,6 +9,7 @@
+ import { findLinkOverlaps } from "../../../../lib/scheduling/link-overlap";
+ import SessionManagementPanel from "./session-management-panel";
+ import JoinWindowSetting from "../../../_components/sessions/join-window-setting";
++import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
+ import { getJoinWindowMinutes } from "../../../../lib/sessions/join-window";
+ 
+ export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
+@@ -17,7 +18,7 @@
+   const sessionId = typeof session === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session) ? session : undefined;
+   const locale = await getLocale();
+   const t = await getTranslations("sessionsAdmin");
+-  const [sessions, seriesList, changeRequests, today] = await Promise.all([
++  const [sessions, seriesList, changeRequests, today, showGroupScheduling] = await Promise.all([
+     prisma.session.findMany({
+       where: { academyId: user.academyId, id: sessionId },
+       orderBy: { scheduledStart: "asc" },
+@@ -27,6 +28,7 @@
+         scheduledStart: true,
+         scheduledEnd: true,
+         status: true,
++        sessionType: true,
+         timezone: true,
+         zoomJoinUrl: true,
+         zoomHostUrl: true,
+@@ -46,6 +48,7 @@
+         timezone: true,
+         totalWeeks: true,
+         generatedThroughWeek: true,
++        sessionType: true,
+         subject: { select: { nameEn: true, nameAr: true } },
+         teacher: { select: { user: { select: { displayName: true } } } },
+       },
+@@ -65,6 +68,7 @@
+     }),
+     // S-14: the header tiles count the whole viewer-local day (same source as the Admin home).
+     getTodaySessions(user.academyId, new Date(), user.timezone || "Africa/Cairo"),
++    getShowGroupScheduling(user.academyId),
+   ]);
+   // Same-link overlap WARNING ids (never a block): shown in the admin list.
+   const linkOverlap = findLinkOverlaps(sessions);
+@@ -83,6 +87,7 @@
+       {joinWindowMinutes !== null ? <JoinWindowSetting initialMinutes={joinWindowMinutes} /> : null}
+       <SessionManagementPanel key={sessionId ?? "all"}
+         viewerTimezone={user.timezone}
++        showGroupScheduling={showGroupScheduling}
+         locale={locale}
+         // The links stay on the server (overlap check above); the editor loads them on
+         // demand from GET /api/sessions/:id/link (B5).
+diff --git a/webapp/app/[locale]/admin/sessions/session-management-panel.tsx b/webapp/app/[locale]/admin/sessions/session-management-panel.tsx
+--- a/webapp/app/[locale]/admin/sessions/session-management-panel.tsx
++++ b/webapp/app/[locale]/admin/sessions/session-management-panel.tsx
+@@ -15,8 +15,8 @@
+   useTeacherOptions,
+ } from "./use-smart-session-form";
+ 
+-type Session = { id: string; scheduledStart: string; scheduledEnd: string; status: string; timezone: string; hasHostLink?: boolean; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } }; students: { student: { user: { displayName: string } } }[]; reportCount?: number };
+-type Series = { id: string; status: string; timezone: string; totalWeeks: number; generatedThroughWeek: number; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } } };
++type Session = { id: string; scheduledStart: string; scheduledEnd: string; status: string; sessionType: string; timezone: string; hasHostLink?: boolean; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } }; students: { student: { user: { displayName: string } } }[]; reportCount?: number };
++type Series = { id: string; status: string; timezone: string; totalWeeks: number; generatedThroughWeek: number; sessionType: string; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } } };
+ type ChangeRequest = { id: string; reason: string; proposedChange: string; createdAt: string; teacher: { user: { displayName: string } }; session: { id: string; scheduledStart: string; subject: { nameEn: string; nameAr: string } } };
+ 
+ // No bare UTC entry (time-zone audit, 2026-10-27): forms work in real zone names.
+@@ -24,7 +24,7 @@
+ 
+ const inputClass = "z-input mt-1";
+ 
+-export default function SessionManagementPanel({ viewerTimezone, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
++export default function SessionManagementPanel({ viewerTimezone, showGroupScheduling, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; showGroupScheduling: boolean; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
+   const t = useTranslations("sessionsAdmin");
+   const tSessions = useTranslations("sessions");
+   // Render-stable clock for the display-only "ended" check (captured once on mount).
+@@ -39,10 +39,11 @@
+   const [busy, setBusy] = useState(false);
+ 
+   const subjectLabel = (subject: { nameEn: string; nameAr: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
++  const typeLabel = (sessionType: string) => (sessionType === "PRIVATE" ? t("labels.private") : t("labels.group"));
+ 
+   const { teachers, teachersState } = useTeacherOptions();
+-  const single = useSmartSessionForm(viewerTimezone);
+-  const seriesForm = useSmartSessionForm(viewerTimezone);
++  const single = useSmartSessionForm(viewerTimezone, showGroupScheduling);
++  const seriesForm = useSmartSessionForm(viewerTimezone, showGroupScheduling);
+ 
+   useEffect(() => {
+     fetch("/api/admin/profiles?type=student")
+@@ -98,6 +99,7 @@
+     const body: Record<string, unknown> = {
+       teacherId: form.teacherId,
+       subjectId: form.subjectId,
++      sessionType: form.sessionType,
+       scheduledStart,
+       scheduledEnd,
+       timezone: form.timezone,
+@@ -251,7 +253,7 @@
+             <article key={item.id} className="rounded-xl border border-outline-variant p-4">
+               <div className="flex flex-wrap items-center justify-between gap-3">
+                 <div>
+-                  <p className="font-semibold text-primary">{subjectLabel(item.subject)} · {item.teacher.user.displayName}</p>
++                  <p className="font-semibold text-primary">{subjectLabel(item.subject)} · {item.teacher.user.displayName} · {typeLabel(item.sessionType)}</p>
+                   <p className="mt-1 text-body-sm text-on-surface-variant">{t("series.progress", { generated: item.generatedThroughWeek + 1, total: item.totalWeeks })}</p>
+                 </div>
+                 <div className="flex items-center gap-2">
+@@ -368,7 +370,7 @@
+             <div className="flex flex-wrap items-center justify-between gap-4">
+               <div>
+                 <p className="font-bold text-primary">{subjectLabel(session.subject)} · {session.teacher.user.displayName}</p>
+-                <p className="mt-1 text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, viewerTimezone, locale)} · {session.students.map((item) => item.student.user.displayName).join(", ")}</p>
++                <p className="mt-1 text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, viewerTimezone, locale)} · {typeLabel(session.sessionType)} · {session.students.map((item) => item.student.user.displayName).join(", ")}</p>
+               </div>
+               <div className="flex items-center gap-2">
+                 <span className={`rounded-full px-3 py-1 text-label-sm ${
+@@ -488,6 +490,13 @@
+         </p>
+       ) : null}
+ 
++      <label className="text-sm">{t("labels.sessionType")}
++        <select value={form.sessionType} onChange={(event) => form.setSessionType(event.target.value)} className={inputClass}>
++          <option value="PRIVATE">{t("labels.private")}</option>
++          {form.showGroupScheduling ? <option value="GROUP">{t("labels.group")}</option> : null}
++        </select>
++      </label>
++
+       <label className="text-sm">{t("labels.starts")} ({form.timezone})
+         <input required type="datetime-local" value={form.scheduledStart} onChange={(event) => form.setScheduledStart(event.target.value)} className={inputClass} />
+       </label>
+@@ -544,7 +553,7 @@
+                 const conflicting = form.conflictSlots.some((item) => item.id === slot.id);
+                 return (
+                   <li key={slot.id} className={conflicting ? "font-semibold text-error" : "opacity-80"}>
+-                    {formatSessionDateTime(slot.scheduledStart, form.timezone, locale)} – {formatSessionDateTime(slot.scheduledEnd, form.timezone, locale)} · {locale === "ar" ? slot.subject.nameAr : slot.subject.nameEn}
++                    {formatSessionDateTime(slot.scheduledStart, form.timezone, locale)} – {formatSessionDateTime(slot.scheduledEnd, form.timezone, locale)} · {locale === "ar" ? slot.subject.nameAr : slot.subject.nameEn} · {slot.sessionType === "PRIVATE" ? t("labels.private") : t("labels.group")}
+                   </li>
+                 );
+               })}
+diff --git a/webapp/app/[locale]/admin/sessions/use-smart-session-form.ts b/webapp/app/[locale]/admin/sessions/use-smart-session-form.ts
+--- a/webapp/app/[locale]/admin/sessions/use-smart-session-form.ts
++++ b/webapp/app/[locale]/admin/sessions/use-smart-session-form.ts
+@@ -11,6 +11,7 @@
+   id: string;
+   scheduledStart: string;
+   scheduledEnd: string;
++  sessionType: string;
+   subject: { nameEn: string; nameAr: string };
+ };
+ export type AssignedStudentsGroup = { subjectId: string; students: { studentId: string; displayName: string }[] };
+@@ -34,15 +35,18 @@
+  * with subject/student resets and real-time Zoom link feedback.
+  * The API remains the final authority; this is guidance only.
+  */
+-export function useSmartSessionForm(viewerTimezone: string) {
++export function useSmartSessionForm(viewerTimezone: string, showGroupScheduling: boolean) {
+   const [teacherId, setTeacherId] = useState("");
+   const [subjectId, setSubjectId] = useState("");
++  const [selectedSessionType, setSelectedSessionType] = useState<"PRIVATE" | "GROUP">("PRIVATE");
++  const sessionType = showGroupScheduling ? selectedSessionType : "PRIVATE";
+   const [scheduledStart, setScheduledStart] = useState("");
+   const [scheduledEnd, setScheduledEnd] = useState("");
+   const [timezone, setTimezone] = useState(viewerTimezone);
+   const [zoomJoinUrl, setZoomJoinUrl] = useState("");
+   const [zoomHostUrl, setZoomHostUrl] = useState("");
+-  const [studentIds, setStudentIds] = useState<string[]>([]);
++  const [selectedStudentIds, setStudentIds] = useState<string[]>([]);
++  const studentIds = sessionType === "PRIVATE" ? selectedStudentIds.slice(0, 1) : selectedStudentIds;
+   const [weekCount, setWeekCount] = useState(8);
+ 
+   const [context, setContext] = useState<TeacherContext | null>(null);
+@@ -116,9 +120,18 @@
+   const zoomJoinCheck: ZoomUrlValidation | null = zoomJoinUrl ? validateZoomUrl(zoomJoinUrl) : null;
+   const zoomHostCheck: ZoomUrlValidation | null = zoomHostUrl ? validateZoomUrl(zoomHostUrl) : null;
+ 
+-  // Private sessions only (R70): choosing a student replaces the choice; choosing it again clears it.
++  function setSessionType(value: string) {
++    const nextType = showGroupScheduling && value === "GROUP" ? "GROUP" : "PRIVATE";
++    setSelectedSessionType(nextType);
++    if (nextType === "PRIVATE") setStudentIds((current) => current.slice(0, 1));
++  }
++
+   function toggleStudent(studentId: string) {
+-    setStudentIds((current) => (current.includes(studentId) ? [] : [studentId]));
++    if (sessionType === "PRIVATE") {
++      setStudentIds(studentIds.includes(studentId) ? [] : [studentId]);
++    } else {
++      setStudentIds((current) => current.includes(studentId) ? current.filter((item) => item !== studentId) : [...current, studentId]);
++    }
+   }
+ 
+   function toUtcIso(value: string): string | null {
+@@ -133,6 +146,8 @@
+   return {
+     teacherId,
+     subjectId,
++    sessionType,
++    showGroupScheduling,
+     scheduledStart,
+     scheduledEnd,
+     timezone,
+@@ -151,6 +166,7 @@
+     selectedRange,
+     selectTeacher,
+     selectSubject,
++    setSessionType,
+     setScheduledStart,
+     setScheduledEnd,
+     setTimezone,
+diff --git a/webapp/app/[locale]/admin/users/group-scheduling-setting.tsx b/webapp/app/[locale]/admin/users/group-scheduling-setting.tsx
+new file mode 100644
+--- /dev/null
++++ b/webapp/app/[locale]/admin/users/group-scheduling-setting.tsx
+@@ -0,0 +1,53 @@
++"use client";
++
++import { useTranslations } from "next-intl";
++import { useRouter } from "next/navigation";
++import { useState } from "react";
++
++export default function GroupSchedulingSetting({ initialEnabled }: { initialEnabled: boolean }) {
++  const t = useTranslations("privilegedUsers.groupScheduling");
++  const router = useRouter();
++  const [enabled, setEnabled] = useState(initialEnabled);
++  const [saving, setSaving] = useState(false);
++  const [feedback, setFeedback] = useState<"saved" | "error" | null>(null);
++
++  async function update(nextEnabled: boolean) {
++    setSaving(true);
++    setFeedback(null);
++    try {
++      const response = await fetch("/api/admin/settings/group-scheduling", {
++        method: "PUT",
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify({ enabled: nextEnabled }),
++      });
++      if (!response.ok) throw new Error("Group scheduling setting failed to save");
++      setEnabled(nextEnabled);
++      setFeedback("saved");
++      router.refresh();
++    } catch {
++      setFeedback("error");
++    } finally {
++      setSaving(false);
++    }
++  }
++
++  return (
++    <section className="z-card mt-4 space-y-3 rounded-xl p-4" aria-labelledby="academy-settings-heading">
++      <h2 id="academy-settings-heading" className="text-title-md font-bold text-primary">{t("title")}</h2>
++      <label className="flex w-fit items-center gap-3 text-body-md font-semibold text-on-surface">
++        <input
++          type="checkbox"
++          role="switch"
++          className="h-5 w-5 accent-primary disabled:opacity-50"
++          checked={enabled}
++          disabled={saving}
++          aria-describedby="group-scheduling-help"
++          onChange={(event) => void update(event.currentTarget.checked)}
++        />
++        {t("label")}
++      </label>
++      <p id="group-scheduling-help" className="text-body-sm text-on-surface-variant">{t("hint")}</p>
++      <p role="status" className="text-body-sm text-on-surface-variant">{saving ? t("saving") : feedback ? t(feedback) : null}</p>
++    </section>
++  );
++}
+diff --git a/webapp/app/[locale]/admin/users/page.tsx b/webapp/app/[locale]/admin/users/page.tsx
+--- a/webapp/app/[locale]/admin/users/page.tsx
++++ b/webapp/app/[locale]/admin/users/page.tsx
+@@ -4,12 +4,17 @@
+ import PageHeader from "../../../_components/ui/page-header";
+ import { requireRoles } from "../../../../lib/dal";
+ import { listDirectoryUsers } from "../../../../lib/users/directory";
++import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
++import GroupSchedulingSetting from "./group-scheduling-setting";
+ import PrivilegedUsersPanel from "./privileged-users-panel";
+ 
+ export default async function UserSettingsPage() {
+   const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
+   const t = await getTranslations("privilegedUsers");
+-  const rows = await listDirectoryUsers(user);
++  const [rows, showGroupScheduling] = await Promise.all([
++    listDirectoryUsers(user),
++    user.role === "ADMIN" ? getShowGroupScheduling(user.academyId) : null,
++  ]);
+   const users = rows.map(({ dateOfBirth, ...account }) => ({
+     ...account,
+     dateOfBirth: dateOfBirth?.toISOString().slice(0, 10) ?? null,
+@@ -18,6 +23,7 @@
+   return (
+     <DashboardShell role={user.role} userName={user.displayName}>
+       <PageHeader title={t("title")} subtitle={t("subtitle")} />
++      {showGroupScheduling !== null ? <GroupSchedulingSetting initialEnabled={showGroupScheduling} /> : null}
+       <PrivilegedUsersPanel initialUsers={users} currentUserId={user.id} isAdmin={user.role === "ADMIN"} />
+     </DashboardShell>
+   );
+diff --git a/webapp/app/[locale]/guardian/sessions/page.tsx b/webapp/app/[locale]/guardian/sessions/page.tsx
+--- a/webapp/app/[locale]/guardian/sessions/page.tsx
++++ b/webapp/app/[locale]/guardian/sessions/page.tsx
+@@ -55,7 +55,7 @@
+                     <span className="text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, user.timezone, locale)}</span>
+                   </div>
+                   <p className="mt-2 text-body-sm text-on-surface-variant">
+-                    {session.teacher.user.displayName} · {t(`statuses.${session.status}`)}
++                    {session.teacher.user.displayName} · {t(`statuses.${session.status}`)} · {t(`types.${session.sessionType}`)}
+                   </p>
+                   {state ? <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={session.id} state={state} label={t("openZoom")} /> : null}
+                   {session.status === "SCHEDULED" || session.status === "COMPLETED" ? <SessionRequestForm sessionId={session.id} /> : null}
+diff --git a/webapp/app/[locale]/student/sessions/page.tsx b/webapp/app/[locale]/student/sessions/page.tsx
+--- a/webapp/app/[locale]/student/sessions/page.tsx
++++ b/webapp/app/[locale]/student/sessions/page.tsx
+@@ -69,7 +69,8 @@
+               </div>
+               <p className="mt-2 text-body-sm text-on-surface-variant">
+                 {session.teacher.user.displayName} ·{" "}
+-                {session.status === "SCHEDULED" && now >= session.scheduledEnd ? t("teacher.ended") : t(`statuses.${session.status}`)}
++                {session.status === "SCHEDULED" && now >= session.scheduledEnd ? t("teacher.ended") : t(`statuses.${session.status}`)} ·{" "}
++                {t(`types.${session.sessionType}`)}
+               </p>
+               {state ? <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={session.id} state={state} label={t("openZoom")} /> : null}
+               {isEnded(session) && reportedSessionIds.has(session.id) ? (
+diff --git a/webapp/app/[locale]/teacher/page.tsx b/webapp/app/[locale]/teacher/page.tsx
+--- a/webapp/app/[locale]/teacher/page.tsx
++++ b/webapp/app/[locale]/teacher/page.tsx
+@@ -102,7 +102,7 @@
+                   {dayFormat.format(nextSession.scheduledStart)} · {timeFormat.format(nextSession.scheduledStart)} – {timeFormat.format(nextSession.scheduledEnd)}
+                 </p>
+                 <p className="mt-1 text-body-sm text-on-surface-variant">
+-                  {nextSession.students.map((row) => row.student.user.displayName).join(separator) || "—"}
++                  {tSessions(`types.${nextSession.sessionType}`)} · {nextSession.students.map((row) => row.student.user.displayName).join(separator) || "—"}
+                 </p>
+                 {nextSession.students.some((row) => row.trialSession) ? (
+                   <span className="badge badge--pending mt-2">{tTrial("teacherSession")}</span>
+diff --git a/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx b/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
+--- a/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
++++ b/webapp/app/[locale]/teacher/sessions/[id]/report/page.tsx
+@@ -35,6 +35,7 @@
+       id: true,
+       status: true,
+       scheduledEnd: true,
++      sessionType: true,
+       subject: { select: { nameAr: true, nameEn: true } },
+       students: {
+         select: {
+diff --git a/webapp/app/[locale]/teacher/sessions/page.tsx b/webapp/app/[locale]/teacher/sessions/page.tsx
+--- a/webapp/app/[locale]/teacher/sessions/page.tsx
++++ b/webapp/app/[locale]/teacher/sessions/page.tsx
+@@ -103,7 +103,7 @@
+             <div className="flex flex-wrap justify-between gap-3">
+               <strong className="text-primary">{subjectName(session.subject)}</strong>
+               <span className="text-body-sm text-on-surface-variant">
+-                {formatSessionDateTime(session.scheduledStart, user.timezone, locale)} · {statusLabel(session)}
++                {formatSessionDateTime(session.scheduledStart, user.timezone, locale)} · {statusLabel(session)} · {t(`types.${session.sessionType}`)}
+               </span>
+             </div>
+             {roster(session, true)}
+@@ -121,7 +121,7 @@
+               <span className="text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, user.timezone, locale)}</span>
+             </div>
+             <p className="mt-2 text-body-sm text-on-surface-variant">
+-              {statusLabel(session)}
++              {statusLabel(session)} · {t(`types.${session.sessionType}`)}
+             </p>
+             {roster(session, true)}
+             {session.status === "SCHEDULED" || session.status === "COMPLETED" ? <SessionRequestForm sessionId={session.id} /> : null}
+diff --git a/webapp/app/_components/calendar/sessions-calendar.tsx b/webapp/app/_components/calendar/sessions-calendar.tsx
+--- a/webapp/app/_components/calendar/sessions-calendar.tsx
++++ b/webapp/app/_components/calendar/sessions-calendar.tsx
+@@ -21,6 +21,7 @@
+   scheduledStart: Date;
+   scheduledEnd: Date;
+   status: string;
++  sessionType: string;
+   subject: { nameAr: string; nameEn: string };
+   teacher: { user: { displayName: string } };
+   students: { student: { user: { displayName: string } } }[];
+@@ -277,6 +278,7 @@
+     { key: "time", label: t("colTime") },
+     { key: "subject", label: t("colSubject") },
+     { key: "who", label: show === "teacher" ? t("colTeacher") : show === "students" ? t("colStudents") : t("colWho"), sortable: show === "teacher" },
++    { key: "type", label: t("colType") },
+     { key: "status", label: t("colStatus") },
+   ];
+   const rows: DataRow[] = sessions.map((session) => ({
+@@ -287,6 +289,7 @@
+       time: { text: `${time.format(session.scheduledStart)} – ${time.format(session.scheduledEnd)}`, sort: session.scheduledStart.toISOString(), numeric: true },
+       subject: { text: subject(session) },
+       who: { text: who(session) },
++      type: { text: tStatus(`types.${session.sessionType}`) },
+       status: { text: tStatus(`statuses.${session.status}`), tone: TONE[session.status] ?? "neutral" },
+     },
+   }));
+diff --git a/webapp/app/_components/calendar/week-calendar.tsx b/webapp/app/_components/calendar/week-calendar.tsx
+--- a/webapp/app/_components/calendar/week-calendar.tsx
++++ b/webapp/app/_components/calendar/week-calendar.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { Link } from "../../../i18n/navigation";
+ import type { CalendarSession } from "../../../lib/calendar/data";
+-import { buildWeek, shiftWeek } from "../../../lib/calendar/week";
++import { buildWeek, shiftWeek, teacherEntryLabel } from "../../../lib/calendar/week";
+ import { formatDateTime, formatTime } from "../../../lib/schedules/display";
+ 
+ /**
+@@ -59,6 +59,8 @@
+               <ul className="flex flex-col gap-2">
+                 {day.entries.map((entry) => {
+                   const cancelled = entry.status === "CANCELLED" || entry.status === "MISSED";
++                  const names = entry.students.map((row) => row.student.user.displayName);
++                  const label = teacherEntryLabel(entry.sessionType, names);
+                   return (
+                     <li key={entry.id} className={`rounded-lg bg-surface-container-low p-2 text-label-sm ${cancelled ? "text-on-surface-variant" : ""}`}>
+                       <p className="font-bold tabular-nums" dir="ltr">
+@@ -66,8 +68,16 @@
+                       </p>
+                       <p className={`font-semibold text-primary ${cancelled ? "line-through" : ""}`}>{subject(entry)}</p>
+                       {role === "TEACHER" ? (
+-                        // Private sessions only (R70): the teacher sees the one student's name.
+-                        <p>{entry.students[0]?.student.user.displayName ?? "—"}</p>
++                        label.kind === "GROUP" ? (
++                          <details>
++                            <summary className="cursor-pointer">{t("group", { count: label.count })}</summary>
++                            <ul className="mt-1 ps-3">
++                              {label.names.map((name) => <li key={name}>{name}</li>)}
++                            </ul>
++                          </details>
++                        ) : (
++                          <p>{label.name}</p>
++                        )
+                       ) : (
+                         <p>{entry.teacher.user.displayName}</p>
+                       )}
+diff --git a/webapp/app/_components/dashboard-shell.tsx b/webapp/app/_components/dashboard-shell.tsx
+--- a/webapp/app/_components/dashboard-shell.tsx
++++ b/webapp/app/_components/dashboard-shell.tsx
+@@ -71,6 +71,7 @@
+     { key: "guardians", icon: "family_restroom", href: "/admin/guardians" },
+     { key: "subjects", icon: "menu_book", href: "/admin/subjects" },
+     { key: "assignments", icon: "hub", href: "/admin/assignments" },
++    { key: "enrollments", icon: "how_to_reg", href: "/admin/enrollments" },
+     { key: "sessions", icon: "video_camera_front", href: "/admin/sessions" },
+     { key: "scheduleBoard", icon: "date_range", href: "/admin/schedule" },
+     { key: "analytics", icon: "insights", href: "/admin/analytics" },
+@@ -99,6 +100,7 @@
+     { key: "guardians", icon: "family_restroom", href: "/admin/guardians" },
+     { key: "subjects", icon: "menu_book", href: "/admin/subjects" },
+     { key: "assignments", icon: "hub", href: "/admin/assignments" },
++    { key: "enrollments", icon: "how_to_reg", href: "/admin/enrollments" },
+     { key: "sessions", icon: "video_camera_front", href: "/admin/sessions" },
+     { key: "scheduleBoard", icon: "date_range", href: "/admin/schedule" },
+     { key: "analytics", icon: "insights", href: "/admin/analytics" },
+diff --git a/webapp/app/_components/reports-queue/reports-queue-page.tsx b/webapp/app/_components/reports-queue/reports-queue-page.tsx
+--- a/webapp/app/_components/reports-queue/reports-queue-page.tsx
++++ b/webapp/app/_components/reports-queue/reports-queue-page.tsx
+@@ -31,10 +31,12 @@
+   const t = await getTranslations("reportsQueue");
+   const tShell = await getTranslations("appShell");
+ 
+-  // Server-side queue filters (Batch B): teacher and date range.
++  // Server-side queue filters (Batch B): teacher, date range, group/private.
+   const filters: QueueFilter = {};
+   const rawTeacher = first(searchParams.teacher);
+   if (rawTeacher && /^[0-9a-f-]{36}$/i.test(rawTeacher)) filters.teacher = rawTeacher;
++  const rawType = first(searchParams.type);
++  if (rawType === "GROUP" || rawType === "PRIVATE") filters.type = rawType;
+   const rawFrom = first(searchParams.from);
+   if (rawFrom && /^\d{4}-\d{2}-\d{2}$/.test(rawFrom)) filters.from = rawFrom;
+   const rawTo = first(searchParams.to);
+@@ -62,6 +64,9 @@
+         academyId: user.academyId,
+         status: "SUBMITTED",
+         ...(filters.teacher ? { teacherId: filters.teacher } : {}),
++        ...(filters.type || hasRange
++          ? { session: { ...(filters.type ? { sessionType: filters.type } : {}) } }
++          : {}),
+         ...(hasRange ? { submittedAt: submittedAtRange } : {}),
+       },
+       orderBy: { submittedAt: "desc" },
+@@ -80,6 +85,7 @@
+         session: {
+           select: {
+             id: true,
++            sessionType: true,
+             scheduledStart: true,
+             scheduledEnd: true,
+             subject: { select: { nameAr: true, nameEn: true } },
+@@ -137,6 +143,7 @@
+     teacherName: report.teacher.user.displayName,
+     studentName: report.student.user.displayName,
+     subjectName: locale === "en" ? report.session.subject.nameEn : report.session.subject.nameAr,
++    sessionType: report.session.sessionType,
+     scheduledStart: report.session.scheduledStart.toISOString(),
+     scheduledEnd: report.session.scheduledEnd.toISOString(),
+     submittedAt: report.submittedAt.toISOString(),
+diff --git a/webapp/app/_components/reports-queue/reports-queue-panel.tsx b/webapp/app/_components/reports-queue/reports-queue-panel.tsx
+--- a/webapp/app/_components/reports-queue/reports-queue-panel.tsx
++++ b/webapp/app/_components/reports-queue/reports-queue-panel.tsx
+@@ -23,7 +23,7 @@
+   REPORT_LANGUAGE_OPTIONS.map((option) => [option.value, option.nativeName]),
+ ) as Record<ReportLanguageCode, string>;
+ 
+-export type QueueFilter = { teacher?: string; from?: string; to?: string };
++export type QueueFilter = { teacher?: string; type?: "GROUP" | "PRIVATE"; from?: string; to?: string };
+ 
+ export type QueueAttachment = { id: string; originalName: string; mimeType: string; sizeBytes: number };
+ 
+@@ -34,6 +34,7 @@
+   teacherName: string;
+   studentName: string;
+   subjectName: string;
++  sessionType: "PRIVATE" | "GROUP";
+   scheduledStart: string;
+   scheduledEnd: string;
+   submittedAt: string;
+@@ -117,6 +118,7 @@
+   function applyServerFilters(next: QueueFilter) {
+     const query = new URLSearchParams();
+     if (next.teacher) query.set("teacher", next.teacher);
++    if (next.type) query.set("type", next.type);
+     if (next.from) query.set("from", next.from);
+     if (next.to) query.set("to", next.to);
+     router.push(`${pathname}${query.toString() ? `?${query.toString()}` : ""}`);
+@@ -264,6 +266,18 @@
+                       {teacher.name}
+                     </option>
+                   ))}
++                </select>
++              </label>
++              <label className="flex flex-col gap-1 text-label-sm text-on-surface-variant">
++                {t("filterType")}
++                <select
++                  value={filters.type ?? ""}
++                  onChange={(event) => applyServerFilters({ ...filters, type: (event.target.value || undefined) as QueueFilter["type"] })}
++                  className="z-input w-full"
++                >
++                  <option value="">{t("filterAll")}</option>
++                  <option value="PRIVATE">{t("filterTypePrivate")}</option>
++                  <option value="GROUP">{t("filterTypeGroup")}</option>
+                 </select>
+               </label>
+               <label className="flex flex-col gap-1 text-label-sm text-on-surface-variant">
+diff --git a/webapp/app/_components/schedule-board/board-grid.tsx b/webapp/app/_components/schedule-board/board-grid.tsx
+--- a/webapp/app/_components/schedule-board/board-grid.tsx
++++ b/webapp/app/_components/schedule-board/board-grid.tsx
+@@ -18,7 +18,9 @@
+   start: string;
+   end: string;
+   status: "SCHEDULED" | "COMPLETED" | "CANCELLED" | "MISSED";
++  type: string;
+   studentNames: string[];
++  studentCount: number;
+   href: string;
+   /** The session being entered in the form (outlined, not saved yet). */
+   draft?: boolean;
+@@ -66,7 +68,8 @@
+   const hours = (minutes: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(minutes / HOUR);
+   const dayLabel = (ymd: string) =>
+     new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${ymd}T12:00:00Z`));
+-  const label = (session: BoardGridSession) => session.studentNames[0] ?? "";
++  const label = (session: BoardGridSession) =>
++    session.type === "GROUP" ? t("group", { count: session.studentCount }) : session.studentNames[0] ?? "";
+ 
+   // Visible window: 08:00–22:00, widened to hold every session (minutes since local midnight).
+   const ranges = new Map(rows.map((row) => [row.day, zonedDayRangeUtc(row.day, timeZone)]));
+@@ -111,7 +114,7 @@
+         <bdi dir="ltr" className="block truncate">{time(session.start)}–{time(session.end)}</bdi>
+       </>
+     );
+-    const title = `${label(session)} · ${time(session.start)}–${time(session.end)} · ${statusLabel[session.status]}`;
++    const title = `${label(session)} · ${time(session.start)}–${time(session.end)} · ${statusLabel[session.status]}${session.type === "GROUP" ? ` · ${session.studentNames.join("، ")}` : ""}`;
+     const style = { insetInlineStart: percent(startOffset), width: `calc(${percent(endOffset)} - ${percent(startOffset)})` };
+     const className = `absolute inset-y-1 overflow-hidden rounded-md px-1.5 py-0.5 text-label-sm leading-tight ${blockClass(session)}`;
+     return compact || session.draft ? (
+diff --git a/webapp/app/_components/schedule-board/teacher-day-strip.tsx b/webapp/app/_components/schedule-board/teacher-day-strip.tsx
+--- a/webapp/app/_components/schedule-board/teacher-day-strip.tsx
++++ b/webapp/app/_components/schedule-board/teacher-day-strip.tsx
+@@ -53,7 +53,7 @@
+         ...row,
+         sessions: [
+           ...row.sessions,
+-          { id: "draft", start: draft.start.toISOString(), end: draft.end.toISOString(), status: "SCHEDULED", studentNames: [t("newSession")], href: "", draft: true },
++          { id: "draft", start: draft.start.toISOString(), end: draft.end.toISOString(), status: "SCHEDULED", type: "PRIVATE", studentNames: [t("newSession")], studentCount: 1, href: "", draft: true },
+         ],
+       }
+     : row;
+diff --git a/webapp/app/_components/session-requests/session-requests-page.tsx b/webapp/app/_components/session-requests/session-requests-page.tsx
+--- a/webapp/app/_components/session-requests/session-requests-page.tsx
++++ b/webapp/app/_components/session-requests/session-requests-page.tsx
+@@ -31,6 +31,7 @@
+           select: {
+             id: true,
+             status: true,
++            sessionType: true,
+             scheduledStart: true,
+             scheduledEnd: true,
+             timezone: true,
+@@ -49,6 +50,10 @@
+       },
+     });
+     requests = rows.map((row) => {
++      const requesterStudentId =
++        row.requestedBy.role === "STUDENT"
++          ? row.session.students.find((entry) => entry.student.userId === row.requestedBy.id)?.studentId ?? null
++          : null;
+       return {
+         id: row.id,
+         status: row.status,
+@@ -58,8 +63,10 @@
+         replacementSessionId: row.replacementSessionId,
+         requesterName: row.requestedBy.displayName,
+         requesterRole: row.requestedBy.role,
++        requesterStudentId,
+         sessionId: row.session.id,
+         sessionStatus: row.session.status,
++        sessionType: row.session.sessionType,
+         subjectName: locale === "en" ? row.session.subject.nameEn : row.session.subject.nameAr,
+         teacherName: row.session.teacher.user.displayName,
+         scheduledStart: row.session.scheduledStart.toISOString(),
+@@ -70,6 +77,7 @@
+         students: row.session.students.map((entry) => ({
+           id: entry.studentId,
+           name: entry.student.user.displayName,
++          isRequester: entry.student.userId === row.requestedBy.id,
+         })),
+       };
+     });
+diff --git a/webapp/app/_components/session-requests/session-requests-panel.tsx b/webapp/app/_components/session-requests/session-requests-panel.tsx
+--- a/webapp/app/_components/session-requests/session-requests-panel.tsx
++++ b/webapp/app/_components/session-requests/session-requests-panel.tsx
+@@ -19,8 +19,10 @@
+   replacementSessionId: string | null;
+   requesterName: string;
+   requesterRole: "ADMIN" | "SUPERVISOR" | "TEACHER" | "STUDENT" | "GUARDIAN";
++  requesterStudentId: string | null;
+   sessionId: string;
+   sessionStatus: "SCHEDULED" | "COMPLETED" | "MISSED" | "CANCELLED";
++  sessionType: "PRIVATE" | "GROUP";
+   subjectName: string;
+   teacherName: string;
+   scheduledStart: string;
+@@ -28,13 +30,14 @@
+   timezone: string;
+   teacherId: string;
+   subjectId: string;
+-  students: { id: string; name: string }[];
++  students: { id: string; name: string; isRequester: boolean }[];
+ };
+ 
+ /**
+  * Admin/Supervisor outage & absence review queue (Batch C). Approval requires the
+- * replacement details: the original becomes MISSED and a private replacement is created
+- * for the session's one student (R70; the group-only per-student scope is removed).
++ * replacement details; the scope choice follows the owner decision 2026-10-14:
++ * whole-session (original → MISSED + full replacement) or per-student (group session
++ * stays SCHEDULED; the requester's reservation is released + private replacement).
+  */
+ export default function SessionRequestsPanel({
+   requests,
+@@ -59,6 +62,8 @@
+ 
+   const selected = items.find((request) => request.id === selectedId) ?? null;
+ 
++  const [scope, setScope] = useState<"SESSION" | "STUDENT">("SESSION");
++  const [studentId, setStudentId] = useState<string>("");
+   const [startInput, setStartInput] = useState("");
+   const [durationMinutes, setDurationMinutes] = useState(60);
+   const [zoomJoinUrl, setZoomJoinUrl] = useState("");
+@@ -66,6 +71,8 @@
+   function selectRequest(request: QueueSessionRequest) {
+     setSelectedId(request.id);
+     setError("");
++    setScope("SESSION");
++    setStudentId(request.requesterStudentId ?? request.students.find((entry) => entry.isRequester)?.id ?? "");
+     setStartInput(utcToWallClockInput(new Date(request.scheduledStart), viewerTimezone));
+     setDurationMinutes(Math.max(15, Math.round((new Date(request.scheduledEnd).getTime() - new Date(request.scheduledStart).getTime()) / 60000)));
+     setZoomJoinUrl("");
+@@ -86,16 +93,23 @@
+         return;
+       }
+       const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
++      const replacementStudentIds =
++        scope === "STUDENT"
++          ? [studentId]
++          : selected.students.map((entry) => entry.id);
+       body = {
+         action,
++        scope,
++        ...(scope === "STUDENT" ? { studentId } : {}),
+         replacement: {
+           teacherId: selected.teacherId,
+           subjectId: selected.subjectId,
++          sessionType: scope === "STUDENT" ? "PRIVATE" : selected.sessionType,
+           scheduledStart: start.toISOString(),
+           scheduledEnd: end.toISOString(),
+           timezone: selected.timezone,
+           zoomJoinUrl,
+-          studentIds: selected.students.slice(0, 1).map((entry) => entry.id),
++          studentIds: replacementStudentIds,
+         },
+       };
+     }
+@@ -194,9 +208,30 @@
+ 
+               {selected.status === "PENDING" ? (
+                 <div className="flex flex-col gap-3 rounded-lg bg-surface-container-low p-4">
+-                  <p className="text-body-sm text-on-surface-variant">
+-                    {t("replacementFor", { name: selected.students[0]?.name ?? "—" })}
+-                  </p>
++                  <label className="flex flex-col gap-1 text-label-sm text-on-surface-variant">
++                    {t("scopeLabel")}
++                    <select
++                      value={scope}
++                      onChange={(event) => setScope(event.target.value as "SESSION" | "STUDENT")}
++                      className="z-input w-full"
++                    >
++                      <option value="SESSION">{t("scopeSession")}</option>
++                      <option value="STUDENT">{t("scopeStudent")}</option>
++                    </select>
++                  </label>
++                  {scope === "STUDENT" ? (
++                    <label className="flex flex-col gap-1 text-label-sm text-on-surface-variant">
++                      {t("absentStudentLabel")}
++                      <select value={studentId} onChange={(event) => setStudentId(event.target.value)} className="z-input w-full">
++                        {selected.students.map((entry) => (
++                          <option key={entry.id} value={entry.id}>
++                            {entry.name}
++                            {entry.isRequester ? ` — ${t("requesterMark")}` : ""}
++                          </option>
++                        ))}
++                      </select>
++                    </label>
++                  ) : null}
+                   <label className="flex flex-col gap-1 text-label-sm text-on-surface-variant">
+                     {t("startLabel")} ({viewerTimezone})
+                     <input
+diff --git a/webapp/app/api/admin/enrollments/route.ts b/webapp/app/api/admin/enrollments/route.ts
+new file mode 100644
+--- /dev/null
++++ b/webapp/app/api/admin/enrollments/route.ts
+@@ -0,0 +1,140 @@
++import { NextResponse } from "next/server";
++import { z } from "zod";
++
++import { prisma } from "../../../../lib/prisma";
++
++import { requireApiRoles } from "../../../../lib/dal";
++import { reserveCredit, runSerializable } from "../../../../lib/credits/reservation";
++import { removeStudentFromSession } from "../../../../lib/scheduling/roster";
++import { SchedulingValidationError, resolveParticipants } from "../../../../lib/scheduling/checks";
++import { enrollmentSchema } from "../../../../lib/validation/management";
++import { errorResponse, requireSameOrigin } from "../../../../lib/request";
++
++function schedulingErrorResponse(error: SchedulingValidationError) {
++  return NextResponse.json(
++    {
++      error: {
++        code: error.code,
++        message: error.message,
++        ...(error.studentIds ? { studentIds: error.studentIds } : {}),
++      },
++    },
++    { status: 409 },
++  );
++}
++
++const candidatesQuery = z.object({ sessionId: z.string().uuid() });
++
++/**
++ * The chosen session's students only (owner, 2026-10-30): `enrolled` (can be removed)
++ * and `available` (an ACTIVE assignment to the session's teacher and subject, an active
++ * account, not already enrolled). ADMIN and SUPERVISOR; ids and names only.
++ */
++export async function GET(request: Request) {
++  const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
++  if (error) return error;
++  const parsed = candidatesQuery.safeParse({ sessionId: new URL(request.url).searchParams.get("sessionId") });
++  if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "A valid session id is required.");
++  const session = await prisma.session.findFirst({
++    where: { id: parsed.data.sessionId, academyId: user.academyId },
++    select: { teacherId: true, subjectId: true, students: { select: { studentId: true } } },
++  });
++  if (!session) return errorResponse(404, "NOT_FOUND", "Session not found.");
++  const enrolledIds = session.students.map((row) => row.studentId);
++  const select = { id: true, user: { select: { displayName: true } } } as const;
++  const [enrolled, available] = await Promise.all([
++    prisma.student.findMany({ where: { academyId: user.academyId, id: { in: enrolledIds } }, select, orderBy: { user: { displayName: "asc" } } }),
++    prisma.student.findMany({
++      where: {
++        academyId: user.academyId,
++        id: { notIn: enrolledIds },
++        user: { isActive: true },
++        assignments: { some: { academyId: user.academyId, teacherId: session.teacherId, subjectId: session.subjectId, status: "ACTIVE" } },
++      },
++      select,
++      orderBy: { user: { displayName: "asc" } },
++    }),
++  ]);
++  const names = (rows: typeof enrolled) => rows.map((row) => ({ id: row.id, displayName: row.user.displayName }));
++  return NextResponse.json({ data: { enrolled: names(enrolled), available: names(available) } }, { headers: { "cache-control": "no-store" } });
++}
++
++export async function POST(request: Request) {
++  const crossOrigin = requireSameOrigin(request);
++  if (crossOrigin) return crossOrigin;
++  const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
++  if (error) return error;
++  const parsed = enrollmentSchema.safeParse(await request.json().catch(() => null));
++  if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session and student are required." } }, { status: 400 });
++  const { sessionId, studentId, assignmentOverrideReason } = parsed.data;
++  try {
++    const enrollment = await runSerializable(async (tx) => {
++      // S-07 (Q2): the same session-row lock as a removal, so add/remove never race.
++      await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${sessionId}::uuid AND academy_id = ${user.academyId}::uuid FOR UPDATE`;
++      const session = await tx.session.findFirst({
++        where: { id: sessionId, academyId: user.academyId, status: "SCHEDULED" },
++        select: { id: true, teacherId: true, subjectId: true, scheduledStart: true, scheduledEnd: true, sessionType: true, _count: { select: { students: true } } },
++      });
++      if (!session) {
++        throw new Error("SESSION_NOT_SCHEDULED");
++      }
++      // Owner Q16 (2026-10-27): a session that already ended (still SCHEDULED because
++      // its reports are not all in) never gains a student afterwards.
++      if (session.scheduledEnd.getTime() <= Date.now()) {
++        throw new Error("SESSION_ALREADY_ENDED");
++      }
++      // D18: students are added on GROUP sessions; a PRIVATE session has one student.
++      if (session.sessionType === "PRIVATE" && session._count.students >= 1) {
++        throw new Error("PRIVATE_SESSION_FULL");
++      }
++      await resolveParticipants(tx, {
++        academyId: user.academyId,
++        teacherId: session.teacherId,
++        subjectId: session.subjectId,
++        studentIds: [studentId],
++        assignmentOverrideReason,
++      });
++      const created = await tx.sessionStudent.create({ data: { sessionId, studentId } });
++      if (!(await reserveCredit(tx, user.academyId, studentId, sessionId, session.scheduledStart))) {
++        throw new SchedulingValidationError(
++          "INSUFFICIENT_SESSION_CREDIT",
++          "The student does not have an available session credit.",
++          [studentId],
++        );
++      }
++      return created;
++    });
++    return NextResponse.json({ data: enrollment }, { status: 201 });
++  } catch (cause) {
++    if (cause instanceof SchedulingValidationError) {
++      return schedulingErrorResponse(cause);
++    }
++    if (cause instanceof Error && cause.message === "SESSION_ALREADY_ENDED") {
++      return NextResponse.json({ error: { code: "SESSION_ALREADY_ENDED", message: "Students cannot be added to a session that has already ended." } }, { status: 409 });
++    }
++    if (cause instanceof Error && cause.message === "PRIVATE_SESSION_FULL") {
++      return NextResponse.json({ error: { code: "PRIVATE_SESSION_FULL", message: "A private session already has its student." } }, { status: 409 });
++    }
++    if (cause instanceof Error && cause.message === "SESSION_NOT_SCHEDULED") {
++      return NextResponse.json({ error: { code: "SESSION_NOT_SCHEDULED", message: "Students can only be added to scheduled sessions." } }, { status: 409 });
++    }
++    if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") {
++      return NextResponse.json({ error: { code: "CONFLICT", message: "Student is already enrolled in this session." } }, { status: 409 });
++    }
++    throw cause;
++  }
++}
++
++export async function DELETE(request: Request) {
++  const crossOrigin = requireSameOrigin(request);
++  if (crossOrigin) return crossOrigin;
++  const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
++  if (error) return error;
++  const parsed = enrollmentSchema.omit({ assignmentOverrideReason: true }).safeParse(await request.json().catch(() => null));
++  if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session and student are required." } }, { status: 400 });
++  const { sessionId, studentId } = parsed.data;
++  // S-07 (D18): GROUP only, under a session lock; blocked by a report or settled attendance.
++  const result = await removeStudentFromSession(user, sessionId, studentId);
++  if (!result.ok) return errorResponse(result.status, result.code, result.message);
++  return NextResponse.json({ data: { removed: true, reservationReleased: true } });
++}
+diff --git a/webapp/app/api/admin/settings/group-scheduling/route.ts b/webapp/app/api/admin/settings/group-scheduling/route.ts
+new file mode 100644
+--- /dev/null
++++ b/webapp/app/api/admin/settings/group-scheduling/route.ts
+@@ -0,0 +1,28 @@
++import { NextResponse } from "next/server";
++import { z } from "zod";
++
++import { requireApiRole } from "../../../../../lib/dal";
++import { prisma } from "../../../../../lib/prisma";
++import { errorResponse, requireSameOrigin } from "../../../../../lib/request";
++import { GROUP_SCHEDULING_SETTING_KEY } from "../../../../../lib/sessions/group-scheduling";
++
++const bodySchema = z.object({ enabled: z.boolean() });
++
++export async function PUT(request: Request) {
++  const crossOrigin = requireSameOrigin(request);
++  if (crossOrigin) return crossOrigin;
++  const { user, error } = await requireApiRole("ADMIN");
++  if (error) return error;
++  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
++  if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "Expected a boolean group scheduling setting.");
++
++  const { enabled } = parsed.data;
++  const academyId = user.academyId;
++  const key = GROUP_SCHEDULING_SETTING_KEY;
++  await prisma.academySetting.upsert({
++    where: { academyId_key: { academyId, key } },
++    create: { academyId, key, value: enabled },
++    update: { value: enabled },
++  });
++  return NextResponse.json({ data: { enabled } });
++}
+diff --git a/webapp/app/api/admin/teachers/[id]/context/route.ts b/webapp/app/api/admin/teachers/[id]/context/route.ts
+--- a/webapp/app/api/admin/teachers/[id]/context/route.ts
++++ b/webapp/app/api/admin/teachers/[id]/context/route.ts
+@@ -46,6 +46,7 @@
+         scheduledStart: true,
+         scheduledEnd: true,
+         status: true,
++        sessionType: true,
+         subject: { select: { nameEn: true, nameAr: true } },
+       },
+     }),
+diff --git a/webapp/app/api/session-requests/[id]/review/route.ts b/webapp/app/api/session-requests/[id]/review/route.ts
+--- a/webapp/app/api/session-requests/[id]/review/route.ts
++++ b/webapp/app/api/session-requests/[id]/review/route.ts
+@@ -14,9 +14,12 @@
+ 
+ const reviewSchema = z.object({
+   action: z.enum(["APPROVE", "REJECT"]),
+-  // Private sessions only (owner, final 2026-12-08, R70): approving means the session did not take place —
+-  // the original becomes MISSED and a replacement for its one student is created. The former per-student
+-  // scope existed only for group sessions and is removed.
++  // Owner decision 2026-10-14: the Admin chooses the scope per approval —
++  // SESSION = the whole session died (original → MISSED + full replacement);
++  // STUDENT = one student absent (group session stays SCHEDULED for the others;
++  // the requester's reservation is released + a replacement linked to the original).
++  scope: z.enum(["SESSION", "STUDENT"]).optional(),
++  studentId: z.guid().optional(),
+   replacement: replacementSessionSchema.optional(),
+ });
+ 
+@@ -58,6 +61,7 @@
+           timezone: true,
+           teacherId: true,
+           subjectId: true,
++          sessionType: true,
+           teacher: { select: { userId: true } },
+           students: { select: { studentId: true, student: { select: { userId: true, guardianId: true } } } },
+         },
+@@ -96,6 +100,7 @@
+   if (!replacementPayload) {
+     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Replacement session details are required to approve.", fields: { replacement: ["Required."] } } }, { status: 400 });
+   }
++  const scope = parsed.data.scope ?? "SESSION";
+   const start = new Date(replacementPayload.scheduledStart);
+   const end = new Date(replacementPayload.scheduledEnd);
+   const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
+@@ -119,7 +124,28 @@
+     }
+   }
+ 
+-  // The replacement must be for this session's one student: createReplacementSession enforces it (409).
++  // Resolve the requester's student profile for the per-student scope: an explicit
++  // studentId wins; a STUDENT requester maps to their own roster row.
++  const rosterIds = sessionRequest.session.students.map((entry) => entry.studentId);
++  let requesterStudentId: string | null = parsed.data.studentId ?? null;
++  if (!requesterStudentId && sessionRequest.requestedBy.role === "STUDENT") {
++    requesterStudentId =
++      sessionRequest.session.students.find((entry) => entry.student.userId === sessionRequest.requestedBy.id)?.studentId ?? null;
++  }
++  if (scope === "STUDENT") {
++    if (!requesterStudentId || !rosterIds.includes(requesterStudentId)) {
++      return NextResponse.json(
++        { error: { code: "VALIDATION_ERROR", message: "A student on this session's roster is required for the per-student scope.", fields: { studentId: ["Required."] } } },
++        { status: 400 },
++      );
++    }
++    if (replacementPayload.sessionType !== "PRIVATE" || replacementPayload.studentIds.length !== 1 || replacementPayload.studentIds[0] !== requesterStudentId) {
++      return NextResponse.json(
++        { error: { code: "VALIDATION_ERROR", message: "A per-student replacement must be private and for the absent student.", fields: { "replacement.studentIds": ["Select only the absent student."] } } },
++        { status: 400 },
++      );
++    }
++  }
+ 
+   const session = sessionRequest.session;
+   try {
+@@ -129,15 +155,20 @@
+         data: { status: "APPROVED", reviewedById: user.id, reviewedAt: new Date() },
+       });
+       if (claimed.count === 0) return null;
+-      if (session.status === "SCHEDULED") {
++      if (scope === "SESSION" && session.status === "SCHEDULED") {
+         // A2 reverse direction: a session with an approved (settled) report took place
+-        // and already carries money — never MISSED.
+-        await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${session.id}::uuid FOR UPDATE`;
++        // for at least one student and already carries money — never MISSED.
++        const [lockedSession] = await tx.$queryRaw<{ status: string }[]>`
++          SELECT status FROM sessions WHERE id = ${session.id}::uuid FOR UPDATE
++        `;
++        if (lockedSession?.status !== "SCHEDULED") {
++          throw new SchedulingValidationError("SESSION_CHANGED", "This session changed. Refresh and try again.");
++        }
+         const settled = await tx.report.count({ where: { sessionId: session.id, OR: [{ status: "APPROVED" }, { settledAt: { not: null } }] } });
+         if (settled > 0) {
+           throw new SchedulingValidationError(
+             "SESSION_HAS_SETTLED_REPORTS",
+-            "This session has an approved report, so it cannot be marked as missed. Use the Admin reversal.",
++            "This session has an approved report, so it cannot be marked as missed. Use the per-student scope or the Admin reversal.",
+           );
+         }
+         // The whole session died — mark it MISSED with the request as the reason.
+@@ -163,6 +194,7 @@
+         sourceSessionId: session.id,
+         teacherId: replacementPayload.teacherId,
+         subjectId: replacementPayload.subjectId,
++        sessionType: replacementPayload.sessionType,
+         scheduledStart: start,
+         scheduledEnd: end,
+         timezone: replacementPayload.timezone ?? user.timezone,
+diff --git a/webapp/app/api/sessions/[id]/replacement/route.ts b/webapp/app/api/sessions/[id]/replacement/route.ts
+--- a/webapp/app/api/sessions/[id]/replacement/route.ts
++++ b/webapp/app/api/sessions/[id]/replacement/route.ts
+@@ -53,6 +53,7 @@
+         sourceSessionId,
+         teacherId: data.teacherId,
+         subjectId: data.subjectId,
++        sessionType: data.sessionType,
+         scheduledStart: start,
+         scheduledEnd: end,
+         timezone: data.timezone ?? user.timezone,
+diff --git a/webapp/app/api/sessions/recurrences/route.ts b/webapp/app/api/sessions/recurrences/route.ts
+--- a/webapp/app/api/sessions/recurrences/route.ts
++++ b/webapp/app/api/sessions/recurrences/route.ts
+@@ -28,6 +28,9 @@
+   const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
+   if (durationMinutes <= 0 || durationMinutes > 720) {
+     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session duration must be between 1 and 720 minutes." } }, { status: 400 });
++  }
++  if (data.sessionType === "PRIVATE" && data.studentIds.length !== 1) {
++    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Private sessions require exactly one student." } }, { status: 400 });
+   }
+   const studentIds = [...new Set(data.studentIds)];
+   if (studentIds.length !== data.studentIds.length) {
+@@ -79,6 +82,7 @@
+           academyId: user.academyId,
+           teacherId: data.teacherId,
+           subjectId: data.subjectId,
++          sessionType: data.sessionType,
+           timezone: data.timezone ?? user.timezone,
+           startDate: zonedWallClock(start, data.timezone ?? user.timezone),
+           totalWeeks: data.weekCount,
+@@ -93,6 +97,7 @@
+         academyId: user.academyId,
+         teacherId: data.teacherId,
+         subjectId: data.subjectId,
++        sessionType: data.sessionType,
+         timezone: data.timezone ?? user.timezone,
+         totalWeeks: data.weekCount,
+         createdById: user.id,
+diff --git a/webapp/app/api/sessions/route.ts b/webapp/app/api/sessions/route.ts
+--- a/webapp/app/api/sessions/route.ts
++++ b/webapp/app/api/sessions/route.ts
+@@ -98,6 +98,9 @@
+   if (durationMinutes <= 0 || durationMinutes > 720) {
+     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session duration must be between 1 and 720 minutes." } }, { status: 400 });
+   }
++  if (data.sessionType === "PRIVATE" && data.studentIds.length !== 1) {
++    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Private sessions require exactly one student." } }, { status: 400 });
++  }
+   const uniqueStudentIds = [...new Set(data.studentIds)];
+   if (uniqueStudentIds.length !== data.studentIds.length) {
+     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "A student cannot be selected twice." } }, { status: 400 });
+@@ -123,6 +126,7 @@
+           academyId: user.academyId,
+           teacherId: data.teacherId,
+           subjectId: data.subjectId,
++          sessionType: data.sessionType,
+           scheduledStart: start,
+           scheduledEnd: end,
+           durationMinutes,
+@@ -134,7 +138,7 @@
+           createdById: user.id,
+           students: { create: uniqueStudentIds.map((studentId) => ({ studentId })) },
+         },
+-        select: { id: true, scheduledStart: true, scheduledEnd: true, timezone: true },
++        select: { id: true, scheduledStart: true, scheduledEnd: true, timezone: true, sessionType: true },
+       });
+       await recordSessionEvent(tx, {
+         academyId: user.academyId,
+@@ -142,7 +146,7 @@
+         eventType: "CREATED",
+         actor: { userId: user.id, role: user.role },
+         after: { scheduledStart: start.toISOString(), scheduledEnd: end.toISOString(), teacherId: data.teacherId, subjectId: data.subjectId },
+-        refs: { studentId: uniqueStudentIds[0] },
++        refs: uniqueStudentIds.length === 1 ? { studentId: uniqueStudentIds[0] } : undefined,
+       });
+       const recipients = await tx.session.findUniqueOrThrow({
+         where: { id: created.id },
+diff --git a/webapp/e2e/free-trial.spec.ts b/webapp/e2e/free-trial.spec.ts
+--- a/webapp/e2e/free-trial.spec.ts
++++ b/webapp/e2e/free-trial.spec.ts
+@@ -83,7 +83,7 @@
+         const baseTime = Math.ceil(Date.now() / 60000) * 60000 + 72 * 60 * 60000;
+         const slot = (offset: number) => new Date(baseTime + offset * 60000);
+         await insert("sessions", {
+-          academy_id, teacher_id: teacherId, subject_id: subjectId, scheduled_start: slot(180), scheduled_end: slot(210),
++          academy_id, teacher_id: teacherId, subject_id: subjectId, session_type: "PRIVATE", scheduled_start: slot(180), scheduled_end: slot(210),
+           duration_minutes: 30, timezone: zone, zoom_join_url: zoom, created_by: supervisor.id, updated_at,
+         });
+ 
+diff --git a/webapp/e2e/notification-links.spec.ts b/webapp/e2e/notification-links.spec.ts
+--- a/webapp/e2e/notification-links.spec.ts
++++ b/webapp/e2e/notification-links.spec.ts
+@@ -49,7 +49,7 @@
+   const session = async (startOffsetMinutes: number) => {
+     const start = new Date(Math.floor(Date.now() / minute) * minute + startOffsetMinutes * minute);
+     const id = await insert("sessions", {
+-      academy_id, teacher_id: teacherId, subject_id: subjectId, scheduled_start: start,
++      academy_id, teacher_id: teacherId, subject_id: subjectId, session_type: "PRIVATE", scheduled_start: start,
+       scheduled_end: new Date(start.getTime() + 30 * minute), duration_minutes: 30, timezone: zone, zoom_join_url: zoom,
+       created_by: supervisor.id, updated_at,
+     });
+diff --git a/webapp/lib/calendar/board.ts b/webapp/lib/calendar/board.ts
+--- a/webapp/lib/calendar/board.ts
++++ b/webapp/lib/calendar/board.ts
+@@ -85,6 +85,7 @@
+         scheduledStart: true,
+         scheduledEnd: true,
+         status: true,
++        sessionType: true,
+         students: { select: { student: { select: { user: { select: { displayName: true } } } } } },
+       },
+     }),
+@@ -96,7 +97,9 @@
+     start: session.scheduledStart.toISOString(),
+     end: session.scheduledEnd.toISOString(),
+     status: session.status as BoardStatus,
++    type: session.sessionType,
+     studentNames: session.students.map((row) => row.student.user.displayName),
++    studentCount: session.students.length,
+     href: `/admin/sessions/${session.id}`,
+   });
+   const rowFor = (teacher: (typeof teachers)[number], day: (typeof dayRanges)[number]) => {
+diff --git a/webapp/lib/calendar/data.ts b/webapp/lib/calendar/data.ts
+--- a/webapp/lib/calendar/data.ts
++++ b/webapp/lib/calendar/data.ts
+@@ -36,6 +36,7 @@
+       scheduledStart: true,
+       scheduledEnd: true,
+       status: true,
++      sessionType: true,
+       subject: { select: { nameEn: true, nameAr: true } },
+       teacher: { select: { user: { select: { displayName: true } } } },
+       students: {
+diff --git a/webapp/lib/calendar/week.ts b/webapp/lib/calendar/week.ts
+--- a/webapp/lib/calendar/week.ts
++++ b/webapp/lib/calendar/week.ts
+@@ -47,3 +47,9 @@
+   };
+ }
+ 
++/** D30: a private session names its student; a group shows "Group (n)" and the names when expanded. */
++export function teacherEntryLabel(sessionType: string, names: string[]) {
++  return sessionType === "GROUP"
++    ? { kind: "GROUP" as const, count: names.length, names }
++    : { kind: "PRIVATE" as const, name: names[0] ?? "", names };
++}
+diff --git a/webapp/lib/dashboard/calendar-range.ts b/webapp/lib/dashboard/calendar-range.ts
+--- a/webapp/lib/dashboard/calendar-range.ts
++++ b/webapp/lib/dashboard/calendar-range.ts
+@@ -37,6 +37,7 @@
+       scheduledStart: true,
+       scheduledEnd: true,
+       status: true,
++      sessionType: true,
+       subject: { select: { nameAr: true, nameEn: true } },
+       teacher: { select: { user: { select: { displayName: true } } } },
+       students: { ...("studentId" in scope && { where: { studentId: scope.studentId } }), select: { student: { select: { user: { select: { displayName: true } } } } } },
+diff --git a/webapp/lib/dashboard/teacher-overview.ts b/webapp/lib/dashboard/teacher-overview.ts
+--- a/webapp/lib/dashboard/teacher-overview.ts
++++ b/webapp/lib/dashboard/teacher-overview.ts
+@@ -13,6 +13,7 @@
+   scheduledStart: true,
+   scheduledEnd: true,
+   status: true,
++  sessionType: true,
+   subject: { select: { nameAr: true, nameEn: true } },
+   students: {
+     select: {
+diff --git a/webapp/lib/notifications/daily-schedule.ts b/webapp/lib/notifications/daily-schedule.ts
+--- a/webapp/lib/notifications/daily-schedule.ts
++++ b/webapp/lib/notifications/daily-schedule.ts
+@@ -11,7 +11,7 @@
+  * - planned at the teacher's local midnight (any tick from 00:00 to before 08:00
+  *   local), one job per teacher per local date, only when the teacher has a session
+  *   that day; payload `{ localDate }` only — the text is composed at send time;
+- * - one line per session, make-ups (replacement
++ * - one line per session (a group session = one line), make-ups (replacement
+  *   sessions) listed separately; cancelled/missed sessions are left out;
+  * - never sent at or after 08:00 local (the worker cancels a late job); changes
+  *   after that are shown in-app only (the teacher's "Today" list);
+@@ -23,6 +23,7 @@
+ export type DailyScheduleSession = {
+   scheduledStart: Date;
+   durationMinutes: number;
++  sessionType: string;
+   studentNames: string[];
+   isMakeUp: boolean;
+ };
+@@ -47,7 +48,12 @@
+   const date = formatDateTime(dateNoon, "UTC", language, { day: "numeric", month: "long" });
+   const line = (session: DailyScheduleSession, index: number) => {
+     const at = formatDateTime(session.scheduledStart, timeZone, language, { hour: "numeric", minute: "2-digit" });
+-    const who = session.studentNames[0] ?? "";
++    const who =
++      session.sessionType === "GROUP"
++        ? language === "en"
++          ? `Group (${session.studentNames.length} students)`
++          : `مجموعة (${session.studentNames.length} طلاب)`
++        : session.studentNames[0] ?? "";
+     return language === "en"
+       ? `${index + 1}. ${who} - ${session.durationMinutes} minutes at ${at}`
+       : `${index + 1}. ${who} - ${session.durationMinutes} دقيقة الساعة ${at}`;
+@@ -77,6 +83,7 @@
+     select: {
+       scheduledStart: true,
+       durationMinutes: true,
++      sessionType: true,
+       replacementForSessionId: true,
+       students: { select: { student: { select: { user: { select: { displayName: true } } } } } },
+     },
+@@ -102,6 +109,7 @@
+     sessions: sessions.map((session) => ({
+       scheduledStart: session.scheduledStart,
+       durationMinutes: session.durationMinutes,
++      sessionType: session.sessionType,
+       studentNames: session.students.map((entry) => entry.student.user.displayName),
+       isMakeUp: session.replacementForSessionId !== null,
+     })),
+diff --git a/webapp/lib/notifications/job-href.ts b/webapp/lib/notifications/job-href.ts
+--- a/webapp/lib/notifications/job-href.ts
++++ b/webapp/lib/notifications/job-href.ts
+@@ -24,6 +24,7 @@
+   if (kind.startsWith("RENEWAL_")) return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
+   if (kind === "INVOICE_PAYMENT_LINK") return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
+   if (kind === "REFUND_REQUEST_RECEIVED") return "/admin/invoices";
++  if (kind === "ROSTER_REMOVED") return `${HOME[role]}/sessions`;
+   if (kind.startsWith("REFUND_REQUEST_")) return role === "STUDENT" ? "/student/invoices" : "/guardian/invoices";
+   if (kind === "TEACHER_PENDING_APPROVAL") return "/admin/teachers";
+   if (kind === "SESSION_REQUEST") return role === "SUPERVISOR" ? "/supervisor/session-requests" : "/admin/session-requests";
+diff --git a/webapp/lib/reports/settlement-seam.ts b/webapp/lib/reports/settlement-seam.ts
+--- a/webapp/lib/reports/settlement-seam.ts
++++ b/webapp/lib/reports/settlement-seam.ts
+@@ -217,9 +217,9 @@
+     // 4. One SESSION_CREDIT per session — rate snapshot from the effective-dated table.
+     const rate = await getRateForSession(tx, report.academyId, session.teacherId, session.scheduledStart);
+     // P9: ON CONFLICT DO NOTHING against payroll_ledger_one_session_credit_key. A
+-    // concurrent or repeated approval that credited first is "already credited"
+-    // (CONTEXT §7: one credit per session) — the student side above still settles,
+-    // and the transaction is never aborted by a P2002.
++    // concurrent approval of another student of the same group session that credited
++    // first is "already credited" (CONTEXT §7: one credit per session) — the student
++    // side above still settles, and the transaction is never aborted by a P2002.
+     await tx.payrollLedger.createMany({
+       data: [{
+         academyId: report.academyId,
+diff --git a/webapp/lib/schedules/series.ts b/webapp/lib/schedules/series.ts
+--- a/webapp/lib/schedules/series.ts
++++ b/webapp/lib/schedules/series.ts
+@@ -72,7 +72,7 @@
+ 
+ export type SeriesForGeneration = Pick<
+   RecurrenceSeries,
+-  "id" | "academyId" | "teacherId" | "subjectId" | "timezone" | "totalWeeks" | "createdById"
++  "id" | "academyId" | "teacherId" | "subjectId" | "sessionType" | "timezone" | "totalWeeks" | "createdById"
+ > & { recurrenceRule: SeriesRecurrenceRule };
+ 
+ export type SeriesWeekOutcome =
+@@ -83,7 +83,6 @@
+   tx: Prisma.TransactionClient,
+   series: SeriesForGeneration,
+   weekIndex: number,
+-  /** Who generates this week: the staff member creating the series, or the worker (SYSTEM) extending it. */
+   actor: SessionEventActor = "SYSTEM",
+ ): Promise<SeriesWeekOutcome> {
+   const { rule, anchorStart, anchorEnd } = parseSeriesRule(series.recurrenceRule);
+@@ -94,10 +93,6 @@
+   const durationMinutes = Math.round((sessionEnd.getTime() - sessionStart.getTime()) / 60000);
+   if (durationMinutes <= 0) {
+     throw new SeriesRuleError("recurrence rule produces a non-positive duration");
+-  }
+-  // Private sessions only (R70): a rule naming more than one student is malformed, never a group.
+-  if (rule.studentIds.length !== 1) {
+-    throw new SeriesRuleError("recurrence rule must name exactly one student");
+   }
+   const studentIds = rule.studentIds;
+ 
+@@ -125,6 +120,7 @@
+       academyId: series.academyId,
+       teacherId: series.teacherId,
+       subjectId: series.subjectId,
++      sessionType: series.sessionType,
+       scheduledStart: sessionStart,
+       scheduledEnd: sessionEnd,
+       durationMinutes,
+@@ -167,7 +163,11 @@
+     eventType: "CREATED",
+     actor,
+     after: { scheduledStart: sessionStart.toISOString(), scheduledEnd: sessionEnd.toISOString(), teacherId: series.teacherId, subjectId: series.subjectId },
+-    refs: { recurrenceSeriesId: series.id, recurrenceWeekIndex: weekIndex, studentId: studentIds[0] },
++    refs: {
++      recurrenceSeriesId: series.id,
++      recurrenceWeekIndex: weekIndex,
++      ...(studentIds.length === 1 ? { studentId: studentIds[0] } : {}),
++    },
+   });
+ 
+   const teacher = await tx.teacher.findFirst({
+diff --git a/webapp/lib/scheduling/replacement.ts b/webapp/lib/scheduling/replacement.ts
+--- a/webapp/lib/scheduling/replacement.ts
++++ b/webapp/lib/scheduling/replacement.ts
+@@ -11,11 +11,11 @@
+ export type ReplacementSessionInput = {
+   academyId: string;
+   actorId: string;
+-  /** The actor's role, recorded in the session history (checked against the user by the database). */
+   actorRole: string;
+   sourceSessionId: string;
+   teacherId: string;
+   subjectId: string;
++  sessionType: "PRIVATE" | "GROUP";
+   scheduledStart: Date;
+   scheduledEnd: Date;
+   timezone: string;
+@@ -34,16 +34,18 @@
+  * transaction (runSerializable at the call sites). No money moves.
+  */
+ export async function createReplacementSession(tx: Prisma.TransactionClient, input: ReplacementSessionInput) {
+-  // Private sessions only (R70): a replacement is for the replaced session's one student. Shared by the
+-  // direct replacement route and outage-request approval, so neither can attach another student's session.
+-  const sourceStudent = await tx.sessionStudent.findFirst({
++  if (input.sessionType === "PRIVATE" && input.studentIds.length !== 1) {
++    throw new SchedulingValidationError("REPLACEMENT_STUDENT_MISMATCH", "Private sessions require exactly one student.");
++  }
++  const sourceRoster = await tx.sessionStudent.findMany({
+     where: { sessionId: input.sourceSessionId, session: { academyId: input.academyId } },
+     select: { studentId: true },
+   });
+-  if (!sourceStudent || input.studentIds.length !== 1 || input.studentIds[0] !== sourceStudent.studentId) {
++  const sourceStudentIds = new Set(sourceRoster.map(({ studentId }) => studentId));
++  if (!input.studentIds.every((studentId) => sourceStudentIds.has(studentId))) {
+     throw new SchedulingValidationError(
+       "REPLACEMENT_STUDENT_MISMATCH",
+-      "The replacement session must be for the replaced session's student.",
++      "Each replacement student must belong to the original session.",
+     );
+   }
+   const participants = await resolveParticipants(tx, {
+@@ -64,6 +66,7 @@
+       academyId: input.academyId,
+       teacherId: input.teacherId,
+       subjectId: input.subjectId,
++      sessionType: input.sessionType,
+       scheduledStart: input.scheduledStart,
+       scheduledEnd: input.scheduledEnd,
+       durationMinutes: Math.round((input.scheduledEnd.getTime() - input.scheduledStart.getTime()) / 60000),
+@@ -97,7 +100,10 @@
+     eventType: "CREATED",
+     actor: { userId: input.actorId, role: input.actorRole },
+     after: { scheduledStart: input.scheduledStart.toISOString(), scheduledEnd: input.scheduledEnd.toISOString(), teacherId: input.teacherId, subjectId: input.subjectId },
+-    refs: { originalSessionId: input.sourceSessionId, studentId: sourceStudent.studentId },
++    refs: {
++      originalSessionId: input.sourceSessionId,
++      ...(replacementStudentIds.length === 1 ? { studentId: replacementStudentIds[0] } : {}),
++    },
+   });
+   return created;
+ }
+diff --git a/webapp/lib/scheduling/roster.ts b/webapp/lib/scheduling/roster.ts
+new file mode 100644
+--- /dev/null
++++ b/webapp/lib/scheduling/roster.ts
+@@ -0,0 +1,67 @@
++import "server-only";
++
++import { prisma } from "../prisma";
++
++/**
++ * S-07 roster changes (D18; owner approved Q1 as shown, 2026-10-29). Remove a student
++ * from a GROUP session, under a lock on the session row:
++ * - refused: session not in this academy (404), not SCHEDULED, PRIVATE (cancel the
++ *   session instead), the student has a SUBMITTED/APPROVED report, or attendance
++ *   already used the credit (reservation CONSUMED; owner answer A);
++ * - then the roster row goes and the RESERVED reservation is RELEASED (the credit
++ *   comes back by itself; no ledger row);
++ * - the removed student, and their guardian when no other child of theirs stays on
++ *   the roster, get a ROSTER_REMOVED notice (in-app + WhatsApp, no link; owner answer
++ *   C); their PENDING notices for this session are cancelled.
++ * Removing the last student is allowed (owner answer B).
++ */
++export type RosterResult = { ok: true } | { ok: false; status: number; code: string; message: string };
++
++const fail = (status: number, code: string, message: string): RosterResult => ({ ok: false, status, code, message });
++
++export async function removeStudentFromSession(actor: { academyId: string }, sessionId: string, studentId: string): Promise<RosterResult> {
++  return prisma.$transaction(async (tx) => {
++    const [session] = await tx.$queryRaw<{ id: string; session_type: string; status: string }[]>`
++      SELECT id, session_type::text, status::text FROM sessions
++       WHERE id = ${sessionId}::uuid AND academy_id = ${actor.academyId}::uuid
++         FOR UPDATE`;
++    if (!session) return fail(404, "NOT_FOUND", "Session not found.");
++    if (session.status !== "SCHEDULED") return fail(409, "SESSION_NOT_SCHEDULED", "Students can only be removed from a scheduled session.");
++    if (session.session_type === "PRIVATE") return fail(409, "PRIVATE_SESSION_CANCEL_INSTEAD", "A private session is cancelled instead of removing its student.");
++
++    const report = await tx.report.findFirst({ where: { sessionId, studentId, status: { in: ["SUBMITTED", "APPROVED"] } }, select: { id: true } });
++    if (report) return fail(409, "REPORT_EXISTS", "The student already has a report for this session.");
++    const consumed = await tx.sessionReservation.findFirst({ where: { sessionId, studentId, status: "CONSUMED" }, select: { id: true } });
++    if (consumed) return fail(409, "ATTENDANCE_SETTLED", "Attendance for this student was already settled.");
++
++    const removed = await tx.sessionStudent.deleteMany({ where: { sessionId, studentId } });
++    if (removed.count === 0) return fail(404, "NOT_FOUND", "Enrollment not found.");
++    const now = new Date();
++    await tx.sessionReservation.updateMany({ where: { sessionId, studentId, status: "RESERVED" }, data: { status: "RELEASED", releasedAt: now } });
++
++    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId }, select: { userId: true, guardianId: true, guardian: { select: { userId: true } } } });
++    const recipients = [student.userId];
++    if (student.guardianId && student.guardian) {
++      const otherChild = await tx.sessionStudent.count({ where: { sessionId, student: { guardianId: student.guardianId } } });
++      if (otherChild === 0) recipients.push(student.guardian.userId);
++      else {
++        // The guardian still has a child in this session: keep their reminders, still tell them.
++        await tx.notificationJob.create({ data: removalNotice(actor.academyId, sessionId, student.guardian.userId, studentId, now) });
++      }
++    }
++    await tx.notificationJob.updateMany({
++      where: { sessionId, recipientUserId: { in: recipients }, status: "PENDING", kind: { not: "ROSTER_REMOVED" } },
++      data: { status: "CANCELLED", lastError: "Removed from the session roster." },
++    });
++    await tx.notificationJob.createMany({ data: recipients.map((userId) => removalNotice(actor.academyId, sessionId, userId, studentId, now)), skipDuplicates: true });
++    return { ok: true } as const;
++  });
++}
++
++function removalNotice(academyId: string, sessionId: string, recipientUserId: string, studentId: string, now: Date) {
++  return {
++    academyId, sessionId, recipientUserId, kind: "ROSTER_REMOVED",
++    dedupKey: `ROSTER_REMOVED:${sessionId}:${studentId}:${recipientUserId}`, scheduledFor: now,
++    payload: { studentId },
++  };
++}
+diff --git a/webapp/lib/sessions/group-scheduling.ts b/webapp/lib/sessions/group-scheduling.ts
+new file mode 100644
+--- /dev/null
++++ b/webapp/lib/sessions/group-scheduling.ts
+@@ -0,0 +1,13 @@
++import "server-only";
++
++import { prisma } from "../prisma";
++
++export const GROUP_SCHEDULING_SETTING_KEY = "show_group_scheduling";
++
++export async function getShowGroupScheduling(academyId: string): Promise<boolean> {
++  const setting = await prisma.academySetting.findUnique({
++    where: { academyId_key: { academyId, key: GROUP_SCHEDULING_SETTING_KEY } },
++    select: { value: true },
++  });
++  return setting?.value === true;
++}
+diff --git a/webapp/lib/trials/scheduling.ts b/webapp/lib/trials/scheduling.ts
+--- a/webapp/lib/trials/scheduling.ts
++++ b/webapp/lib/trials/scheduling.ts
+@@ -115,6 +115,7 @@
+       academyId: input.academyId,
+       teacherId: input.teacherId,
+       subjectId: input.subjectId,
++      sessionType: "PRIVATE",
+       scheduledStart: input.scheduledStart,
+       scheduledEnd: input.scheduledEnd,
+       durationMinutes,
+diff --git a/webapp/lib/validation/management.ts b/webapp/lib/validation/management.ts
+--- a/webapp/lib/validation/management.ts
++++ b/webapp/lib/validation/management.ts
+@@ -135,6 +135,7 @@
+ export const sessionCreateSchema = z.object({
+   teacherId: z.guid(),
+   subjectId: z.guid(),
++  sessionType: z.enum(["PRIVATE", "GROUP"]),
+   scheduledStart: isoDateTime,
+   scheduledEnd: isoDateTime,
+   // No "UTC" default (time-zone audit, 2026-10-27): the route falls back to the
+@@ -142,8 +143,7 @@
+   timezone: sessionTimeZone.optional(),
+   zoomJoinUrl: zoomUrlField,
+   zoomHostUrl: optionalZoomUrlField,
+-  // Private sessions only (owner, final 2026-12-08, R70): one teacher, one student; there is no session type.
+-  studentIds: z.array(z.guid()).length(1, "A session has exactly one student."),
++  studentIds: z.array(z.guid()).min(1).max(100),
+   assignmentOverrideReason: z.string().trim().min(1).max(1000).optional(),
+ });
+ 
+diff --git a/webapp/lib/worker/notifications.ts b/webapp/lib/worker/notifications.ts
+--- a/webapp/lib/worker/notifications.ts
++++ b/webapp/lib/worker/notifications.ts
+@@ -437,6 +437,12 @@
+     // that would answer "not yet open".
+     const windowOpen = joinWindowState(job.session.scheduledStart, job.session.scheduledEnd, new Date(), joinWindowMinutes) === "open";
+     const joinUrl = windowOpen && job.sessionId ? sessionJoinPlatformUrl(job.sessionId) : null;
++    if (job.kind === "ROSTER_REMOVED") {
++      // S-07 (D18): removed from a group session; the time in the recipient's zone, no link.
++      return language === "en"
++        ? `A student was removed from the ${subject} session on ${time} (${timeZone}). That session's credit is back in the package.`
++        : `تمت إزالة الطالب من حصة ${subject} بتاريخ ${time} (${timeZone}). عادت حصة الرصيد إلى الباقة.`;
++    }
+     if (job.kind === "TEACHER_LATE_START") {
+       return (language === "en"
+         ? [
+@@ -1464,6 +1470,7 @@
+           academyId: fresh.academyId,
+           teacherId: fresh.teacherId,
+           subjectId: fresh.subjectId,
++          sessionType: fresh.sessionType,
+           timezone: fresh.timezone,
+           totalWeeks: fresh.totalWeeks,
+           createdById: fresh.createdById,
+diff --git a/webapp/messages/ar.json b/webapp/messages/ar.json
+--- a/webapp/messages/ar.json
++++ b/webapp/messages/ar.json
+@@ -136,8 +136,8 @@
+         "body": "ادخل حصتك بضغطة زر من لوحتك."
+       },
+       {
+-        "title": "حصص خاصة فردية",
+-        "body": "كل حصة معلم واحد مع طالب واحد."
++        "title": "حصص خاصة وجماعية",
++        "body": "اختر الحصة الفردية أو مع مجموعة صغيرة."
+       },
+       {
+         "title": "متابعة وتقارير لولي الأمر",
+@@ -206,6 +206,7 @@
+       "guardians": "أولياء الأمور",
+       "subjects": "المواد",
+       "assignments": "الإسنادات",
++      "enrollments": "التسجيلات",
+       "sessions": "الحصص والجداول",
+       "reports": "طابور اعتماد التقارير",
+       "monthlyReports": "التقارير الشهرية",
+@@ -398,6 +399,9 @@
+     "attachmentsEmpty": "لا توجد مرفقات.",
+     "attachmentsOpen": "فتح",
+     "filterTeacher": "المعلم",
++    "filterType": "نوع الحصة",
++    "filterTypePrivate": "خاصة",
++    "filterTypeGroup": "مجموعة",
+     "filterFrom": "من (تاريخ الإرسال)",
+     "filterTo": "إلى (تاريخ الإرسال)",
+     "remarksTitle": "قائمة تقييم الحصة",
+@@ -514,7 +518,11 @@
+     "migrationPendingText": "لم يقم المالك بتطبيق ترحيل session_requests بعد. شغّل npx prisma migrate deploy من مجلد webapp لتفعيل القائمة.",
+     "sessionLabel": "الحصة",
+     "replacementLinked": "الحصة البديلة مرتبطة بهذا الطلب.",
+-    "replacementFor": "حصة بديلة للطالب {name}",
++    "scopeLabel": "نطاق البديل",
++    "scopeSession": "الحصة كلها (الأصلية تصير MISSED + بديل كامل)",
++    "scopeStudent": "طالب واحد فقط (الحصة الجماعية تستمر + بديل خاص)",
++    "absentStudentLabel": "الطالب الغائب",
++    "requesterMark": "مُرسل الطلب",
+     "startLabel": "بداية الحصة البديلة",
+     "durationLabel": "المدة (دقائق)",
+     "zoomLabel": "رابط الانضمام للحصة البديلة",
+@@ -683,7 +691,10 @@
+     "colSubject": "المادة",
+     "colTeacher": "المعلمة",
+     "colStudents": "الطلاب",
++    "colType": "النوع",
+     "colStatus": "الحالة",
++    "private": "فردية",
++    "group": "جماعية",
+     "status": {
+       "SCHEDULED": "مجدولة",
+       "COMPLETED": "منتهية",
+@@ -692,6 +703,8 @@
+     },
+     "opsAssignments": "إسنادات المعلمات",
+     "opsAssignmentsText": "تأكيد علاقات المعلمات والمواد والطلاب",
++    "opsEnrollments": "تسجيلات الحصص",
++    "opsEnrollmentsText": "إدارة الطلاب المسجلين في الحصص",
+     "opsFinancials": "المالية والاشتراكات",
+     "opsFinancialsText": "الفواتير والمدفوعات وأرصدة الاشتراكات",
+     "opsAccounts": "حسابات الإدارة",
+@@ -767,7 +780,10 @@
+     "colSubject": "المادة",
+     "colTeacher": "المعلمة",
+     "colStudents": "الطلاب",
++    "colType": "النوع",
+     "colStatus": "الحالة",
++    "private": "فردية",
++    "group": "جماعية",
+     "status": {
+       "SCHEDULED": "مجدولة",
+       "COMPLETED": "منتهية",
+@@ -815,7 +831,7 @@
+       }
+     },
+     "ribbon": {
+-      "item1Title": "حصص فردية خاصة",
++      "item1Title": "حصص فردية أو مجموعات صغيرة",
+       "item1Text": "اختر ما يناسب طفلك.",
+       "item2Title": "تقرير بعد كل حصة",
+       "item2Text": "اطّلع على الحضور والواجب وما تعلّمه طفلك.",
+@@ -1055,7 +1071,7 @@
+       "colAdmissions": "التسجيل",
+       "colSupport": "التواصل والدعم",
+       "zoomTitle": "الفصول عبر Zoom",
+-      "zoomText": "روابط مباشرة آمنة للحصص الفردية بجودة بث صوتي ومرئي موثوقة.",
++      "zoomText": "روابط مباشرة آمنة للحصص الفردية والجماعية بجودة بث صوتي ومرئي موثوقة.",
+       "whatsappTitle": "تنسيق الإشراف عبر WhatsApp",
+       "whatsappText": "تذكيرات دورية بالحصص والتقارير ومتابعة الحضور لأولياء الأمور.",
+       "whatsappCta": "تواصل عبر واتساب",
+@@ -1082,7 +1098,7 @@
+     "secondaryCta": "سجّل الدخول",
+     "trust": [
+       "حصص عبر Zoom",
+-      "فردية",
++      "فردية وجماعية",
+       "مواعيد تناسب منطقتك الزمنية"
+     ]
+   },
+@@ -1122,8 +1138,8 @@
+         "text": "في كل مادة معلمة متخصصة تشرحها بأسلوب واضح."
+       },
+       {
+-        "title": "حصص فردية",
+-        "text": "كل حصة خاصة: معلم واحد مع طفلك."
++        "title": "فردي أو جماعي",
++        "text": "اختر الأنسب لطفلك: حصة خاصة أو مع مجموعة."
+       },
+       {
+         "title": "مواعيد مرنة",
+@@ -1212,7 +1228,7 @@
+       },
+       {
+         "q": "هل الحصص فردية أم جماعية؟",
+-        "a": "كل الحصص فردية: معلم واحد مع طالب واحد."
++        "a": "الاثنان متاحان، ويمكنك اختيار الأنسب لك."
+       },
+       {
+         "q": "هل تنتهي حصص الباقة؟",
+@@ -1442,6 +1458,7 @@
+       "colTime": "الوقت",
+       "colSubject": "المادة",
+       "colStudents": "الطلاب",
++      "colType": "النوع",
+       "colStatus": "الحالة",
+       "calendarSubtitle": "بدّل بين الأسبوع والشهر والجدول.",
+       "earnings": {
+@@ -1578,6 +1595,8 @@
+       "teachersDescription": "مراجعة ملفات المعلمين والتكليفات التشغيلية.",
+       "subjects": "المواد",
+       "subjectsDescription": "تنظيم قائمة المواد التعليمية في الأكاديمية.",
++      "enrollments": "تسجيل الحصص",
++      "enrollmentsDescription": "إسناد الطلاب إلى الحصص المجدولة الصحيحة.",
+       "assignments": "الإسنادات",
+       "assignmentsDescription": "تأكيد علاقات المعلمات والمواد والطلاب."
+     },
+@@ -1617,6 +1636,14 @@
+     }
+   },
+   "privilegedUsers": {
++    "groupScheduling": {
++      "title": "إعدادات الأكاديمية",
++      "label": "إظهار خيارات الحصص الجماعية",
++      "hint": "يُظهر خيار الجماعي عند الجدولة ويسمح بإضافة طلاب للمجموعات. تظل الحصص المحجوزة على الجدول عند إيقافه.",
++      "saving": "جارٍ الحفظ…",
++      "saved": "تم حفظ إعداد الحصص الجماعية.",
++      "error": "تعذر حفظ الإعداد. حاول مرة أخرى."
++    },
+     "title": "إدارة الحسابات",
+     "subtitle": "إدارة بيانات الحسابات، المناطق الزمنية، حالة التفعيل، وجلسات تسجيل الدخول.",
+     "created": "تم إنشاء الحساب.",
+@@ -2049,6 +2076,10 @@
+       "MISSED": "فاتت",
+       "CANCELLED": "ملغاة"
+     },
++    "types": {
++      "PRIVATE": "فردية",
++      "GROUP": "جماعية"
++    },
+     "empty": "لا حصص مجدولة بعد.",
+     "loading": "جارٍ تحميل الحصص…",
+     "error": "تعذر تحميل الحصص. حاول مرة أخرى.",
+@@ -2058,7 +2089,7 @@
+     "page": {
+       "kicker": "الجدولة والحصص",
+       "title": "إدارة حصص الأكاديمية",
+-      "subtitle": "أنشئ حصصًا فردية، وشغّل سلاسل أسبوعية تراعي رصيد الطالب، وعدّل كل رابط Zoom لكل حصة، وابقِ الجدول الزمني كله في عرض تشغيلي واحد."
++      "subtitle": "أنشئ حصصًا فردية أو جماعية، وشغّل سلاسل أسبوعية تراعي رصيد الطالب، وعدّل كل رابط Zoom لكل حصة، وابقِ الجدول الزمني كله في عرض تشغيلي واحد."
+     },
+     "link": {
+       "assignments": "إدارة تعيينات الطلاب والمدرسين"
+@@ -2108,6 +2139,9 @@
+     "labels": {
+       "teacher": "المدرس",
+       "subject": "المادة",
++      "sessionType": "نوع الحصة",
++      "private": "خاصة",
++      "group": "مجموعة",
+       "starts": "تبدأ",
+       "ends": "تنتهي",
+       "timezone": "المنطقة الزمنية",
+@@ -2321,6 +2355,62 @@
+       "title": "الإسناد",
+       "intro": "اربط المعلمين بالموضوعات والطلاب بالموضوعات وكل طالب بالمعلم الذي يدرّسه. الإدارة والمشرفون فقط يديرون هذه الروابط؛ وتتطلب الجدولة إسنادًا نشطًا بين الطالب والمعلم.",
+       "note": "ملاحظة: لا يمكن إزالة رابط المعلم بالموضوع ما دام هناك سجل إسناد للطلاب (نشط أو منتهٍ) يشير إليه — يبقى الرابط محفوظًا لسجل الإسناد."
++    },
++    "enrollments": {
++      "title": "التسجيل في الحصص",
++      "subtitle": "اختر حصة لترى من فيها ومن يمكن إضافته.",
++      "chooseSession": "اختر الحصة",
++      "enroll": "تسجيل",
++      "remove": "إزالة",
++      "failure": "تعذر تحديث التسجيل.",
++      "current": "التسجيلات الحالية",
++      "noStudents": "لا يوجد طلاب مسجلون",
++      "noSessions": "لا توجد حصص.",
++      "loadingStudents": "جارٍ تحميل طلاب الحصة…",
++      "enrolledGroup": "في هذه الحصة",
++      "noCandidates": "لا يوجد طالب آخر مُسنَد لهذا المعلم وهذه المادة.",
++      "loadFailure": "تعذّر تحميل طلاب هذه الحصة.",
++      "manageTitle": "إدارة حصة",
++      "manageHint": "لا يمكن إضافة إلا الطلاب المُسنَدين لمعلم الحصة ومادتها.",
++      "sessionLabel": "الحصة",
++      "upcomingGroup": "القادمة",
++      "endedGroup": "المنتهية (عرض فقط)",
++      "summary": {
++        "subject": "المادة",
++        "teacher": "المعلم",
++        "time": "الموعد",
++        "type": "النوع",
++        "private": "فردية",
++        "group": "جماعية"
++      },
++      "endedNote": "هذه الحصة انتهت أو لم تعد مجدولة، فلا يمكن تغيير طلابها.",
++      "availableTitle": "يمكن إضافتهم",
++      "availableHint": "مُسنَدون لهذا المعلم وهذه المادة، وليسوا في الحصة بعد.",
++      "privateFull": "الحصة الفردية لها طالب واحد. استخدم حصة جماعية لإضافة المزيد.",
++      "privateNoRemove": "لتغيير طالب حصة فردية، ألغِ الحصة واحجز حصة جديدة.",
++      "search": "ابحث عن طالب",
++      "noMatch": "لا يوجد طالب يطابق البحث.",
++      "adding": "جارٍ الإضافة…",
++      "addName": "إضافة {name}",
++      "removeName": "إزالة {name}",
++      "addedName": "تمت إضافة {name} إلى الحصة.",
++      "removedName": "تمت إزالة {name} من الحصة.",
++      "currentHint": "الحصص القادمة",
++      "studentsColumn": "الطلاب",
++      "manage": "إدارة",
++      "errors": {
++        "RENEWAL_PAST_DUE": "انتهت مهلة تجديد هذا الطالب. يمكن حجز حصص جديدة بعد نجاح الدفع.",
++        "INSUFFICIENT_SESSION_CREDIT": "لا يوجد رصيد حصص لهذا الطالب في هذا التاريخ.",
++        "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT": "هذا الطالب غير مُسنَد لهذا المعلم في هذه المادة.",
++        "STUDENT_NOT_FOUND_OR_INACTIVE": "الطالب غير موجود أو حسابه غير مفعّل.",
++        "PRIVATE_SESSION_FULL": "الحصة الفردية لها طالبها بالفعل.",
++        "PRIVATE_SESSION_CANCEL_INSTEAD": "لا يمكن إزالة طالب الحصة الفردية. ألغِ الحصة بدلًا من ذلك.",
++        "SESSION_ALREADY_ENDED": "الحصة انتهت بالفعل.",
++        "SESSION_NOT_SCHEDULED": "لا يتغير الطلاب إلا في حصة مجدولة.",
++        "REPORT_EXISTS": "كُتب تقرير لهذا الطالب في هذه الحصة بالفعل.",
++        "ATTENDANCE_SETTLED": "حضور هذا الطالب تمت تسويته بالفعل.",
++        "CONFLICT": "هذا الطالب مسجّل في الحصة بالفعل."
++      }
+     },
+     "form": {
+       "username": "اسم المستخدم",
+@@ -2990,6 +3080,7 @@
+     "thisWeek": "هذا الأسبوع",
+     "next": "الأسبوع التالي",
+     "free": "لا توجد حصص",
++    "group": "مجموعة ({count})",
+     "noChildren": "لا يوجد أبناء مرتبطون.",
+     "childTabs": "الأبناء"
+   },
+@@ -3192,7 +3283,8 @@
+       "INVOICE_PAYMENT_LINK": "فاتورة في انتظار الدفع",
+       "REFUND_REQUEST_RECEIVED": "طلب استرداد",
+       "REFUND_REQUEST_APPROVED": "تمت الموافقة على الاسترداد",
+-      "REFUND_REQUEST_REJECTED": "لم تتم الموافقة على الاسترداد"
++      "REFUND_REQUEST_REJECTED": "لم تتم الموافقة على الاسترداد",
++      "ROSTER_REMOVED": "إزالة من حصة"
+     }
+   },
+   "scheduleBoard": {
+@@ -3204,6 +3296,7 @@
+     "free": "لا توجد حصص — اليوم كله متاح.",
+     "weekNeedsTeacher": "عرض الأسبوع يخص معلمًا واحدًا: اختر معلمًا. يُعرض اليوم مؤقتًا.",
+     "truncated": "عدد الحصص كبير على عرض واحد؛ ضيّق الفلاتر لرؤيتها كلها.",
++    "group": "مجموعة ({count})",
+     "totals": "{sessions} حصص · {hours} س",
+     "overThreshold": "أكثر من {hours} ساعات في هذا اليوم",
+     "columns": {
+@@ -3277,6 +3370,7 @@
+     "colTeacher": "المعلم",
+     "colStudents": "الطلاب",
+     "colWho": "المعلم والطلاب",
++    "colType": "النوع",
+     "colStatus": "الحالة"
+   },
+   "analytics": {
+@@ -3336,7 +3430,7 @@
+         {
+           "heading": "ماذا نُدرّس؟",
+           "body": [
+-            "نقدّم حصصًا مباشرة في القراءة والكتابة والمحادثة باللغة العربية، وفي تلاوة القرآن والتجويد والحفظ. يتعلّم كل طالب في حصص فردية مع معلم واحد."
++            "نقدّم حصصًا مباشرة في القراءة والكتابة والمحادثة باللغة العربية، وفي تلاوة القرآن والتجويد والحفظ. يمكن للطلاب التعلّم في حصص فردية أو جماعية."
+           ]
+         },
+         {
+@@ -3391,7 +3485,7 @@
+         {
+           "heading": "1. وصف الخدمة",
+           "body": [
+-            "تقدم منصة Zarabicschool دروساً مباشرة عبر الإنترنت في اللغة العربية والقرآن الكريم (حصص فردية) وفق جدول زمني محدد.",
++            "تقدم منصة Zarabicschool دروساً مباشرة عبر الإنترنت في اللغة العربية والقرآن الكريم (فردية أو جماعية) وفق جدول زمني محدد.",
+             "يتم تفعيل الوصول إلى الحصص وتقارير الأداء بعد قبول طلب الالتحاق وسداد الفاتورة أو الاشتراك."
+           ]
+         },
+diff --git a/webapp/messages/en.json b/webapp/messages/en.json
+--- a/webapp/messages/en.json
++++ b/webapp/messages/en.json
+@@ -137,8 +137,8 @@
+         "body": "Enter your class from your dashboard with one click."
+       },
+       {
+-        "title": "Private one-to-one classes",
+-        "body": "Every lesson is one teacher with one student."
++        "title": "Private and group classes",
++        "body": "Choose individual lessons or a small group."
+       },
+       {
+         "title": "Parent progress reports",
+@@ -207,6 +207,7 @@
+       "guardians": "Guardians",
+       "subjects": "Subjects & Curriculum",
+       "assignments": "Assignments",
++      "enrollments": "Enrollments",
+       "sessions": "Schedule & Live Sessions",
+       "reports": "Report Approval Queue",
+       "monthlyReports": "Monthly Reports",
+@@ -399,6 +400,9 @@
+     "attachmentsEmpty": "No attachments.",
+     "attachmentsOpen": "Open",
+     "filterTeacher": "Teacher",
++    "filterType": "Session type",
++    "filterTypePrivate": "Private",
++    "filterTypeGroup": "Group",
+     "filterFrom": "From (submission)",
+     "filterTo": "To (submission)",
+     "remarksTitle": "Class remark list",
+@@ -515,7 +519,11 @@
+     "migrationPendingText": "The session_requests migration has not been applied by the owner yet. Run npx prisma migrate deploy from webapp/ to activate this queue.",
+     "sessionLabel": "Session",
+     "replacementLinked": "A replacement session is linked to this request.",
+-    "replacementFor": "Replacement for {name}",
++    "scopeLabel": "Replacement scope",
++    "scopeSession": "Whole session (original becomes MISSED + full replacement)",
++    "scopeStudent": "One student only (group session continues; private replacement)",
++    "absentStudentLabel": "Absent student",
++    "requesterMark": "requester",
+     "startLabel": "Replacement start",
+     "durationLabel": "Duration (minutes)",
+     "zoomLabel": "Replacement Zoom join link",
+@@ -684,7 +692,10 @@
+     "colSubject": "Subject",
+     "colTeacher": "Teacher",
+     "colStudents": "Students",
++    "colType": "Type",
+     "colStatus": "Status",
++    "private": "Private",
++    "group": "Group",
+     "status": {
+       "SCHEDULED": "Scheduled",
+       "COMPLETED": "Completed",
+@@ -693,6 +704,8 @@
+     },
+     "opsAssignments": "Teacher assignments",
+     "opsAssignmentsText": "Confirm teacher, subject, and student relationships",
++    "opsEnrollments": "Session enrollments",
++    "opsEnrollmentsText": "Manage students enrolled in sessions",
+     "opsFinancials": "Financials & subscriptions",
+     "opsFinancialsText": "Invoices, payments, and subscription balances",
+     "opsAccounts": "Admin accounts",
+@@ -768,7 +781,10 @@
+     "colSubject": "Subject",
+     "colTeacher": "Teacher",
+     "colStudents": "Students",
++    "colType": "Type",
+     "colStatus": "Status",
++    "private": "Private",
++    "group": "Group",
+     "status": {
+       "SCHEDULED": "Scheduled",
+       "COMPLETED": "Completed",
+@@ -816,7 +832,7 @@
+       }
+     },
+     "ribbon": {
+-      "item1Title": "Private one-to-one lessons",
++      "item1Title": "Private or small-group lessons",
+       "item1Text": "Choose how your child learns.",
+       "item2Title": "A report after each lesson",
+       "item2Text": "See attendance, homework and progress.",
+@@ -1056,7 +1072,7 @@
+       "colAdmissions": "Admissions",
+       "colSupport": "Contact and support",
+       "zoomTitle": "Classes via Zoom",
+-      "zoomText": "Secure direct links for one-to-one sessions with reliable audio and video quality.",
++      "zoomText": "Secure direct links for one-on-one and group sessions with reliable audio and video quality.",
+       "whatsappTitle": "Supervision via WhatsApp",
+       "whatsappText": "Periodic reminders for sessions and reports, and attendance follow-up for guardians.",
+       "whatsappCta": "WhatsApp us",
+@@ -1083,7 +1099,7 @@
+     "secondaryCta": "Log in",
+     "trust": [
+       "Classes on Zoom",
+-      "One-to-one",
++      "Private and group",
+       "Times that fit your time zone"
+     ]
+   },
+@@ -1123,8 +1139,8 @@
+         "text": "Each subject is taught by a specialized teacher who explains it clearly."
+       },
+       {
+-        "title": "One-to-one",
+-        "text": "Every class is private: one teacher with your child."
++        "title": "Private or group",
++        "text": "Pick what suits your child: a private class or a group."
+       },
+       {
+         "title": "Flexible schedule",
+@@ -1213,7 +1229,7 @@
+       },
+       {
+         "q": "Are classes private or group?",
+-        "a": "All classes are private: one teacher with one student."
++        "a": "Both are available, and you can choose what suits you."
+       },
+       {
+         "q": "Do package sessions expire?",
+@@ -1443,6 +1459,7 @@
+       "colTime": "Time",
+       "colSubject": "Subject",
+       "colStudents": "Students",
++      "colType": "Type",
+       "colStatus": "Status",
+       "calendarSubtitle": "Switch between week, month and table.",
+       "earnings": {
+@@ -1579,6 +1596,8 @@
+       "teachersDescription": "Review teaching profiles and operational assignments.",
+       "subjects": "Subjects",
+       "subjectsDescription": "Keep the academy subject catalogue organized.",
++      "enrollments": "Session enrollments",
++      "enrollmentsDescription": "Assign students to the right scheduled sessions.",
+       "assignments": "Assignments",
+       "assignmentsDescription": "Confirm teacher, subject, and student relationships."
+     },
+@@ -1618,6 +1637,14 @@
+     }
+   },
+   "privilegedUsers": {
++    "groupScheduling": {
++      "title": "Academy settings",
++      "label": "Show group scheduling options",
++      "hint": "Show group sessions in new scheduling and allow adding students to groups. Existing groups stay on the schedule when this is off.",
++      "saving": "Saving…",
++      "saved": "Group scheduling setting saved.",
++      "error": "The setting could not be saved. Try again."
++    },
+     "title": "User accounts",
+     "subtitle": "Manage account details, time zones, active status, and sign-in sessions.",
+     "created": "Account created.",
+@@ -2050,6 +2077,10 @@
+       "MISSED": "Missed",
+       "CANCELLED": "Cancelled"
+     },
++    "types": {
++      "PRIVATE": "Private",
++      "GROUP": "Group"
++    },
+     "empty": "No sessions scheduled yet.",
+     "loading": "Loading sessions…",
+     "error": "Unable to load sessions. Please retry.",
+@@ -2059,7 +2090,7 @@
+     "page": {
+       "kicker": "Schedules & Sessions",
+       "title": "Manage academy sessions",
+-      "subtitle": "Create private one-to-one classes, run weekly series that respect student credit, edit every Zoom link per session, and keep the whole timeline in one operational view."
++      "subtitle": "Create private or group classes, run weekly series that respect student credit, edit every Zoom link per session, and keep the whole timeline in one operational view."
+     },
+     "link": {
+       "assignments": "Manage student/teacher assignments"
+@@ -2109,6 +2140,9 @@
+     "labels": {
+       "teacher": "Teacher",
+       "subject": "Subject",
++      "sessionType": "Session type",
++      "private": "Private",
++      "group": "Group",
+       "starts": "Starts",
+       "ends": "Ends",
+       "timezone": "Timezone",
+@@ -2322,6 +2356,62 @@
+       "title": "Assignments",
+       "intro": "Link teachers to subjects, students to subjects, and students to the teacher who teaches them. Only Admins and Supervisors manage these links; scheduling requires an ACTIVE student–teacher assignment.",
+       "note": "Note: a teacher–subject link cannot be removed while any student assignment history (ACTIVE or ENDED) references it — the link stays for the assignment history."
++    },
++    "enrollments": {
++      "title": "Session enrollments",
++      "subtitle": "Pick a session to see who is in it and who can join it.",
++      "chooseSession": "Choose session",
++      "enroll": "Enroll",
++      "remove": "Remove",
++      "failure": "Unable to update enrollment.",
++      "current": "Current enrollments",
++      "noStudents": "No students enrolled",
++      "noSessions": "No sessions found.",
++      "loadingStudents": "Loading the session's students…",
++      "enrolledGroup": "In this session",
++      "noCandidates": "No other student is assigned to this teacher and subject.",
++      "loadFailure": "Could not load this session's students.",
++      "manageTitle": "Manage a session",
++      "manageHint": "Only students assigned to the session's teacher and subject can be added.",
++      "sessionLabel": "Session",
++      "upcomingGroup": "Upcoming",
++      "endedGroup": "Ended (view only)",
++      "summary": {
++        "subject": "Subject",
++        "teacher": "Teacher",
++        "time": "Time",
++        "type": "Type",
++        "private": "Private",
++        "group": "Group"
++      },
++      "endedNote": "This session has ended or is no longer scheduled, so its students cannot change.",
++      "availableTitle": "Can be added",
++      "availableHint": "Assigned to this teacher and subject, not yet in the session.",
++      "privateFull": "A private session has one student. Use a group session to add more.",
++      "privateNoRemove": "To change the student of a private session, cancel it and book a new one.",
++      "search": "Search students",
++      "noMatch": "No student matches this search.",
++      "adding": "Adding…",
++      "addName": "Add {name}",
++      "removeName": "Remove {name}",
++      "addedName": "{name} was added to the session.",
++      "removedName": "{name} was removed from the session.",
++      "currentHint": "Upcoming sessions",
++      "studentsColumn": "Students",
++      "manage": "Manage",
++      "errors": {
++        "RENEWAL_PAST_DUE": "This student's renewal grace has ended. New sessions can be booked again after the payment succeeds.",
++        "INSUFFICIENT_SESSION_CREDIT": "This student has no session credit left for that date.",
++        "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT": "This student is not assigned to this teacher for this subject.",
++        "STUDENT_NOT_FOUND_OR_INACTIVE": "This student was not found or the account is inactive.",
++        "PRIVATE_SESSION_FULL": "A private session already has its student.",
++        "PRIVATE_SESSION_CANCEL_INSTEAD": "A private session's student cannot be removed. Cancel the session instead.",
++        "SESSION_ALREADY_ENDED": "The session has already ended.",
++        "SESSION_NOT_SCHEDULED": "Students can only change on a scheduled session.",
++        "REPORT_EXISTS": "A report was already written for this student in this session.",
++        "ATTENDANCE_SETTLED": "Attendance for this student is already settled.",
++        "CONFLICT": "This student is already in the session."
++      }
+     },
+     "form": {
+       "username": "Username",
+@@ -2991,6 +3081,7 @@
+     "thisWeek": "This week",
+     "next": "Next week",
+     "free": "No sessions",
++    "group": "Group ({count})",
+     "noChildren": "No linked children.",
+     "childTabs": "Children"
+   },
+@@ -3193,7 +3284,8 @@
+       "INVOICE_PAYMENT_LINK": "An invoice is waiting for payment",
+       "REFUND_REQUEST_RECEIVED": "Refund request",
+       "REFUND_REQUEST_APPROVED": "Refund approved",
+-      "REFUND_REQUEST_REJECTED": "Refund not approved"
++      "REFUND_REQUEST_REJECTED": "Refund not approved",
++      "ROSTER_REMOVED": "Removed from a session"
+     }
+   },
+   "scheduleBoard": {
+@@ -3205,6 +3297,7 @@
+     "free": "No sessions — free all day.",
+     "weekNeedsTeacher": "The week view shows one teacher: choose a teacher. The day view is shown meanwhile.",
+     "truncated": "Too many sessions for one view; narrow the filters to see all of them.",
++    "group": "Group ({count})",
+     "totals": "{sessions} sessions · {hours} h",
+     "overThreshold": "Above {hours} h this day",
+     "columns": {
+@@ -3278,6 +3371,7 @@
+     "colTeacher": "Teacher",
+     "colStudents": "Students",
+     "colWho": "Teacher and students",
++    "colType": "Type",
+     "colStatus": "Status"
+   },
+   "analytics": {
+@@ -3337,7 +3431,7 @@
+         {
+           "heading": "What we teach",
+           "body": [
+-            "We offer live Arabic lessons in reading, writing and conversation, as well as Quran recitation, tajweed and memorization. Every class is one-to-one: one teacher with one student."
++            "We offer live Arabic lessons in reading, writing and conversation, as well as Quran recitation, tajweed and memorization. Students can learn in one-on-one or group classes."
+           ]
+         },
+         {
+@@ -3392,7 +3486,7 @@
+         {
+           "heading": "1. Service Description",
+           "body": [
+-            "Zarabicschool provides live online Arabic and Quran instruction through scheduled one-to-one sessions delivered via our platform.",
++            "Zarabicschool provides live online Arabic and Quran instruction through scheduled one-on-one and group sessions delivered via our platform.",
+             "Access to live classes, session reports, and monthly progress tracking is granted upon application approval and active package or subscription payment."
+           ]
+         },
+diff --git a/webapp/prisma/migrations/20261208090000_remove_group_sessions/migration.sql b/webapp/prisma/migrations/20261208090000_remove_group_sessions/migration.sql
+deleted file mode 100644
+--- a/webapp/prisma/migrations/20261208090000_remove_group_sessions/migration.sql
++++ /dev/null
+@@ -1,118 +0,0 @@
+--- Batch 5 (owner, final decision 2026-12-08): Group Sessions are removed from the business model, history
+--- included. Every session is private: one teacher, one student.
+---
+--- DESTRUCTIVE. Deletes every GROUP session, every GROUP recurrence series and the records that exist only
+--- because of them, then drops the session_type column and the SessionType enum.
+---
+--- Atomic: `prisma migrate deploy` (7.10) sends this file as one script, which PostgreSQL runs as one implicit
+--- transaction — verified on the isolated database: a failure anywhere leaves every earlier statement undone
+--- and Prisma prints this file's own error (P3018). Do not add BEGIN/COMMIT: with them the result is still
+--- atomic but Prisma reports "current transaction is aborted" instead of the reason.
+---
+--- Before applying: back up, then run docs/specs/group-session-removal-runbook.md step 1 (read-only inventory).
+---
+--- Fail-closed financial guard: money and audit rows are append-only (prevent_ledger_mutation) and reference
+--- sessions with ON DELETE RESTRICT. This migration never disables those protections. If any GROUP session,
+--- its report or its reservation is referenced by the subscription ledger, the payroll ledger, an attendance
+--- resolution, a consumed reservation or a trial — or a non-group session has two students, which the next
+--- migrations could not enforce — it stops with a count per category, and the owner decides the
+--- reconciliation (runbook step 2) before it is applied again.
+---
+--- Ordered before 20261208100000_session_events, so no append-only session history can reference a group
+--- session.
+-
+-DO $$
+-DECLARE
+-  blockers text;
+-BEGIN
+-  WITH g AS (SELECT "id" FROM "sessions" WHERE "session_type" = 'GROUP'),
+-       r AS (SELECT "id" FROM "reports" WHERE "session_id" IN (SELECT "id" FROM g))
+-  SELECT string_agg(format('%s: %s', category, n), '; ') INTO blockers FROM (
+-    SELECT 'subscription_ledger rows' AS category, count(*) AS n FROM "subscription_ledger"
+-      WHERE "session_id" IN (SELECT "id" FROM g) OR "report_id" IN (SELECT "id" FROM r)
+-    UNION ALL
+-    SELECT 'payroll_ledger rows', count(*) FROM "payroll_ledger"
+-      WHERE "session_id" IN (SELECT "id" FROM g) OR "report_id" IN (SELECT "id" FROM r)
+-    UNION ALL
+-    SELECT 'attendance_resolutions rows', count(*) FROM "attendance_resolutions"
+-      WHERE "session_id" IN (SELECT "id" FROM g)
+-    UNION ALL
+-    SELECT 'consumed reservations', count(*) FROM "session_reservations"
+-      WHERE "session_id" IN (SELECT "id" FROM g) AND "status" = 'CONSUMED'
+-    UNION ALL
+-    SELECT 'trial sessions', count(*) FROM "trial_sessions" ts
+-      JOIN "session_students" ss ON ss."id" = ts."session_student_id"
+-      WHERE ss."session_id" IN (SELECT "id" FROM g)
+-    UNION ALL
+-    -- Pre-flight for 20261208110000_private_sessions_only: its unique student index cannot be created
+-    -- while a non-group session has two student rows. Stopping here keeps the whole release undone instead
+-    -- of committing this removal and failing two migrations later.
+-    SELECT 'private sessions with more than one student', count(*) FROM (
+-      SELECT ss."session_id" FROM "session_students" ss
+-       WHERE ss."session_id" NOT IN (SELECT "id" FROM g)
+-       GROUP BY ss."session_id" HAVING count(*) > 1
+-    ) multi
+-  ) counts WHERE n > 0;
+-
+-  IF blockers IS NOT NULL THEN
+-    RAISE EXCEPTION 'Group session removal stopped: records need an owner decision first (%). See docs/specs/group-session-removal-runbook.md step 2; nothing was changed.', blockers
+-      USING ERRCODE = 'restrict_violation';
+-  END IF;
+-END;
+-$$;
+-
+--- Records that exist only because of a group session. None of these tables is append-only.
+-CREATE TEMP TABLE "_group_sessions" ON COMMIT DROP AS
+-  SELECT "id" FROM "sessions" WHERE "session_type" = 'GROUP';
+-CREATE TEMP TABLE "_group_series" ON COMMIT DROP AS
+-  SELECT "id" FROM "recurrence_series" WHERE "session_type" = 'GROUP';
+-CREATE TEMP TABLE "_group_reports" ON COMMIT DROP AS
+-  SELECT "id" FROM "reports" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+--- Notification jobs: those about a group session or one of its reports (pending reminders included).
+-DELETE FROM "notification_jobs"
+- WHERE "session_id" IN (SELECT "id" FROM "_group_sessions")
+-    OR "report_id" IN (SELECT "id" FROM "_group_reports");
+-
+--- Report attachment rows. The stored files are not touched here (runbook step 4).
+-DELETE FROM "report_attachments" WHERE "report_id" IN (SELECT "id" FROM "_group_reports");
+-DELETE FROM "reports" WHERE "id" IN (SELECT "id" FROM "_group_reports");
+-
+--- Only RESERVED/RELEASED rows can remain (CONSUMED stops the guard). Deleting a RESERVED hold returns the
+--- credit to the student's bookable balance; it never touches the subscription ledger.
+-DELETE FROM "session_reservations" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+-DELETE FROM "session_join_clicks" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-DELETE FROM "session_link_audits"
+- WHERE "session_id" IN (SELECT "id" FROM "_group_sessions")
+-    OR "series_id" IN (SELECT "id" FROM "_group_series");
+-DELETE FROM "session_change_requests" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-DELETE FROM "teacher_flags" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-DELETE FROM "session_evaluations" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-DELETE FROM "complaints" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+--- Outage requests raised on a group session (their replacement link goes with them), and the link from
+--- any other request whose replacement was a group session.
+-DELETE FROM "session_requests" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-UPDATE "session_requests" SET "replacement_session_id" = NULL
+- WHERE "replacement_session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+-DELETE FROM "session_students" WHERE "session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+--- A private session that replaced a group session stays; only its link to the removed session goes.
+--- Group-to-group links are cleared first so the RESTRICT self-reference never blocks the delete.
+-UPDATE "sessions" SET "replacement_for_session_id" = NULL
+- WHERE "replacement_for_session_id" IN (SELECT "id" FROM "_group_sessions");
+-
+-DELETE FROM "sessions" WHERE "id" IN (SELECT "id" FROM "_group_sessions");
+-
+--- A group series' sessions are gone above; a private session never belongs to a group series, but the
+--- link is cleared defensively before the series rows go.
+-UPDATE "sessions" SET "recurrence_group_id" = NULL, "recurrence_week_index" = NULL
+- WHERE "recurrence_group_id" IN (SELECT "id" FROM "_group_series");
+-DELETE FROM "recurrence_series" WHERE "id" IN (SELECT "id" FROM "_group_series");
+-
+--- The private-only schema: no session type left to choose.
+-ALTER TABLE "sessions" DROP COLUMN "session_type";
+-ALTER TABLE "recurrence_series" DROP COLUMN "session_type";
+-DROP TYPE "SessionType";
+diff --git a/webapp/prisma/migrations/20261208110000_private_sessions_only/migration.sql b/webapp/prisma/migrations/20261208110000_private_sessions_only/migration.sql
+deleted file mode 100644
+--- a/webapp/prisma/migrations/20261208110000_private_sessions_only/migration.sql
++++ /dev/null
+@@ -1,44 +0,0 @@
+--- Batch 5 R70 (owner, final decision 2026-12-08): every session has exactly one teacher and exactly one
+--- student. Runs after 20261208090000_remove_group_sessions, which removed every group session.
+---
+--- Teacher: sessions.teacher_id is one NOT NULL column with a foreign key, so a session has exactly one
+--- teacher by construction.
+---
+--- Student, at most one: a unique index. It is checked against every committed and in-flight row whatever
+--- the transaction isolation level (the recurrence worker runs SERIALIZABLE, request handlers READ COMMITTED),
+--- so two concurrent inserts can never both succeed. Creating it fails, and the migration rolls back, if a
+--- session still has two student rows (runbook step 1 lists them).
+-CREATE UNIQUE INDEX "session_students_session_id_key" ON "session_students"("session_id");
+-
+--- Student, at least one: checked at COMMIT (deferred), so a session and its student row can be inserted in
+--- either order inside one transaction, and deleting a session together with its student row stays possible.
+--- Rows that already exist are not re-validated; only new writes are checked.
+-CREATE FUNCTION sessions_require_one_student()
+-RETURNS trigger
+-LANGUAGE plpgsql
+-AS $$
+-DECLARE
+-  target uuid;
+-BEGIN
+-  IF TG_TABLE_NAME = 'sessions' THEN
+-    target := NEW."id";
+-  ELSE
+-    target := OLD."session_id";
+-  END IF;
+-  IF EXISTS (SELECT 1 FROM "sessions" WHERE "id" = target)
+-     AND NOT EXISTS (SELECT 1 FROM "session_students" WHERE "session_id" = target) THEN
+-    RAISE EXCEPTION 'A session must have exactly one student' USING ERRCODE = 'check_violation';
+-  END IF;
+-  RETURN NULL;
+-END;
+-$$;
+-
+-CREATE CONSTRAINT TRIGGER "sessions_require_one_student"
+-AFTER INSERT ON "sessions"
+-DEFERRABLE INITIALLY DEFERRED
+-FOR EACH ROW EXECUTE FUNCTION sessions_require_one_student();
+-
+-CREATE CONSTRAINT TRIGGER "session_students_keep_one_student"
+-AFTER DELETE OR UPDATE OF "session_id" ON "session_students"
+-DEFERRABLE INITIALLY DEFERRED
+-FOR EACH ROW EXECUTE FUNCTION sessions_require_one_student();
+diff --git a/webapp/prisma/schema.prisma b/webapp/prisma/schema.prisma
+--- a/webapp/prisma/schema.prisma
++++ b/webapp/prisma/schema.prisma
+@@ -300,6 +300,10 @@
+   CANCELLED
+ }
+ 
++enum SessionType {
++  PRIVATE
++  GROUP
++}
+ 
+ enum AssignmentStatus {
+   ACTIVE
+@@ -676,6 +680,7 @@
+   academyId                  String                 @map("academy_id") @db.Uuid
+   teacherId                  String                 @map("teacher_id") @db.Uuid
+   subjectId                  String                 @map("subject_id") @db.Uuid
++  sessionType                SessionType            @map("session_type")
+   scheduledStart             DateTime               @map("scheduled_start") @db.Timestamptz(6)
+   scheduledEnd               DateTime               @map("scheduled_end") @db.Timestamptz(6)
+   durationMinutes            Int                    @map("duration_minutes")
+@@ -741,7 +746,6 @@
+   trialSession     TrialSession?
+ 
+   @@unique([sessionId, studentId])
+-  @@unique([sessionId])
+   @@index([studentId, attendanceStatus])
+   @@map("session_students")
+ }
+@@ -900,6 +904,7 @@
+   academyId            String                 @map("academy_id") @db.Uuid
+   teacherId            String                 @map("teacher_id") @db.Uuid
+   subjectId            String                 @map("subject_id") @db.Uuid
++  sessionType          SessionType            @map("session_type")
+   recurrenceRule       Json                   @map("recurrence_rule")
+   timezone             String
+   startDate            DateTime               @map("start_date") @db.Date
+diff --git a/webapp/proxy.ts b/webapp/proxy.ts
+--- a/webapp/proxy.ts
++++ b/webapp/proxy.ts
+@@ -103,6 +103,7 @@
+     rest === "/admin/teachers" || rest.startsWith("/admin/teachers/") ||
+     rest === "/admin/subjects" || rest.startsWith("/admin/subjects/")
+     || rest === "/admin/assignments" || rest.startsWith("/admin/assignments/")
++    || rest === "/admin/enrollments" || rest.startsWith("/admin/enrollments/")
+     || rest === "/admin/sessions" || rest.startsWith("/admin/sessions/")
+     // S-16 (D91): the teacher schedule board is operational (no money fields).
+     || rest === "/admin/schedule" || rest.startsWith("/admin/schedule/")
+diff --git a/webapp/tests/private-sessions.test.ts b/webapp/tests/private-sessions.test.ts
+deleted file mode 100644
+--- a/webapp/tests/private-sessions.test.ts
++++ /dev/null
+@@ -1,102 +0,0 @@
+-/**
+- * Batch 5 R70 (owner, final 2026-12-08): every session is private — one teacher, one student — and there
+- * is no session type left. Creation, recurrence and replacement payloads carry exactly one student; a
+- * recurrence rule naming more than one generates nothing. The database side (unique student per session,
+- * at-least-one at commit) is verified on the isolated database.
+- */
+-import { recurringSessionSchema, replacementSessionSchema, sessionCreateSchema } from "../lib/validation/management";
+-import { generateSeriesWeek, SeriesRuleError } from "../lib/schedules/series";
+-import { createReplacementSession } from "../lib/scheduling/replacement";
+-
+-jest.mock("server-only", () => ({}));
+-jest.mock("../lib/prisma", () => ({ prisma: {} }));
+-jest.mock("../lib/notifications/session-jobs", () => ({ enqueueSessionJobs: jest.fn(), enqueueSeriesPausedFlag: jest.fn() }));
+-jest.mock("../lib/credits/reservation", () => ({ reserveCredit: jest.fn().mockResolvedValue(true) }));
+-
+-describe("replacement sessions", () => {
+-  test("a replacement for another student is refused before anything is written", async () => {
+-    const tx = {
+-      sessionStudent: { findFirst: jest.fn().mockResolvedValue({ studentId: "st-original" }) },
+-      sessionReservation: { updateMany: jest.fn() },
+-      session: { create: jest.fn() },
+-    };
+-    await expect(createReplacementSession(tx as never, {
+-      academyId: "a1", actorId: "u1", actorRole: "ADMIN", sourceSessionId: "s1", teacherId: "t1", subjectId: "sub1",
+-      scheduledStart: new Date("2026-12-20T10:00:00Z"), scheduledEnd: new Date("2026-12-20T11:00:00Z"), timezone: "Africa/Cairo",
+-      zoomJoinUrl: "https://zoom.us/j/1", studentIds: ["st-other"],
+-    })).rejects.toMatchObject({ code: "REPLACEMENT_STUDENT_MISMATCH" });
+-    expect(tx.sessionReservation.updateMany).not.toHaveBeenCalled();
+-    expect(tx.session.create).not.toHaveBeenCalled();
+-  });
+-});
+-
+-describe("recurrence series generation", () => {
+-  const series = (studentIds: string[]) => ({
+-    id: "series-1",
+-    academyId: "a1",
+-    teacherId: "t1",
+-    subjectId: "sub1",
+-    timezone: "Africa/Cairo",
+-    totalWeeks: 8,
+-    createdById: "u1",
+-    recurrenceRule: {
+-      scheduledStart: "2026-12-01T08:00:00.000Z",
+-      scheduledEnd: "2026-12-01T09:00:00.000Z",
+-      zoomJoinUrl: "https://us02web.zoom.us/j/1234567890",
+-      zoomHostUrl: null,
+-      studentIds,
+-    },
+-  });
+-
+-  test("a generated week records CREATED in the same transaction, by the given actor", async () => {
+-    const tx = {
+-      session: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue({ id: "new-1" }) },
+-      sessionEvent: { create: jest.fn().mockResolvedValue({}) },
+-      teacher: { findFirst: jest.fn().mockResolvedValue({ userId: "tu1" }) },
+-      student: { findMany: jest.fn().mockResolvedValue([{ id: "st1", userId: "su1", guardian: null }]) },
+-      recurrenceSeries: { update: jest.fn() },
+-    };
+-    await generateSeriesWeek(tx as never, series(["st1"]) as never, 2, { userId: "u1", role: "ADMIN" });
+-    expect(tx.sessionEvent.create).toHaveBeenCalledWith({
+-      data: expect.objectContaining({ sessionId: "new-1", eventType: "CREATED", origin: "USER", actorUserId: "u1", actorRole: "ADMIN",
+-        refs: { recurrenceSeriesId: "series-1", recurrenceWeekIndex: 2, studentId: "st1" } }),
+-    });
+-  });
+-
+-  test("a rule naming two students generates no week and creates no session", async () => {
+-    const tx = { session: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn() } };
+-    await expect(generateSeriesWeek(tx as never, series(["st1", "st2"]) as never, 3)).rejects.toBeInstanceOf(SeriesRuleError);
+-    expect(tx.session.create).not.toHaveBeenCalled();
+-  });
+-});
+-
+-const valid = {
+-  teacherId: "11111111-1111-4111-8111-111111111111",
+-  subjectId: "22222222-2222-4222-8222-222222222222",
+-  scheduledStart: "2026-12-10T10:00:00+02:00",
+-  scheduledEnd: "2026-12-10T11:00:00+02:00",
+-  timezone: "Africa/Cairo",
+-  zoomJoinUrl: "https://us02web.zoom.us/j/1234567890",
+-  studentIds: ["33333333-3333-4333-8333-333333333333"],
+-};
+-const second = "44444444-4444-4444-8444-444444444444";
+-
+-describe.each([
+-  ["create", sessionCreateSchema, {}],
+-  ["recurrence", recurringSessionSchema, { weekCount: 4 }],
+-  ["replacement", replacementSessionSchema, {}],
+-])("%s payload", (_name, schema, extra) => {
+-  test("accepts one student and carries no session type", () => {
+-    const parsed = schema.safeParse({ ...valid, ...extra, sessionType: "GROUP" });
+-    expect(parsed.success).toBe(true);
+-    expect(parsed.success && parsed.data).not.toHaveProperty("sessionType");
+-  });
+-
+-  test("rejects a second student", () => {
+-    expect(schema.safeParse({ ...valid, ...extra, studentIds: [valid.studentIds[0], second] }).success).toBe(false);
+-  });
+-
+-  test("rejects a session without a student", () => {
+-    expect(schema.safeParse({ ...valid, ...extra, studentIds: [] }).success).toBe(false);
+-  });
+-});
+diff --git a/webapp/tests/reports-queue-panel.test.tsx b/webapp/tests/reports-queue-panel.test.tsx
+--- a/webapp/tests/reports-queue-panel.test.tsx
++++ b/webapp/tests/reports-queue-panel.test.tsx
+@@ -23,6 +23,7 @@
+   teacherName: "Teacher",
+   studentName: "Student",
+   subjectName: "Arabic",
++  sessionType: "PRIVATE",
+   scheduledStart: "2026-11-30T10:00:00.000Z",
+   scheduledEnd: "2026-11-30T11:00:00.000Z",
+   submittedAt: "2026-11-30T11:05:00.000Z",
+diff --git a/webapp/tests/trial-role-surfaces.test.tsx b/webapp/tests/trial-role-surfaces.test.tsx
+--- a/webapp/tests/trial-role-surfaces.test.tsx
++++ b/webapp/tests/trial-role-surfaces.test.tsx
+@@ -234,6 +234,7 @@
+   jest.mocked(prisma.session.findMany).mockResolvedValue([{
+     id: "session-1",
+     status: "SCHEDULED",
++    sessionType: "PRIVATE",
+     scheduledStart: start,
+     scheduledEnd: end,
+     subject: { nameAr: "العربية", nameEn: "Arabic" },

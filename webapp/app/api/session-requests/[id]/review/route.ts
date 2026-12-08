@@ -8,6 +8,7 @@ import { createReplacementSession, enqueueReplacementJobs } from "../../../../..
 import { SchedulingValidationError } from "../../../../../lib/scheduling/checks";
 import { isSessionRequestsReady } from "../../../../../lib/scheduling/session-requests";
 import { replacementSessionSchema } from "../../../../../lib/validation/management";
+import { recordSessionEvent } from "../../../../../lib/sessions/events";
 import { validateZoomUrl, zoomUrlReasonMessages } from "../../../../../lib/validation/zoom-url";
 import { requireSameOrigin } from "../../../../../lib/request";
 
@@ -138,9 +139,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         { status: 400 },
       );
     }
-    if (!replacementPayload.studentIds.includes(requesterStudentId)) {
+    if (replacementPayload.sessionType !== "PRIVATE" || replacementPayload.studentIds.length !== 1 || replacementPayload.studentIds[0] !== requesterStudentId) {
       return NextResponse.json(
-        { error: { code: "VALIDATION_ERROR", message: "The absent student must be included in the replacement session.", fields: { "replacement.studentIds": ["Missing the absent student."] } } },
+        { error: { code: "VALIDATION_ERROR", message: "A per-student replacement must be private and for the absent student.", fields: { "replacement.studentIds": ["Select only the absent student."] } } },
         { status: 400 },
       );
     }
@@ -157,7 +158,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (scope === "SESSION" && session.status === "SCHEDULED") {
         // A2 reverse direction: a session with an approved (settled) report took place
         // for at least one student and already carries money — never MISSED.
-        await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${session.id}::uuid FOR UPDATE`;
+        const [lockedSession] = await tx.$queryRaw<{ status: string }[]>`
+          SELECT status FROM sessions WHERE id = ${session.id}::uuid FOR UPDATE
+        `;
+        if (lockedSession?.status !== "SCHEDULED") {
+          throw new SchedulingValidationError("SESSION_CHANGED", "This session changed. Refresh and try again.");
+        }
         const settled = await tx.report.count({ where: { sessionId: session.id, OR: [{ status: "APPROVED" }, { settledAt: { not: null } }] } });
         if (settled > 0) {
           throw new SchedulingValidationError(
@@ -170,10 +176,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           where: { id: session.id },
           data: { status: "MISSED", cancellationReason: `Outage/absence request: ${sessionRequest.reason}`.slice(0, 1000) },
         });
+        await recordSessionEvent(tx, {
+          academyId: user.academyId,
+          sessionId: session.id,
+          eventType: "MARKED_MISSED",
+          actor: { userId: user.id, role: user.role },
+          before: { status: "SCHEDULED" },
+          after: { status: "MISSED" },
+          reason: sessionRequest.reason,
+          refs: { sessionRequestId: sessionRequest.id },
+        });
       }
       const created = await createReplacementSession(tx, {
         academyId: user.academyId,
         actorId: user.id,
+        actorRole: user.role,
         sourceSessionId: session.id,
         teacherId: replacementPayload.teacherId,
         subjectId: replacementPayload.subjectId,

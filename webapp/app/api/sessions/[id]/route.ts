@@ -5,6 +5,8 @@ import { enqueueSessionJobs, regenerateSentSessionNotices } from "../../../../li
 import { prisma } from "../../../../lib/prisma";
 import { SchedulingValidationError, assertTeacherFree, resolveParticipants } from "../../../../lib/scheduling/checks";
 import { writeLinkAudit } from "../../../../lib/scheduling/link-audit";
+import { recordSessionEvent } from "../../../../lib/sessions/events";
+import { sessionUpdateEvents } from "../../../../lib/sessions/update-events";
 import { sessionUpdateSchema } from "../../../../lib/validation/management";
 import { validateZoomUrl, zoomUrlReasonMessages } from "../../../../lib/validation/zoom-url";
 import { errorResponse, isUuidParam, requireSameOrigin } from "../../../../lib/request";
@@ -71,6 +73,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   let updated;
   try {
     updated = await prisma.$transaction(async (tx) => {
+    // Batch 5 B5-01: every decision below and the history's "before" snapshot come from `existing`, read
+    // before this transaction. Lock the row and refuse if it changed since, so history never records a
+    // stale "before" and two concurrent edits cannot both apply against the same original.
+    await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${id}::uuid FOR UPDATE`;
+    const locked = await tx.session.findUnique({ where: { id }, select: { teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true } });
+    if (
+      !locked ||
+      locked.status !== existing.status ||
+      locked.teacherId !== existing.teacherId ||
+      locked.subjectId !== existing.subjectId ||
+      locked.scheduledStart.getTime() !== existing.scheduledStart.getTime() ||
+      locked.scheduledEnd.getTime() !== existing.scheduledEnd.getTime() ||
+      locked.zoomJoinUrl !== existing.zoomJoinUrl ||
+      locked.zoomHostUrl !== existing.zoomHostUrl
+    ) {
+      throw new SessionStateConflict("SESSION_CHANGED", "This session was changed by someone else. Reload it and try again.");
+    }
     if (isCancellationTransition) {
       // A2 reverse direction (review 2026-10-26): lock the session row, then refuse
       // to cancel a session that already has a settled (APPROVED) report — its
@@ -147,6 +166,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         hostUrlChanged,
         sessionId: id,
       });
+    }
+    // Batch 5 B5-01: session history, committed with the change it records.
+    for (const event of sessionUpdateEvents({
+      academyId: user.academyId,
+      sessionId: id,
+      actor: { userId: user.id, role: user.role },
+      existing,
+      next: { scheduledStart: start, scheduledEnd: end, teacherId: nextTeacherId, subjectId: nextSubjectId },
+      cancelled: isCancellationTransition,
+      cancellationReason: data.cancellationReason,
+      assignmentOverrideReason: data.assignmentOverrideReason,
+      joinUrlChanged,
+      hostUrlChanged,
+    })) {
+      await recordSessionEvent(tx, event);
     }
     if (isCancellationTransition) {
       await tx.sessionReservation.updateMany({

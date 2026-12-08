@@ -7,7 +7,7 @@ This is a short index of rules that constrain the takeover. `../CONTEXT.md` and 
 - **Roles:** Admin has financial authority. Supervisor is operational and does not receive payroll, invoice amounts, or other money fields. Server-side checks are authoritative.
 - **Sessions:** Admin/Supervisor schedule and manage sessions. Teachers submit requests for schedule changes. Session times are stored in UTC and displayed using the viewer's IANA timezone.
 - **Zoom:** Admin manually supplies a validated Zoom link. There is no Zoom API or event feed; link clicks are soft evidence only.
-- **Reports and attendance:** Teacher reports are per student, including for group sessions. Attendance is explicit and report-based; approval is the existing settlement gate. Do not infer attendance or automatically resolve disagreement.
+- **Reports and attendance:** Teacher reports are per student, including in group sessions. Attendance is explicit and report-based; approval is the existing settlement gate. Do not infer attendance or automatically resolve disagreement.
 - **Financial integrity:** ledgers are append-only and money-affecting actions are idempotent and transactional. Existing history must not be rewritten.
 - **Family access:** respect the existing guardian/student report visibility and finance-wall rules. A student with a guardian must not gain invoice or price access.
 - **Communication:** use existing notification jobs and provider interfaces. A recorded delivery state is not proof of delivery beyond that state.
@@ -42,7 +42,7 @@ The directive supersedes historical D15 only as to trial scope. Implement these 
 
 - Low-credit alert threshold: two or fewer remaining paid credits.
 - Overdue invoice: unpaid after its due date; do not apply this unless a due date is present and computed by an existing approved rule.
-- Teacher report drafts auto-save server-side and recover across devices. Protect ownership and privacy; drafts are not submitted reports.
+- ~~Teacher report drafts auto-save server-side and recover across devices.~~ **Superseded 2026-12-08 (Q14):** autosave is out of Batch 5 and is not reintroduced without a new owner decision; Report History replaces it (see Batch 5 rules).
 
 ## Approved teacher payroll safeguards (owner directive, 2026-11-30)
 
@@ -59,6 +59,36 @@ The directive supersedes historical D15 only as to trial scope. Implement these 
 Implementation remains gated on applying the additive migration to each deployment database and an Admin configuring the academy's initial amount, currency, and effective date. Do not invent a rate or recalculate approved earnings; apply an explicit historical effective date only to cover unpaid sessions.
 
 Existing registered Student profiles are eligible under the same per-Student paid/trial-history checks as new profiles; registration date is not an exclusion. Materialize the automatic entitlement idempotently the first time an eligible Student is surfaced or requests a trial, rather than bulk-writing existing rows through a migration. This does not change public Application identity handling: phone/email may be household-shared and are not identity proof. Do not infer identity, automatically reuse, merge, delete, or duplicate accounts; unresolved public-application conflicts remain for authorized staff review. The separate Data Integrity phase remains documentation-only until explicitly authorized after Free Trial verification.
+
+## Prepaid model (owner clarification, 2026-12-08)
+
+- ZarabicSchool is a prepaid educational platform. A paid educational service requires an available prepaid entitlement.
+- The standard Free Trial entitlement is one free session per eligible Student.
+- Registration, authentication, billing and trial access stay available before payment.
+- Do not introduce postpaid educational services.
+
+## Batch 5 rules (owner, 2026-12-08)
+
+Decisions Q1–Q20 and their rationale are in [DECISIONS.md](DECISIONS.md).
+
+- **Group scheduling visibility.** Preserve private and group scheduling logic and existing group records. Admin can show group scheduling options through Accounts. The setting limits the UI for new scheduling and adding students to groups. Already booked groups retain their join, reporting and recovery workflows. Free trials remain private.
+- **Separate concepts.** Session schedule, attendance outcome, report lifecycle, lesson reservation, lesson consumption, teacher pay, payment settlement and history are tracked separately.
+- **Outcomes.**
+  - Both present: consume the lesson once; pay the teacher once after approval.
+  - Teacher present, student absent: pay the teacher once after approval; the lesson is not consumed and its reservation is carried to a makeup.
+  - Makeup with the same teacher: consume the carried lesson once; no further pay.
+  - Makeup with another teacher: consume the carried lesson once; pay that teacher normally (academy bears the cost).
+  - Teacher absent, student present: no pay; the student's entitlement is preserved or restored exactly once.
+  - Both absent: session MISSED; no pay; no consumption; reservation kept for Admin review.
+  - Second absence or expired makeup: Admin review; nothing automatic.
+- **Automatic MISSED** happens at the first worker run after scheduled end when nobody opened the join link and no report exists. It is reversible, and the teacher can still report within the original 7 days through an audited reconciliation. Join clicks are evidence, not proof.
+- **Rescheduling** is allowed within one calendar month of the original date (academy timezone). Repeats don't extend it. Admin may override with a reason; Supervisor may not. No extra deduction; the reservation is kept.
+- **Reports.** A first submission is allowed within 7 days of the session. Admin or Supervisor may reopen a report for 7 more days, with a reason. Re-approval never repeats settlement. Every submission, correction, rejection, approval and reopening is kept as report history. There is no autosave.
+- **Missing-report digest** at 11:00 PM teacher time, once per teacher per local date, only when something is missing.
+- **Low credit:** one notice per episode when available bookable credits fall to two or fewer; re-arms after a top-up above two.
+- **Payment links** expire after 7 days; authorized users can issue a replacement. A valid late provider payment is still recorded, settled and credited once.
+- **Forward only.** New financial rules never rewrite settled pay or consumed credits. Old unsettled cases go to the owner first.
+- **Access.** Supervisors approve or reject Student/Guardian applications and recommend on Teacher applications; Admin hires teachers and owns all money. Admin sessions idle out after 30 minutes and Supervisor sessions after 60. Sensitive operations need password confirmation within the last 5 minutes.
 
 ## Operational rules (owner directive, 2026-12-06)
 

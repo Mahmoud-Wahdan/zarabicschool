@@ -49,6 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return createReplacementSession(tx, {
         academyId: user.academyId,
         actorId: user.id,
+        actorRole: user.role,
         sourceSessionId,
         teacherId: data.teacherId,
         subjectId: data.subjectId,

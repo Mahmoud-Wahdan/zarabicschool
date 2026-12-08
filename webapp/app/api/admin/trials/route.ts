@@ -146,6 +146,7 @@ export async function POST(request: Request) {
     if (data.action === "SCHEDULE") {
       const session = await prisma.$transaction((tx) => createTrialSession(tx, {
         actorId: user.id,
+        actorRole: user.role,
         academyId: user.academyId,
         entitlementId: data.entitlementId,
         teacherId: data.teacherId,

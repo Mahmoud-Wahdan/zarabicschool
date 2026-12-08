@@ -419,6 +419,7 @@ model Academy {
   studentSubjects           StudentSubject[]           @relation("StudentSubjectAcademy")
   studentTeacherAssignments StudentTeacherAssignment[] @relation("StudentTeacherAssignmentAcademy")
   sessionLinkAudits         SessionLinkAudit[]
+  sessionEvents             SessionEvent[]
   reportAttachments         ReportAttachment[]         @relation("ReportAttachmentAcademy")
   academySettings           AcademySetting[]           @relation("AcademySettingAcademy")
   sessionRequests           SessionRequest[]           @relation("SessionRequestAcademy")
@@ -502,6 +503,7 @@ model User {
   createdAssignments            StudentTeacherAssignment[] @relation("AssignmentCreatedBy")
   assignmentOverriddenSessions  Session[]                  @relation("SessionAssignmentOverriddenBy")
   sessionLinkAudits             SessionLinkAudit[]         @relation("SessionLinkAuditChangedBy")
+  sessionEventsActed            SessionEvent[]             @relation("SessionEventActor")
   sessionRequests               SessionRequest[]           @relation("SessionRequestRequestedBy")
   reviewedSessionRequests       SessionRequest[]           @relation("SessionRequestReviewedBy")
   createdTeacherRates           TeacherRate[]              @relation("TeacherRateCreatedBy")
@@ -709,6 +711,7 @@ model Session {
   joinClicks                 SessionJoinClick[]
   complaints                 Complaint[]
   linkAudits                 SessionLinkAudit[]
+  events                     SessionEvent[]
   reports                    Report[]
   reservations               SessionReservation[]
   notificationJobs           NotificationJob[]
@@ -760,6 +763,33 @@ model SessionJoinClick {
   @@index([sessionId, clickedAt])
   @@index([academyId])
   @@map("session_join_clicks")
+}
+
+/// Append-only session history (Batch 5 B5-01, owner Q4). One row per lifecycle event, written in the
+/// same transaction as the change it records. UPDATE/DELETE are rejected by the session_events_append_only
+/// trigger; a correction is a new event. Money never goes in before/after/refs: amounts live only in
+/// `financial`, which the Supervisor serializer drops server-side.
+model SessionEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  academyId   String   @map("academy_id") @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  eventType   String   @map("event_type") @db.VarChar(40)
+  origin      String   @db.VarChar(8)
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(16)
+  before      Json?
+  after       Json?
+  reason      String?
+  refs        Json?
+  financial   Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy     Academy  @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  actor       User?    @relation("SessionEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, createdAt])
+  @@index([academyId, createdAt])
+  @@map("session_events")
 }
 
 model SessionLinkAudit {
