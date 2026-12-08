@@ -4,6 +4,9 @@ import { prisma } from "../lib/prisma";
 
 jest.mock("next-auth", () => ({ getServerSession: jest.fn() }));
 jest.mock("../lib/auth", () => ({ authOptions: {} }));
+// lib/dal also resolves the locale and request path for its redirects; unused by getAuthSession.
+jest.mock("next-intl/server", () => ({ getLocale: jest.fn() }));
+jest.mock("next/headers", () => ({ headers: jest.fn() }));
 jest.mock("../lib/prisma", () => ({
   prisma: { user: { findUnique: jest.fn() } },
 }));

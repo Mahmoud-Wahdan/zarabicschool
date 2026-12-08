@@ -3,7 +3,8 @@
 import { useTranslations } from "next-intl";
 
 import { Link } from "../../../i18n/navigation";
-import { utcToWallClockInput, zonedDayRangeUtc } from "../../../lib/schedules/recurrence";
+import { formatTime } from "../../../lib/schedules/display";
+import { zonedDayRangeUtc } from "../../../lib/schedules/recurrence";
 
 /**
  * Teacher schedule board grid (S-16, D91): one row per teacher (day view) or per day
@@ -63,7 +64,7 @@ export default function BoardGrid({
     CANCELLED: t("status.cancelled"),
     MISSED: t("status.missed"),
   } as const;
-  const time = (iso: string) => utcToWallClockInput(new Date(iso), timeZone).slice(11, 16);
+  const time = (iso: string) => formatTime(iso, timeZone, locale);
   const hours = (minutes: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(minutes / HOUR);
   const dayLabel = (ymd: string) =>
     new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${ymd}T12:00:00Z`));

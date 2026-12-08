@@ -7,6 +7,7 @@ import { useBadgeActions } from "./badge-provider";
 
 import { Link } from "../../../i18n/navigation";
 import Icon, { type IconName } from "../ui/icon";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * S-06 inbox (D12). One list, unread first; opening an item marks it read for this
@@ -40,7 +41,7 @@ export default function InboxList({ items: initial, timeZone }: { items: InboxLi
   const [busy, setBusy] = useState(false);
   // A5: the bell reads the same shared count; marking read updates it locally (no request).
   const badge = useBadgeActions();
-  const format = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const format = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
   const title = (kind: string) => (t.has(`kind.${kind}`) ? t(`kind.${kind}`) : t("kind.OTHER"));
   const unread = items.filter((item) => !item.read);
   const read = items.filter((item) => item.read);

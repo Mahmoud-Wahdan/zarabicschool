@@ -8,6 +8,7 @@ import { prisma } from "../../../../../lib/prisma";
 import { Link } from "../../../../../i18n/navigation";
 import ReviewActions from "./review-actions";
 import ApplicationAudioPlayer from "./audio-player";
+import { localeDateTimeFormat } from "../../../../../lib/schedules/display";
 
 type Details = Record<string, unknown>;
 
@@ -142,7 +143,7 @@ const identityCandidates =
   }
 
   const formatDate = (value: Date) =>
-    new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
+    localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
       dateStyle: "medium",
       timeStyle: "short",
     }).format(value);

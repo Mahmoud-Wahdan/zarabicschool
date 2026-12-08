@@ -10,6 +10,8 @@ Start here when taking over project work. These short files are a navigation and
 | [FILE_MAP.md](FILE_MAP.md) | Important source and test paths |
 | [CURRENT_STATE.md](CURRENT_STATE.md) | Git snapshot, recovered work, verification evidence and progress |
 | [DECISIONS.md](DECISIONS.md) | Current scope decisions, conflicts and open questions |
+| [EXPIRATION_RULES.md](EXPIRATION_RULES.md) | Lifecycle and expiry rules, with current behavior and open owner questions |
+| [PAGE_INVENTORY.md](PAGE_INVENTORY.md) | All role pages, what changed and remaining UI work |
 | [HANDOFF.md](HANDOFF.md) | Authorization boundary and next actions |
 
 ## Active implementation documents

@@ -8,6 +8,7 @@ export function jobHref(kind: string, role: InboxRole, sessionId: string | null)
   if (kind === "ACCOUNT_SECURITY_NOTICE") return "/login";
   if (kind === "ADMIN_MESSAGE") return "/notifications";
   if (kind === "DAILY_SCHEDULE") return "/teacher/calendar";
+  if (kind === "TEACHER_REPORT_DIGEST") return "/teacher";
   if (kind === "SERIES_PAUSED") return "/admin/schedule";
 if (kind.startsWith("TRIAL_")) {
   if (staff) return "/admin/trials";

@@ -8,6 +8,7 @@ import WhatsAppPhoneLink from "../../_components/ui/whatsapp-phone-link";
 import TeacherFlagsCell, { type TeacherFlagForDisplay } from "./teacher-flags-cell";
 import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
 import { dateInputToUtcStart, todayDateInput } from "../../../lib/schedules/form-times";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 type ProfileType = "student" | "guardian" | "teacher";
 type PaymentStatus = "PAID" | "PENDING" | "FAILED" | "CANCELLED";
@@ -430,10 +431,10 @@ type="tel"
                 {trialDetails.data.map((entitlement) => <li key={entitlement.id} className="py-3">
                   <p className="text-body-sm font-medium">{entitlement.source} · {entitlement.status} · {t("trialCreatedAt")}: {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(new Date(entitlement.createdAt))}</p>
                   {entitlement.grantReason ? <p className="mt-1 text-body-sm text-on-surface-variant">{entitlement.grantReason}</p> : null}
-                  {entitlement.bookingRequests.map((booking) => <p key={booking.id} className="mt-1 text-body-sm text-on-surface-variant">{booking.status} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(booking.preferredStartAt))}{booking.decisionReason ? ` · ${booking.decisionReason}` : ""}</p>)}
+                  {entitlement.bookingRequests.map((booking) => <p key={booking.id} className="mt-1 text-body-sm text-on-surface-variant">{booking.status} · {localeDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(booking.preferredStartAt))}{booking.decisionReason ? ` · ${booking.decisionReason}` : ""}</p>)}
                   {entitlement.trialSessions.map((session) => <p key={session.id} className="mt-1 text-body-sm text-on-surface-variant">{session.status}</p>)}
                   {entitlement.events.length ? <ul className="mt-2 space-y-1">
-                    {entitlement.events.map((event) => <li key={event.id} className="text-label-sm text-on-surface-variant">{event.eventType} · {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(event.createdAt))}{event.reason ? ` · ${event.reason}` : ""}</li>)}
+                    {entitlement.events.map((event) => <li key={event.id} className="text-label-sm text-on-surface-variant">{event.eventType} · {localeDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(event.createdAt))}{event.reason ? ` · ${event.reason}` : ""}</li>)}
                   </ul> : null}
                 </li>)}
               </ul> : <p className="mt-2 text-body-sm text-on-surface-variant">{t("trialHistoryEmpty")}</p>}

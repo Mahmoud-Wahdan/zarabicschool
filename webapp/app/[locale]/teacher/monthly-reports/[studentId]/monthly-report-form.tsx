@@ -100,7 +100,7 @@ export default function MonthlyReportForm({
     const payload = await response.json().catch(() => null);
     setSaving(false);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("errorGeneric"));
+      setError(payload?.error?.code === "MONTHLY_REPORT_WINDOW_CLOSED" ? t("windowHint") : payload?.error?.message ?? t("errorGeneric"));
       return;
     }
     setMessage(t("submittedMessage"));

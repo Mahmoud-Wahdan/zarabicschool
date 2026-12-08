@@ -26,6 +26,18 @@ export function previousMonthKey(monthKey: string): string {
   return `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
 }
 
+/** Last local day of the following month on which a month's report may first be submitted. */
+export const MONTHLY_REPORT_SUBMISSION_LAST_DAY = 7;
+
+/**
+ * Owner directive 2026-12-06 §4: a monthly report is first submitted during the first
+ * 7 days of the following month, in the author's local calendar.
+ */
+export function monthlySubmissionOpen(monthKey: string, timeZone: string, now = new Date()): boolean {
+  const day = Number(new Intl.DateTimeFormat("en-CA", { timeZone, day: "2-digit" }).format(now));
+  return previousMonthKey(currentMonthKey(timeZone, now)) === monthKey && day <= MONTHLY_REPORT_SUBMISSION_LAST_DAY;
+}
+
 /** UTC [month start, next month start) for scheduledStart range queries. */
 export function monthKeyRangeUtc(monthKey: string): { start: Date; end: Date } {
   const year = Number(monthKey.slice(0, 4));

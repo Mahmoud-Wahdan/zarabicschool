@@ -8,6 +8,39 @@
 - Implementation choice (2026-12-06): already-queued reminders are realigned by a reviewed data-only migration (`20261206120000_session_reminder_two_hours`) rather than permanent worker code. It only moves never-attempted PENDING reminders of future SCHEDULED sessions earlier. Applying it to any shared or production database requires owner authorization.
 - The session report label `أحداث تشغيلية` / `Operational events` is present in the source and is appropriate for documenting operational incidents. A different label or input design has not been requested explicitly. Events remain evidence for staff review.
 
+## Operational dashboards and WhatsApp copy (owner directive, 2026-12-06)
+
+Implementation rulings for the dashboard/WhatsApp batch. Each is reversible and names the owner question it leaves open.
+
+- **Supervisor and applications (conflict):** the directive lists "pending applications" for the Supervisor, but `/admin/applications` is ADMIN-only in `proxy.ts` and the Supervisor home deliberately omits it. Every visible action must work, so the Supervisor dashboard does not show applications. *Owner question:* should Supervisors review applications? That is a permission change, not a dashboard change.
+- **"Free trials awaiting confirmation":** the schema has no family-confirmation step. The Supervisor/Admin trial queue shows requests to schedule (`TrialBookingRequest` PENDING), outcomes to decide (`TrialSession` REVIEW_REQUIRED) and scheduled trials not yet held.
+- **Teacher "pending student assessments":** no teacher-facing assessment exists (`SessionEvaluation` is hidden from teachers). The existing missing monthly report item stands in.
+- **Teacher money:** `PayrollLedger` only. Balance due = sum of all entries; paid = −DISBURSEMENT; earned = credits + adjustments; "this month" is by posting date (`createdAt`) in the teacher's zone; awaiting approval = the existing estimate. Per currency, never summed across.
+- **Student finance wall (conflict):** the 2026-10-31 Student home excluded credit, and CONTEXT §12 hides finance from students with a guardian. The new package/remaining-sessions block and invoices show only when `studentFinanceBlocked` is false. Next class, attendance and objectives show to every student; the guardian sees package status for each child.
+- **"Packages approaching exhaustion":** display cut-off `LOW_CREDIT_SESSIONS = 2` sessions or fewer on an ACTIVE package (`lib/dashboard/admin-overview.ts`). No such threshold existed. *Owner question:* confirm the number.
+- **WhatsApp failures:** the Admin dashboard counts FAILED jobs from the last 7 days and links to a new read-only list on `/admin/whatsapp#failures` (recipient, phone, kind, reason). Failed jobs are still never re-sent automatically.
+- **Message content:** session WhatsApp messages name the people involved. Teacher → students; student → teacher; guardian → only their own children on the roster + teacher; staff → both. Duration is included. Raw Zoom links remain excluded.
+
+## Operational completion rulings (owner directive, 2026-12-06, second batch)
+
+Implementation rulings for "Operational Improvements & Final UI Completion". Each is reversible. Ledger: `.superpowers/sdd/2026-12-06-operational-completion/progress.md`.
+
+- **Earnings period:** session credits count by session date. Admin adjustments have no session, so they count by posting date. *Cost if wrong:* an adjustment for an earlier month appears in the month it was posted.
+- **Report digest timing:** 30 minutes after the last session of the day ends, after the existing per-session chain (end, +15, +30). The per-session reminders remain. *Cost if wrong:* a teacher can get a per-session nudge and the digest for the same last session.
+- **Session report window:** 7 days counted from `scheduledEnd`. It closes first submissions only; corrections to rejected reports stay open so approval and payroll can finish. *Owner question:* how should staff handle a session whose report window closed with no report? It stays unpaid and unreported until staff act.
+- **Monthly report window:** a new report on days 1-7 of the following month only. The current month is no longer accepted. Edits keep the 7-day edit window.
+- **Report approval "7-day policy":** no existing deadline or start event was found. The count starts at `submittedAt` and is shown to staff; nothing happens automatically. *Owner question:* what should happen on day 7?
+- **Missed sessions (conflict with TD-TR-05):** the owner's definition (end passed, nobody joined) would make the system infer attendance from link clicks, and people can open Zoom directly. The status is not changed automatically. Staff see "Ended without anyone joining" (48 hours, no join click, no report) and decide. *Owner question:* confirm automatic MISSED and its effects on reservations, reports and payroll before automating it.
+- **Rescheduling rules (not found):** the requested "original 7-day rule" and "one-month grace allowance" exist in neither the documentation (CONTEXT, specs, phase decisions, plans, prompts) nor the code. The only documented grace is the renewal grace (D96, 3 days), which is unrelated. Nothing was implemented. *Owner question:* define both rules, including who may reschedule, how far ahead, and what the grace applies to (credits, the replacement session date or the request).
+- **Rescheduling, existing behavior (audited):** only Admin and Supervisor can change a session's time (`PATCH /api/sessions/[id]`). A teacher only requests a change (`SessionChangeRequest`). Students and guardians use outage/absence requests (`SessionRequest`), and an approved request marks the session MISSED; a replacement session links to it through `replacementForSessionId` and releases its reservations. A time change is refused once a report exists (D88). The teacher overlap check runs in the same transaction. Trial reschedules record `SESSION_RESCHEDULED` and keep the entitlement. Pending notices move by the same offset; already-sent notices are re-sent (new in this batch). Recurring series sessions are individual rows and follow the same path. Package reservations are kept on a time change. Payroll is unaffected until a report is approved.
+- **Payment links "7 days":** the WhatsApp link goes to the signed-in invoices page; the provider key lasts 1 hour and is created on click. No 7-day expiry was added. *Owner question:* should the message link itself expire? That needs a signed token.
+- **"Ordinary prepaid packages: no expiry":** this matches pay-per-session credits. Monthly and annual plans still expire unused sessions at period end, under the confirmed CONTEXT rule. *Owner question:* confirm that this rule does not cover plans.
+- **12-hour Arabic digits:** Arabic times use Latin digits, as in the owner's example `10:30 ص`. Arabic dates without a time keep Arabic-Indic digits. Native `datetime-local` inputs keep the browser's clock format.
+- **Identity review (resolves the earlier "owner attention" note):** phone and email are both matched only against accounts with the applicant's role. A phone match no longer depends on the email.
+- **Self sign-out everywhere:** this records `SESSIONS_REVOKED` with the user as actor and target. No WhatsApp notice is sent, because the account holder made the request.
+- **Admin idle timeout (recommendation only):** a 30-minute idle timeout inside the existing 8-hour cap for Admin and Supervisor. This is not implemented until the owner approves values.
+- **Next.js security notice:** `next build` and `next dev` stop once with "known security vulnerability, upgrade Next.js" (16.4.3) and continue on retry. The upgrade (`next upgrade --agent=security`) is a dependency change and was not run. *Owner decision.*
+
 ## Decisions recorded for this takeover
 
 | ID | Status | Decision |

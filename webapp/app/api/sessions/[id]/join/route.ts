@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { routing, type AppLocale } from "../../../../../i18n/routing";
-import { requireApiRoles } from "../../../../../lib/dal";
+import { getAuthSession, requireApiRoles } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 import { allowRequest } from "../../../../../lib/rate-limit";
 import { getJoinWindowMinutes } from "../../../../../lib/sessions/join-window";
@@ -18,9 +18,23 @@ function wantsHtml(request: Request): boolean {
   return (request.headers.get("accept") ?? "").includes("text/html");
 }
 
+// Locale for the pages this route redirects to: the next-intl cookie, else the browser's
+// Accept-Language (next-intl sets no cookie while the page locale matches the browser
+// language, so an English browser usually has none), else the default.
 function requestLocale(request: Request): AppLocale {
   const match = /(?:^|;\s*)NEXT_LOCALE=(ar|en)(?:;|$)/.exec(request.headers.get("cookie") ?? "");
-  return (match?.[1] as AppLocale | undefined) ?? routing.defaultLocale;
+  if (match) return match[1] as AppLocale;
+  const preferred = (request.headers.get("accept-language") ?? "")
+    .split(",")
+    .map((part, index) => {
+      const [tag, ...params] = part.trim().split(";");
+      const q = Number(params.find((param) => param.trim().startsWith("q="))?.trim().slice(2) ?? 1);
+      return { language: tag.split("-")[0].toLowerCase(), q: Number.isFinite(q) ? q : 0, index };
+    })
+    .filter((entry) => entry.q > 0)
+    .sort((a, b) => b.q - a.q || a.index - b.index)
+    .find((entry) => (routing.locales as readonly string[]).includes(entry.language));
+  return (preferred?.language as AppLocale | undefined) ?? routing.defaultLocale;
 }
 
 function publicRedirect(request: Request, path: string) {
@@ -41,11 +55,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const wantsHost = new URL(request.url).searchParams.get("host") === "1";
   const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR", "TEACHER", "STUDENT", "GUARDIAN"]);
   // A signed-out reader goes to the login page and comes back to this session.
-  if (error?.status === 401) {
+  // A reader who must change the password first goes there and then comes back (the
+  // proxy does not guard /api, so this route sends them on itself).
+  const authPage = error?.status === 401 ? "login" : error && (await getAuthSession())?.mustChangePassword ? "change-password" : null;
+  if (authPage) {
     const login = new URLSearchParams();
     if (isUuidParam(id)) login.set("callbackUrl", `/api/sessions/${id}/join${wantsHost ? "?host=1" : ""}`);
     const query = login.toString();
-    return publicRedirect(request, `/${requestLocale(request)}/login${query ? `?${query}` : ""}`);
+    return publicRedirect(request, `/${requestLocale(request)}/${authPage}${query ? `?${query}` : ""}`);
   }
   if (error) return error;
   if (!allowRequest(`join:${user.id}`, 30, 60 * 1000)) {

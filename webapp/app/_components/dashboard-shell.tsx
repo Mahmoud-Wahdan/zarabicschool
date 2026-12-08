@@ -10,6 +10,7 @@ import LocaleSwitcher from "./locale-switcher";
 import ThemeSwitch from "./theme-switch";
 import SignOutButton from "./sign-out-button";
 import Icon, { type IconName } from "./ui/icon";
+import { localeDateTimeFormat } from "../../lib/schedules/display";
 
 type NavItem = {
   key: string;
@@ -215,7 +216,7 @@ function ShellClock({ timezone }: { timezone?: string }) {
   if (!timezone || !now) return null;
 
   const city = timezone.split("/").pop()?.replace(/_/g, " ") ?? timezone;
-  const time = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: timezone,

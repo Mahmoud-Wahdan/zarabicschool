@@ -3,7 +3,7 @@ import { getToken } from "next-auth/jwt";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
-import { authPagePath } from "./lib/auth/callback-url";
+import { authPagePath, REQUEST_PATH_HEADER } from "./lib/auth/callback-url";
 import { allowRequest } from "./lib/rate-limit";
 import { getClientIp } from "./lib/request";
 
@@ -66,8 +66,9 @@ function isPrefetch(req: NextRequest) {
   return req.headers.has("next-router-prefetch") || req.headers.get("purpose") === "prefetch";
 }
 
-/** Locale routing with the CSP on the request (Next.js reads the nonce there) and on the response. */
-function routeWithCsp(req: NextRequest) {
+/** Locale routing with the CSP on the request (Next.js reads the nonce there) and on the response.
+ *  `destination` (the localized path + query) is forwarded for the server guards. */
+function routeWithCsp(req: NextRequest, destination: string) {
   // next-intl answers a path that is not valid percent-encoding with a bare
   // NextResponse.next() that drops our request headers, so the page would render
   // without the nonce under a policy that requires it. Refuse such paths here.
@@ -76,11 +77,12 @@ function routeWithCsp(req: NextRequest) {
   } catch {
     return new NextResponse("Bad Request", { status: 400 });
   }
-  if (isPrefetch(req)) return handleI18nRouting(req);
+  const headers = new Headers(req.headers);
+  headers.set(REQUEST_PATH_HEADER, destination);
+  if (isPrefetch(req)) return handleI18nRouting(new NextRequest(req, { headers }));
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const policy = contentSecurityPolicy(nonce);
   const header = cspHeaderName();
-  const headers = new Headers(req.headers);
   headers.set(header, policy);
   headers.set("x-csp-nonce", nonce);
   const response = handleI18nRouting(new NextRequest(req, { headers }));
@@ -133,7 +135,11 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const { locale, rest } = splitLocale(pathname);
   const effectiveLocale = locale ?? routing.defaultLocale;
-  const destination = `/${effectiveLocale}${rest}${req.nextUrl.search}`;
+  // RSC navigations add a `_rsc` cache-buster; it is not part of the page address.
+  const query = new URLSearchParams(req.nextUrl.search);
+  query.delete("_rsc");
+  const search = query.toString();
+  const destination = `/${effectiveLocale}${rest}${search ? `?${search}` : ""}`;
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
   if (pathname.startsWith("/api/")) {
@@ -161,7 +167,7 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  return routeWithCsp(req);
+  return routeWithCsp(req, destination);
 }
 
 export const config = {

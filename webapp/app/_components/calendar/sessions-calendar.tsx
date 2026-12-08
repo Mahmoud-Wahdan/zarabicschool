@@ -7,6 +7,7 @@ import { zonedYmd } from "../../../lib/schedules/recurrence";
 import DataTable, { type DataColumn, type DataRow } from "../ui/data-table";
 import Icon from "../ui/icon";
 import { type BadgeTone } from "../ui/status-badge";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * Shared sessions calendar for the dashboards (owner, 2026-10-31: a week or a month
@@ -76,7 +77,7 @@ export default async function SessionsCalendar({
   const t = await getTranslations("sessionsCalendar");
   const tStatus = await getTranslations("sessions");
   const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
-  const time = new Intl.DateTimeFormat(dateLocale, { timeZone, hour: "numeric", minute: "2-digit" });
+  const time = localeDateTimeFormat(dateLocale, { timeZone, hour: "numeric", minute: "2-digit" });
   // Calendar dates (not instants) render from UTC noon so no zone can shift the day.
   const dayName = new Intl.DateTimeFormat(dateLocale, { timeZone: "UTC", weekday: "short" });
   const dayNumber = new Intl.DateTimeFormat(dateLocale, { timeZone: "UTC", day: "numeric" });
@@ -264,7 +265,7 @@ async function TableView({
   show: "teacher" | "students" | "both";
   subject: (session: CalendarSession) => string;
   who: (session: CalendarSession) => string;
-  time: Intl.DateTimeFormat;
+  time: { format(instant: Date): string };
   timeZone: string;
   dateLocale: string;
   exportName?: string;

@@ -4,11 +4,13 @@ import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import Icon from "../../_components/ui/icon";
 import PageHeader from "../../_components/ui/page-header";
-import { ActionRow, TodayCard } from "../../_components/dashboard/ops-sections";
+import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
+import { getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
+import { TEACHER_LATE_REMINDER_MINUTES } from "../../../lib/config/lateness";
 import { Link } from "../../../i18n/navigation";
 import { requireRole } from "../../../lib/dal";
 import { prisma } from "../../../lib/prisma";
-import { getAdminActionCounts, getMonthMoney } from "../../../lib/dashboard/admin-overview";
+import { getAdminActionCounts, getAdminFollowUps, getMonthMoney, LOW_CREDIT_SESSIONS } from "../../../lib/dashboard/admin-overview";
 import { calendarPeriod, getOperationsCalendar } from "../../../lib/dashboard/calendar-range";
 import { parseMonthParam, parseView } from "../../../lib/calendar/month";
 import SessionsCalendar from "../../_components/calendar/sessions-calendar";
@@ -36,7 +38,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const view = parseView(params.view);
   const month = parseMonthParam(params.month, now, viewerZone);
   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
-  const [revenue, actions, money, flagCounts, calendar, currentDefaultRate] = await Promise.all([
+  const [revenue, actions, money, flagCounts, calendar, currentDefaultRate, followUps, queues, staff] = await Promise.all([
     getEgpRevenue(user.academyId, revenuePeriod, now, viewerZone),
     getAdminActionCounts(user.academyId),
     getMonthMoney(user.academyId, now, viewerZone),
@@ -48,6 +50,9 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
       orderBy: { effectiveFrom: "desc" },
       select: { id: true },
     }),
+    getAdminFollowUps(user.academyId, now),
+    getOperationsQueues(user.academyId, now),
+    getStaffFollowUps(user.academyId, now),
   ]);
   const monthName = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: viewerZone, month: "long", year: "numeric" }).format(now);
   const actionTotal = actions.reports + actions.applications + actions.sessionRequests + actions.complaints;
@@ -85,7 +90,10 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         </section>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <LateSessionsAlert sessions={queues.lateUnstarted} minutes={TEACHER_LATE_REMINDER_MINUTES} timeZone={viewerZone} locale={locale} />
+      <UnattendedSessionsCard sessions={staff.unattended} timeZone={viewerZone} locale={locale} />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <TodayCard sessions={calendar.todaySessions} now={now} />
 
         <section className="z-card flex flex-col rounded-xl p-4 sm:p-6" aria-labelledby="dash-actions">
@@ -95,6 +103,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </div>
           <ul className="mt-2 -mx-2 flex flex-col">
             <ActionRow href="/admin/reports" icon="fact_check" label={t("actionReports")} count={actions.reports} tone="honor" />
+            {staff.reviewsOverdue > 0 ? <ActionRow href="/admin/reports" icon="schedule" label={t("reviewsOverdue")} count={staff.reviewsOverdue} tone="danger" /> : null}
             <ActionRow href="/admin/applications" icon="person_pin" label={t("actionApplications")} count={actions.applications} tone="pending" />
             <ActionRow href="/admin/session-requests" icon="event" label={t("actionRequests")} count={actions.sessionRequests} tone="pending" />
             <ActionRow href="/admin/complaints" icon="feedback" label={t("actionComplaints")} count={actions.complaints} tone="danger" />
@@ -118,11 +127,58 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           ) : (
             <p className="mt-2 text-body-md text-on-surface-variant">{t("noPayments")}</p>
           )}
+          <p className="mt-3 text-label-md text-on-surface-variant">
+            {t("todayRevenue")}:{" "}
+            {money.today.length ? (
+              money.today.map((row, index) => (
+                <span key={row.currency} className="font-semibold text-on-surface tabular-nums" dir="ltr">
+                  {index ? " · " : ""}{formatMoney(row.amountMinor, row.currency, locale)}
+                </span>
+              ))
+            ) : (
+              <span>{t("noPaymentsToday")}</span>
+            )}
+          </p>
           <ul className="mt-4 -mx-2 flex flex-col border-t border-outline-variant pt-2">
             <ActionRow href="/admin/invoices" icon="receipt_long" label={t("unpaidInvoices")} count={money.unpaid} tone="pending" />
+            <ActionRow href="/admin/invoices" icon="error" label={t("failedPayments")} count={money.failed} tone="danger" />
             <ActionRow href="/admin/renewals" icon="autorenew" label={t("pastDueRenewals")} count={money.pastDueRenewals} tone="danger" />
           </ul>
         </section>
+
+        <section className="z-card flex flex-col rounded-xl p-4 sm:p-6" aria-labelledby="dash-follow-ups">
+          <h2 id="dash-follow-ups" className="text-title-md font-semibold text-on-surface-variant">{t("followUpsTitle")}</h2>
+          <div className="mt-2">
+            <p className="text-label-md text-on-surface-variant">{t("payrollDue")}</p>
+            {followUps.payrollDue.length ? (
+              <ul className="mt-1 flex flex-col gap-1">
+                {followUps.payrollDue.map((row) => (
+                  <li key={row.currency}>
+                    <Link href="/admin/payroll" className="flex items-baseline justify-between gap-2 rounded-lg hover:bg-surface-container-low">
+                      <span className="text-title-md font-semibold text-on-surface tabular-nums" dir="ltr">{formatMoney(row.amountMinor, row.currency, locale)}</span>
+                      <span className="text-label-md text-on-surface-variant">{t("payrollDueTeachers", { count: row.teachers })}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-body-md text-on-surface-variant">{t("payrollNone")}</p>
+            )}
+          </div>
+          <ul className="mt-4 -mx-2 flex flex-col border-t border-outline-variant pt-2">
+            <ActionRow href="/admin/renewals" icon="hourglass_empty" label={t("lowCredit", { count: LOW_CREDIT_SESSIONS })} count={followUps.lowCredit} tone="pending" />
+            <ActionRow href="/admin/whatsapp#failures" icon="report_problem" label={t("whatsappFailed")} count={followUps.whatsappFailed} tone="danger" />
+          </ul>
+          <p className="mt-auto pt-3 text-label-md text-on-surface-variant tabular-nums">
+            {t("academyStats", { students: followUps.students, teachers: followUps.teachers, packages: followUps.activePackages })}
+          </p>
+        </section>
+
+        <TrialQueueCard requests={queues.trialRequests} upcoming={queues.trialsUpcoming} needDecision={queues.trialsNeedDecision}>
+          <p className="mt-auto pt-3 text-label-md text-on-surface-variant tabular-nums">
+            {t("trialConversion", { converted: followUps.trials.converted, completed: followUps.trials.completed })}
+          </p>
+        </TrialQueueCard>
       </div>
 
       <AnnouncementsWidget academyId={user.academyId} timeZone={viewerZone} />

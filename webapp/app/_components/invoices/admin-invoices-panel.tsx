@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import DataTable, { type DataRow } from "../ui/data-table";
 import { type BadgeTone } from "../ui/status-badge";
 import RefundForm from "./refund-form";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 type InvoiceRow = {
   id: string;
@@ -59,7 +60,7 @@ export default function AdminInvoicesPanel({ initialInvoices, students, timeZone
   const packageLabel = (type: string) =>
     type === "MONTHLY_PLAN" ? t("packageMonthly") : type === "ANNUAL_PLAN" ? t("packageAnnual") : t("packagePayPerSession");
   const providerLabel = (provider: string) => (provider === "PAYMOB" ? t("providerPaymob") : t("providerUsd"));
-  const dateFormat = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const dateFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
 
   async function createInvoice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

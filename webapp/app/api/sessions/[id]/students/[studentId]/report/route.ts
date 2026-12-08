@@ -5,6 +5,7 @@ import { Prisma } from "../../../../../../../generated/prisma/client";
 import { requireApiRole, requireApiRoles } from "../../../../../../../lib/dal";
 import { prisma } from "../../../../../../../lib/prisma";
 import { getClassRemarks } from "../../../../../../../lib/reports/class-remarks";
+import { sessionReportWindowOpen } from "../../../../../../../lib/reports/deadlines";
 import { enqueueReportSubmittedNotifications } from "../../../../../../../lib/reports/notifications";
 import { reportRowSelect } from "../../../../../../../lib/reports/selects";
 import { isSession1ReportsReady } from "../../../../../../../lib/reports/session1-ready";
@@ -92,6 +93,11 @@ export async function POST(
   }
   if (existing && (existing.status === "APPROVED" || existing.status === "ARCHIVED")) {
     return NextResponse.json({ error: { code: "REPORT_IMMUTABLE", message: "This report has already been approved and can no longer be changed." } }, { status: 409 });
+  }
+  // 7-day submission window (owner 2026-12-06 §4). Correcting a REJECTED report stays
+  // open so staff review, attendance and payroll can still complete.
+  if (!existing && !sessionReportWindowOpen(sessionStudent.session.scheduledEnd, new Date())) {
+    return NextResponse.json({ error: { code: "REPORT_WINDOW_CLOSED", message: "Session reports can be submitted up to 7 days after the session. Contact the academy." } }, { status: 409 });
   }
   // Only evidence/text fields may change on resubmission. A rejected report retains
   // its original attendance outcome.

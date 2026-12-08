@@ -4,12 +4,12 @@ import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import PageHeader from "../../_components/ui/page-header";
 import EmptyState from "../../_components/ui/empty-state";
-import SessionJoinLink from "../../_components/session-join-link";
 import { requireRole, studentFinanceBlocked } from "../../../lib/dal";
 import { prisma } from "../../../lib/prisma";
-import { joinWindowState } from "../../../lib/config/session-join";
 import { getJoinWindowMinutes } from "../../../lib/sessions/join-window";
-import { getStudentLatestHomework, getStudentNextSession } from "../../../lib/dashboard/student-overview";
+import { getStudentLatestHomework } from "../../../lib/dashboard/student-overview";
+import { getChildOverviews, getLatestObjectives } from "../../../lib/dashboard/family-overview";
+import ChildOverview from "../../_components/dashboard/child-overview";
 import { calendarPeriod, getCalendarRangeSessions } from "../../../lib/dashboard/calendar-range";
 import { parseMonthParam, parseView } from "../../../lib/calendar/month";
 import SessionsCalendar from "../../_components/calendar/sessions-calendar";
@@ -40,8 +40,10 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
     prisma.student.findUnique({ where: { userId: user.id }, select: { id: true } }),
     getJoinWindowMinutes(user.academyId),
   ]);
-  const [nextSession, week, homework] = await Promise.all([
-    student ? getStudentNextSession(student.id, now) : null,
+  // Package/credit and invoices only for a student who pays for themself (finance wall, CONTEXT §12).
+  const [overview, objectives, week, homework] = await Promise.all([
+    student ? getChildOverviews(user.academyId, [student.id], now, { withInvoices: !financeHidden }).then((rows) => rows[0]) : null,
+    student ? getLatestObjectives({ userId: user.id, role: user.role, academyId: user.academyId }, student.id) : null,
     student ? getCalendarRangeSessions({ studentId: student.id }, period.range) : [],
     student ? getStudentLatestHomework(student.id) : null,
   ]);
@@ -54,11 +56,8 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
     : null;
 
   const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
-  const timeFormat = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, hour: "numeric", minute: "2-digit" });
-  const dayFormat = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: "long", day: "numeric", month: "long" });
   const shortDay = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
-  const nextState = nextSession ? joinWindowState(nextSession.scheduledStart, nextSession.scheduledEnd, now, joinWindowMinutes) : null;
 
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone} hideNavKeys={financeHidden ? ["invoices"] : undefined}>
@@ -74,25 +73,22 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
       </div> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <section className="z-card flex flex-col rounded-xl p-4 sm:p-6 lg:col-span-3" aria-labelledby="student-next">
-          <h2 id="student-next" className="text-title-md font-semibold text-on-surface-variant">{t("student.nextTitle")}</h2>
-          {nextSession && nextState ? (
-            <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p className="text-headline-md font-bold text-primary">{subjectName(nextSession.subject)}</p>
-                <p className="mt-1 text-body-md text-on-surface tabular-nums">
-                  {dayFormat.format(nextSession.scheduledStart)} · {timeFormat.format(nextSession.scheduledStart)} – {timeFormat.format(nextSession.scheduledEnd)}
-                </p>
-                <p className="mt-1 text-body-sm text-on-surface-variant">{t("student.withTeacher", { name: nextSession.teacher.user.displayName })}</p>
-              </div>
-              <div className="shrink-0">
-                <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={nextSession.id} state={nextState} label={t("student.joinSession")} />
-              </div>
-            </div>
+        <div className="lg:col-span-3">
+          {overview ? (
+            <ChildOverview
+              overview={overview}
+              objectives={objectives?.objectives ?? null}
+              now={now}
+              timeZone={zone}
+              locale={locale}
+              joinWindowMinutes={joinWindowMinutes}
+              showPackage={!financeHidden}
+              links={{ schedule: "/student/calendar", reports: "/student/reports", ...(financeHidden ? {} : { invoices: "/student/invoices" }) }}
+            />
           ) : (
-            <EmptyState icon="event_available" title={t("student.noNext")} />
+            <section className="z-card rounded-xl p-4 sm:p-6"><EmptyState icon="event_available" title={t("student.noNext")} /></section>
           )}
-        </section>
+        </div>
 
         <section className="z-card flex flex-col rounded-xl p-4 sm:p-6 lg:col-span-2" aria-labelledby="student-homework">
           <h2 id="student-homework" className="text-title-md font-semibold text-on-surface-variant">{t("student.homeworkTitle")}</h2>

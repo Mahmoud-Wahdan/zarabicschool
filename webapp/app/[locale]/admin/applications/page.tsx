@@ -5,6 +5,7 @@ import PageHeader from "../../../_components/ui/page-header";
 import { requireRoles } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { Link, Link as LocaleLink } from "../../../../i18n/navigation";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -124,7 +125,7 @@ export default async function AdminApplicationsPage({
   }
 
   const formatDate = (value: Date) =>
-    new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
+    localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
       dateStyle: "medium",
       timeStyle: "short",
     }).format(value);

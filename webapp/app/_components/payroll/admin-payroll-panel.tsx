@@ -10,6 +10,7 @@ import AdjustmentsLedger from "./adjustments-ledger";
 import { formatMoney } from "../../../lib/payments/format";
 import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
 import { wallClockInputToUtc } from "../../../lib/schedules/recurrence";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 type RateRecord = { id: string; hourlyRateMinor: number; currency: string; effectiveFrom: Date | string };
 type PolicyRecord = { id: string; policyType: "CUSTOM" | "ACADEMY_DEFAULT"; effectiveFrom: Date | string };
@@ -58,7 +59,7 @@ export default function AdminPayrollPanel({
   const [disbursement, setDisbursement] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "" });
 
   function formatEffectiveDate(value: Date | string) {
-    return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+    return localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
       timeZone,
       dateStyle: "medium",
       timeStyle: "short",

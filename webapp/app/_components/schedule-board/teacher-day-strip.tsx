@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import BoardGrid, { type BoardGridRow } from "./board-grid";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * Under the create/edit session form (S-16, D91): the chosen teacher's day as one
@@ -56,7 +57,7 @@ export default function TeacherDayStrip({
         ],
       }
     : row;
-  const timeOf = (iso: string) => new Intl.DateTimeFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const timeOf = (iso: string) => localeDateTimeFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
   return (
     <div className="space-y-2">

@@ -9,6 +9,8 @@ import { resolveReportLanguage } from "../../../../../../lib/reports/report-lang
 import { isSession1ReportsReady } from "../../../../../../lib/reports/session1-ready";
 import { Link } from "../../../../../../i18n/navigation";
 import ReportForm from "./report-form";
+import { sessionReportWindowOpen } from "../../../../../../lib/reports/deadlines";
+import { localeDateTimeFormat } from "../../../../../../lib/schedules/display";
 
 export default async function TeacherReportPage({
   params,
@@ -74,7 +76,7 @@ export default async function TeacherReportPage({
             // Intl call used the SERVER's local zone, so on a UTC host a Cairo teacher
             // saw a wrong end time. The submit GATE itself (report route:78) compares
             // true UTC instants and was never affected; the rule is unchanged.
-            time: new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+            time: localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
               dateStyle: "medium",
               timeStyle: "short",
               timeZone: user.timezone,
@@ -149,6 +151,8 @@ export default async function TeacherReportPage({
     }),
     getClassRemarkOptions(user.academyId),
   ]);
+  // 7-day first-submission window (owner 2026-12-06): say so before the teacher writes.
+  const windowClosed = !existing && !sessionReportWindowOpen(session.scheduledEnd, new Date());
 
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
@@ -160,7 +164,11 @@ export default async function TeacherReportPage({
         {rosterEntry.student.user.displayName} · {subjectName}
         {rosterEntry.trialSession ? ` · ${tTrial("teacherSession")}` : ""}
       </p>
-      <ReportForm
+      {windowClosed ? (
+        <p role="status" className="mt-4 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-md text-on-surface">
+          {t("errors.REPORT_WINDOW_CLOSED")}
+        </p>
+      ) : <ReportForm
         sessionId={session.id}
         studentId={activeStudentId}
         classRemarkOptions={classRemarkOptions}
@@ -191,7 +199,7 @@ export default async function TeacherReportPage({
               }))
             : []
         }
-      />
+      />}
     </DashboardShell>
   );
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiRoles } from "../../../../lib/dal";
-import { enqueueSessionJobs } from "../../../../lib/notifications/session-jobs";
+import { enqueueSessionJobs, regenerateSentSessionNotices } from "../../../../lib/notifications/session-jobs";
 import { prisma } from "../../../../lib/prisma";
 import { SchedulingValidationError, assertTeacherFree, resolveParticipants } from "../../../../lib/scheduling/checks";
 import { writeLinkAudit } from "../../../../lib/scheduling/link-audit";
@@ -209,6 +209,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             select: { id: true },
           });
         }
+        // Notices already sent carried the old time: send them again for the new one.
+        await regenerateSentSessionNotices(tx, { academyId: user.academyId, sessionId: id, newStart: start, now: new Date() });
       }
     }
     if (isAssignmentChange) {

@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "../../../i18n/navigation";
 import Icon, { type IconName } from "../ui/icon";
 import { type BadgeTone } from "../ui/status-badge";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * Shared parts of the operations dashboards (Admin and Supervisor, owner 2026-10-31):
@@ -23,6 +24,83 @@ export function ActionRow({ href, icon, label, count, tone }: { href: string; ic
         <span className={`badge ${count > 0 ? `badge--${tone}` : "badge--neutral"} tabular-nums`}>{count}</span>
       </Link>
     </li>
+  );
+}
+
+type LateSession = { id: string; scheduledStart: Date; teacherName: string; subject: { nameAr: string; nameEn: string } };
+
+/** Running classes the teacher has not joined (same rule as the WhatsApp T+3 nudge). Hidden when empty. */
+export async function LateSessionsAlert({ sessions, minutes, timeZone, locale }: { sessions: LateSession[]; minutes: number; timeZone: string; locale: string }) {
+  if (!sessions.length) return null;
+  const t = await getTranslations("adminDash");
+  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="z-card mb-4 rounded-xl border border-error p-4 sm:p-6" aria-labelledby="dash-late" role="alert">
+      <div className="flex items-center gap-2">
+        <Icon name="warning" size={20} className="text-error" />
+        <h2 id="dash-late" className="text-title-md font-semibold text-on-surface">{t("lateTitle")}</h2>
+        <span className="badge badge--danger tabular-nums">{sessions.length}</span>
+      </div>
+      <p className="mt-1 text-body-sm text-on-surface-variant">{t("lateHint", { minutes })}</p>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {sessions.map((session) => (
+          <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-body-md text-on-surface">
+              {session.teacherName} · {locale === "ar" ? session.subject.nameAr : session.subject.nameEn}
+              <span className="ms-2 text-label-md text-on-surface-variant tabular-nums">{time.format(session.scheduledStart)}</span>
+            </span>
+            <Link className="btn btn-outline" href={`/admin/sessions?session=${session.id}#session-${session.id}`}>{t("openSession")}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Ended in the last 48 hours with no platform join and no report (owner's "missed"
+ * definition). A staff follow-up list only: the session status is never changed for them.
+ */
+export async function UnattendedSessionsCard({ sessions, timeZone, locale }: { sessions: LateSession[]; timeZone: string; locale: string }) {
+  if (!sessions.length) return null;
+  const t = await getTranslations("adminDash");
+  const when = localeDateTimeFormat(locale, { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="z-card mb-4 rounded-xl border border-outline p-4 sm:p-6" aria-labelledby="dash-unattended">
+      <div className="flex items-center gap-2">
+        <Icon name="event_busy" size={20} className="text-on-surface-variant" />
+        <h2 id="dash-unattended" className="text-title-md font-semibold text-on-surface">{t("unattendedTitle")}</h2>
+        <span className="badge badge--pending tabular-nums">{sessions.length}</span>
+      </div>
+      <p className="mt-1 text-body-sm text-on-surface-variant">{t("unattendedHint")}</p>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {sessions.map((session) => (
+          <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-body-md text-on-surface">
+              {session.teacherName} · {locale === "ar" ? session.subject.nameAr : session.subject.nameEn}
+              <span className="ms-2 text-label-md text-on-surface-variant tabular-nums">{when.format(session.scheduledStart)}</span>
+            </span>
+            <Link className="btn btn-outline" href={`/admin/sessions?session=${session.id}#session-${session.id}`}>{t("openSession")}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Free Trial queue for Admin and Supervisor; every row opens the trial management page. */
+export async function TrialQueueCard({ requests, upcoming, needDecision, children }: { requests: number; upcoming: number; needDecision: number; children?: React.ReactNode }) {
+  const t = await getTranslations("adminDash");
+  return (
+    <section className="z-card flex flex-col rounded-xl p-4 sm:p-6" aria-labelledby="dash-trials">
+      <h2 id="dash-trials" className="text-title-md font-semibold text-on-surface-variant">{t("trialsTitle")}</h2>
+      <ul className="mt-2 -mx-2 flex flex-col">
+        <ActionRow href="/admin/trials" icon="person_add" label={t("trialRequests")} count={requests} tone="pending" />
+        <ActionRow href="/admin/trials" icon="rule" label={t("trialsNeedDecision")} count={needDecision} tone="danger" />
+        <ActionRow href="/admin/trials" icon="event_available" label={t("trialsUpcoming")} count={upcoming} tone="info" />
+      </ul>
+      {children}
+    </section>
   );
 }
 

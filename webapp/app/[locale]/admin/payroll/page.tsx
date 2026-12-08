@@ -7,6 +7,7 @@ import EmptyState from "../../../_components/ui/empty-state";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { formatMoney } from "../../../../lib/payments/format";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 export async function generateMetadata() {
   const t = await getTranslations("payroll");
@@ -238,7 +239,7 @@ export default async function AdminPayrollPage() {
                 {ledger.map((entry) => (
                   <tr key={entry.id} className="border-b border-outline-variant last:border-0">
                     <td className="px-3 py-3 text-on-surface-variant">
-                      {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
+                      {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
                     </td>
                     <td className="px-3 py-3">{teacherNames.get(entry.teacherId)}</td>
                     <td className="px-3 py-3">{t(`entryType.${entry.entryType}`)}</td>

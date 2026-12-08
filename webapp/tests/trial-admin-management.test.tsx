@@ -37,6 +37,11 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: jest.fn() }),
 }));
 
+// jsdom has no layout engine and omits scrollIntoView; the panel scrolls the schedule form into view.
+beforeAll(() => {
+  Element.prototype.scrollIntoView = jest.fn();
+});
+
 test("staff trial dashboard exposes schedule and reject actions for pending requests", async () => {
   jest.mocked(requireRoles).mockResolvedValue({
     id: "admin-1",

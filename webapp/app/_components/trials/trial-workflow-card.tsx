@@ -6,6 +6,7 @@ import { joinWindowState } from "../../../lib/config/session-join";
 import type { TrialDashboardEntry } from "../../../lib/trials/dashboard";
 import SessionRequestForm from "../session-request-form";
 import TrialRequestForm from "./trial-request-form";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 export default function TrialWorkflowCard({
   entry,
@@ -31,12 +32,12 @@ export default function TrialWorkflowCard({
       ? request.status
       : trialSession?.status === "CANCELLED" ? "CANCELLED" : "AVAILABLE"
     : entitlement?.status ?? "UNAVAILABLE";
-  const dateFormat = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const dateFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
   });
-  const formatDate = (value: string, zone = timeZone) => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const formatDate = (value: string, zone = timeZone) => localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: zone,

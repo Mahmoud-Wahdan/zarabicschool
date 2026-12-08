@@ -8,6 +8,7 @@ import DashboardShell from "../../../_components/dashboard-shell";
 import EmptyState from "../../../_components/ui/empty-state";
 import PageHeader from "../../../_components/ui/page-header";
 import AdminBillingPanel, { type BillingPlanRow } from "../../../_components/billing/admin-billing-panel";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 export async function generateMetadata() {
   const t = await getTranslations("billingAdmin");
@@ -62,7 +63,7 @@ export default async function AdminBillingPage() {
     autoRenewLinked: plan.providerPlanId !== null,
   }));
 
-  const dateFormatter = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
+  const dateFormatter = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
     dateStyle: "medium",
     timeStyle: "short",
   });

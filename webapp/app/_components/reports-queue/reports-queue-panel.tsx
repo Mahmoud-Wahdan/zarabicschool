@@ -18,6 +18,7 @@ import StatusBadge from "../ui/status-badge";
 
 import type { ClickTimelineEntry } from "../../../lib/sessions/click-timeline";
 import ClickTimeline from "../sessions/click-timeline";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 const REPORT_LANGUAGE_DISPLAY: Record<ReportLanguageCode, string> = Object.fromEntries(
   REPORT_LANGUAGE_OPTIONS.map((option) => [option.value, option.nativeName]),
 ) as Record<ReportLanguageCode, string>;
@@ -135,7 +136,7 @@ export default function ReportsQueuePanel({
   }
 
   const dateTime = (iso: string, withTime = true) =>
-    new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone,
+    localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone,
       weekday: withTime ? undefined : "short",
       day: "numeric",
       month: "short",

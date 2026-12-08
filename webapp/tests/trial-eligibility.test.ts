@@ -152,6 +152,14 @@ describe("free trial eligibility", () => {
       },
       invoice: { findFirst: jest.fn().mockResolvedValue(null) },
       subscriptionLedger: { findFirst: jest.fn().mockResolvedValue(null) },
+      // Staff lookup, then each enqueue re-checks its recipients are active.
+      user: {
+        findMany: jest.fn()
+          .mockResolvedValueOnce([{ id: "admin-1" }])
+          .mockResolvedValueOnce([{ id: "admin-1" }])
+          .mockResolvedValueOnce([{ id: "guardian-user-1" }]),
+      },
+      notificationJob: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
 
     await expect(
@@ -165,6 +173,13 @@ describe("free trial eligibility", () => {
       }),
     ).resolves.toEqual(request);
     expect(tx.trialEntitlement.createMany).toHaveBeenCalledTimes(1);
+    // Staff are told about the request and the requester gets a receipt.
+    expect(tx.notificationJob.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ recipientUserId: "admin-1", kind: "TRIAL_REQUESTED" })],
+    }));
+    expect(tx.notificationJob.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ recipientUserId: "guardian-user-1", kind: "TRIAL_REQUEST_RECEIVED" })],
+    }));
     expect(tx.trialBookingRequest.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

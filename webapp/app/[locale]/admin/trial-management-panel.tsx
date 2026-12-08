@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 
 import WhatsAppPhoneLink from "../../_components/ui/whatsapp-phone-link";
 import { rangeFromInputs, rangeToInputs } from "../../../lib/schedules/form-times";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 type TrialReport = {
   id: string;
@@ -105,10 +106,14 @@ export default function TrialManagementPanel({
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [cursor, setCursor] = useState(initialCursor);
-  useEffect(() => {
-  setItems(initialItems);
-  setCursor(initialCursor);
-}, [initialItems, initialCursor]);
+  // A server refresh brings new initial rows: adopt them during render (React's
+  // "adjusting state when a prop changes" pattern) instead of in an effect.
+  const [adopted, setAdopted] = useState({ initialItems, initialCursor });
+  if (adopted.initialItems !== initialItems || adopted.initialCursor !== initialCursor) {
+    setAdopted({ initialItems, initialCursor });
+    setItems(initialItems);
+    setCursor(initialCursor);
+  }
   const [filter, setFilter] = useState<Filter>("ALL");
   const [search, setSearch] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -175,7 +180,7 @@ useEffect(() => {
   });
 
   function formatDate(value: string, withTime = true) {
-    return new Intl.DateTimeFormat(locale, {
+    return localeDateTimeFormat(locale, {
       dateStyle: "medium",
       ...(withTime ? { timeStyle: "short" as const } : {}),
       timeZone,

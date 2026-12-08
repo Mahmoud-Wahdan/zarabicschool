@@ -9,7 +9,7 @@ if (process.env.DATABASE_URL !== expectedDatabase || process.env.DIRECT_URL !== 
 const baseURL = "http://127.0.0.1:3038";
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "free-trial.spec.ts",
+  testMatch: ["free-trial.spec.ts", "notification-links.spec.ts"],
   workers: 1,
   timeout: 600_000,
   expect: { timeout: 20_000 },

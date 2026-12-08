@@ -13,6 +13,7 @@ import { prisma } from "../../../../lib/prisma";
 import { formatMoney } from "../../../../lib/payments/format";
 import { requireStudentFinanceAccess } from "../../../../lib/guards/student-finance";
 import PageHeader from "../../../_components/ui/page-header";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 export async function generateMetadata() {
   const t = await getTranslations("invoices");
   return { title: `${t("title")} | Zarabicschool` };
@@ -99,7 +100,7 @@ export default async function StudentInvoicesPage() {
                   </p>
                   <p className="mt-1 text-label-sm text-on-surface-variant">
                     {providerLabel(invoice.provider)} ·{" "}
-                    {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(invoice.createdAt)}
+                    {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(invoice.createdAt)}
                   </p>
                 </div>
                 <StatusBadge tone={INVOICE_STATUS_TONE[invoice.status] ?? "neutral"}>{t(`status.${invoice.status}`)}</StatusBadge>

@@ -6,6 +6,14 @@
  * page can never be used as an open redirect.
  */
 const MAX_LENGTH = 512;
+
+/**
+ * Request header the proxy sets (and overwrites) on every page request with the
+ * localized path + query being opened, so server guards can send a signed-out or
+ * forced-password-change reader back there (WhatsApp links, 2026-12-06). Always
+ * passed through `safeCallbackPath` before use.
+ */
+export const REQUEST_PATH_HEADER = "x-zs-request-path";
 const JOIN_PATH = /^\/api\/sessions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/join(\?host=1)?$/i;
 const LOCALIZED_PAGE = /^\/(ar|en)(\/[A-Za-z0-9\-_./]*)?(\?[A-Za-z0-9\-_.=&%]*)?$/;
 

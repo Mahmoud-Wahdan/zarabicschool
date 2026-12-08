@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "../../../generated/prisma/client";
 
 import { requireApiRole, requireApiRoles } from "../../../lib/dal";
-import { currentMonthKey, isValidMonthKey } from "../../../lib/reports/month-key";
+import { currentMonthKey, isValidMonthKey, monthlySubmissionOpen } from "../../../lib/reports/month-key";
 import {
   computeRescheduledSessions,
   eligibleMonthlyStudents,
@@ -194,6 +194,14 @@ export async function POST(request: Request) {
     where: { teacherId: teacher.id, studentId: body.studentId, monthKey: body.monthKey },
     select: { id: true, submittedAt: true },
   });
+  // Submission window (owner 2026-12-06 §4): a NEW report only during the first 7 days
+  // of the following month, in the teacher's local calendar. Edits use the edit window.
+  if (!existing && !monthlySubmissionOpen(body.monthKey, user.timezone || "Africa/Cairo")) {
+    return NextResponse.json(
+      { error: { code: "MONTHLY_REPORT_WINDOW_CLOSED", message: "A monthly report can be submitted during the first 7 days of the following month." } },
+      { status: 409 },
+    );
+  }
   if (existing && !isMonthlyReportEditable(existing.submittedAt)) {
     // 7-day edit window (PROPOSAL): older reports lock.
     return NextResponse.json(

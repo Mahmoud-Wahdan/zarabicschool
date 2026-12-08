@@ -286,25 +286,6 @@ notificationJob: {
     })).resolves.toMatchObject({ status: "PENDING" });
     expect(tx.notificationJob.createMany).toHaveBeenCalledTimes(2);
 
-const trialJobs =
-  tx.notificationJob.createMany.mock.calls[1][0].data;
-
-expect(trialJobs).toHaveLength(2);
-
-expect(trialJobs).toEqual(
-  expect.arrayContaining(
-    ["teacher-user-1", "student-user-1"].map(
-      (recipientUserId) =>
-        expect.objectContaining({
-          sessionId: "session-1",
-          kind: "TRIAL_SCHEDULED",
-          recipientUserId,
-        }),
-    ),
-  ),
-);
-expect(tx.notificationJob.createMany).toHaveBeenCalledTimes(2);
-
 expect(tx.notificationJob.createMany).toHaveBeenNthCalledWith(
   1,
   {

@@ -5,13 +5,9 @@ import EmptyState from "../../../_components/ui/empty-state";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { entryCategory } from "../../../../lib/payroll/adjustments";
-import {
-  estimatePendingEarnings,
-  getRatesForSessions,
-  getUncreditedPendingSessions,
-} from "../../../../lib/payroll/rates";
+import { getTeacherEarningsSummary } from "../../../../lib/payroll/teacher-summary";
 import { formatMoney } from "../../../../lib/payments/format";
-import { formatSessionDateTime } from "../../../../lib/schedules/display";
+import { formatSessionDateTime, localeDateTimeFormat } from "../../../../lib/schedules/display";
 import PageHeader from "../../../_components/ui/page-header";
 
 export async function generateMetadata() {
@@ -33,7 +29,9 @@ export default async function TeacherPayrollPage() {
     select: { id: true },
   });
 
-  const [entries, pendingReports] = teacher
+  // Balances come from the whole ledger (summed in the database); the history table
+  // below lists the latest 100 rows only.
+  const [entries, summary] = teacher
     ? await Promise.all([
         prisma.payrollLedger.findMany({
           where: { academyId: user.academyId, teacherId: teacher.id },
@@ -54,80 +52,30 @@ export default async function TeacherPayrollPage() {
             session: { select: { id: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } },
           },
         }),
-        prisma.report.findMany({
-          where: { academyId: user.academyId, teacherId: teacher.id, status: "SUBMITTED", attendanceOutcome: "ATTENDED" },
-          select: { sessionId: true, session: { select: { durationMinutes: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } } },
-          take: 50,
-        }),
+        getTeacherEarningsSummary(user.academyId, teacher.id, new Date(), user.timezone || "Africa/Cairo"),
       ])
-    : [[], []];
-
-  const balanceByCurrency = new Map<string, number>();
-  for (const entry of entries) {
-    balanceByCurrency.set(entry.currency, (balanceByCurrency.get(entry.currency) ?? 0) + entry.amountMinor);
-  }
-  let pendingByCurrency = new Map<string, number>();
-  let pendingWithoutRate = 0;
-  if (teacher) {
-    const pendingSessionIds = [...new Set(pendingReports.map((report) => report.sessionId))];
-    const creditedSessions = pendingSessionIds.length
-      ? await prisma.payrollLedger.findMany({
-          where: {
-            academyId: user.academyId,
-            teacherId: teacher.id,
-            entryType: "SESSION_CREDIT",
-            sessionId: { in: pendingSessionIds },
-          },
-          select: { sessionId: true },
-        })
-      : [];
-    const creditedSessionIds = new Set(
-      creditedSessions.flatMap((entry) => entry.sessionId ? [entry.sessionId] : []),
-    );
-    const pendingSessions = getUncreditedPendingSessions(
-      pendingReports.map((report) => ({
-        sessionId: report.sessionId,
-        durationMinutes: report.session.durationMinutes,
-        scheduledStart: report.session.scheduledStart,
-      })),
-      creditedSessionIds,
-    );
-    const pendingRates = await getRatesForSessions(
-      prisma,
-      user.academyId,
-      teacher.id,
-      pendingSessions.map((session) => session.scheduledStart),
-    );
-    const pending = estimatePendingEarnings(
-      pendingSessions,
-      pendingRates,
-    );
-    pendingByCurrency = pending.byCurrency;
-    pendingWithoutRate = pending.unavailableCount;
-  }
+    : [[], null];
+  const currencies = summary?.currencies ?? [];
+  const pendingWithoutRate = summary?.pendingWithoutRate ?? 0;
 
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
-  const currencies = [...new Set([...balanceByCurrency.keys(), ...pendingByCurrency.keys()])];
 
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
       <PageHeader title={t("teacherTitle")} subtitle={t("teacherSubtitle")} />
 
       <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {currencies.map((currency) => {
-          const total = balanceByCurrency.get(currency) ?? 0;
-          return (
-            <div key={currency} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-              <h2 className="text-sm font-semibold text-primary">{t("balanceLabel")} ({currency})</h2>
-              <p className="mt-2 text-2xl font-bold">{formatMoney(total, currency, locale)}</p>
-              {pendingByCurrency.get(currency) ? (
-                <p className="mt-1 text-label-sm text-on-surface-variant">
-                  {t("pendingLabel")}: {formatMoney(pendingByCurrency.get(currency) ?? 0, currency, locale)}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
+        {currencies.map(({ currency, balanceMinor, pendingMinor }) => (
+          <div key={currency} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
+            <h2 className="text-sm font-semibold text-primary">{t("balanceLabel")} ({currency})</h2>
+            <p className="mt-2 text-2xl font-bold">{formatMoney(balanceMinor, currency, locale)}</p>
+            {pendingMinor ? (
+              <p className="mt-1 text-label-sm text-on-surface-variant">
+                {t("pendingLabel")}: {formatMoney(pendingMinor, currency, locale)}
+              </p>
+            ) : null}
+          </div>
+        ))}
         {currencies.length === 0 ? (
           <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5 sm:col-span-2 lg:col-span-3">
             <EmptyState icon="payments" title={t("balanceLabel")} description={t("emptyLedger")} />
@@ -160,7 +108,7 @@ export default async function TeacherPayrollPage() {
                 {entries.map((entry) => (
                   <tr key={entry.id} className="border-b border-outline-variant last:border-0">
                     <td className="px-3 py-3 text-on-surface-variant">
-                      {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
+                      {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
                     </td>
                     <td className="px-3 py-3">{t(`entryType.${entry.entryType}`)}{entry.entryType === "ADMIN_ADJUSTMENT" && entryCategory(entry) !== "UNCATEGORIZED" ? <span className="block text-label-sm text-on-surface-variant">{t(`category.${entryCategory(entry)}`)}</span> : null}</td>
                     <td className="px-3 py-3 font-semibold">{formatMoney(entry.amountMinor, entry.currency, locale)}</td>

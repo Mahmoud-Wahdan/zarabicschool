@@ -6,6 +6,7 @@ import { prisma } from "../../../lib/prisma";
 import ProfileForm from "./profile-form";
 import ChangePasswordForm from "../change-password/change-password-form";
 import TimeZoneForm from "./time-zone-form";
+import SignOutEverywhere from "./sign-out-everywhere";
 
 export async function generateMetadata() {
   const t = await getTranslations("account");
@@ -30,6 +31,9 @@ export default async function AccountPage() {
       </details>
       <section className="mt-6 rounded-xl border border-[var(--line)] bg-surface-container-lowest p-5 sm:p-6">
         <TimeZoneForm current={stored.timezone} source={stored.timezoneSource} />
+      </section>
+      <section className="mt-6 rounded-xl border border-[var(--line)] bg-surface-container-lowest p-5 sm:p-6">
+        <SignOutEverywhere />
       </section>
     </DashboardShell>
   );

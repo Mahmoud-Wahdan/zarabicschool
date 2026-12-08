@@ -6,10 +6,11 @@ import EmptyState from "../../../_components/ui/empty-state";
 import Icon from "../../../_components/ui/icon";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
-import { currentMonthKey, formatMonthLabel, isValidMonthKey, previousMonthKey } from "../../../../lib/reports/month-key";
+import { currentMonthKey, formatMonthLabel, isValidMonthKey, monthlySubmissionOpen, previousMonthKey } from "../../../../lib/reports/month-key";
 import { eligibleMonthlyStudents } from "../../../../lib/reports/monthly";
 import { isSession1ReportsReady } from "../../../../lib/reports/session1-ready";
 import PageHeader from "../../../_components/ui/page-header";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 export async function generateMetadata() {
   const t = await getTranslations("teacherMonthly");
@@ -69,6 +70,8 @@ export default async function TeacherMonthlyReportsPage({
   ]);
   const submittedByStudent = new Map(submitted.map((row) => [row.studentId, row.submittedAt]));
   const missing = eligible.filter((student) => !submittedByStudent.has(student.studentId));
+  // New reports only during the first 7 days of the following month (owner 2026-12-06).
+  const windowOpen = monthlySubmissionOpen(monthKey, user.timezone || "Africa/Cairo");
 
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
@@ -90,7 +93,15 @@ export default async function TeacherMonthlyReportsPage({
         </button>
       </form>
 
-      {missing.length > 0 ? (
+      <p className="mt-3 text-body-sm text-on-surface-variant">{t("windowHint")}</p>
+
+      {missing.length > 0 && !windowOpen ? (
+        <p role="status" className="mt-4 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface">
+          {t("windowClosed", { count: missing.length })}
+        </p>
+      ) : null}
+
+      {missing.length > 0 && windowOpen ? (
         <section className="z-card mt-4 rounded-xl p-4">
           <h2 className="text-title-md font-bold text-primary">{t("missingTitle", { count: missing.length })}</h2>
           <ul className="mt-2 flex flex-col gap-2">
@@ -125,7 +136,7 @@ export default async function TeacherMonthlyReportsPage({
                       {submittedAt ? (
                         <p className="text-label-sm text-on-surface-variant">
                           {t("submittedOn", {
-                            time: new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(submittedAt),
+                            time: localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(submittedAt),
                           })}
                         </p>
                       ) : (
@@ -133,10 +144,12 @@ export default async function TeacherMonthlyReportsPage({
                       )}
                     </div>
                   </div>
-                  <Link href={`/teacher/monthly-reports/${student.studentId}?month=${monthKey}`} className="btn btn-soft px-3 py-1.5 text-xs">
-                    <Icon name="edit_note" size={16} />
-                    {submittedAt ? t("viewEdit") : t("writeReport")}
-                  </Link>
+                  {submittedAt || windowOpen ? (
+                    <Link href={`/teacher/monthly-reports/${student.studentId}?month=${monthKey}`} className="btn btn-soft px-3 py-1.5 text-xs">
+                      <Icon name="edit_note" size={16} />
+                      {submittedAt ? t("viewEdit") : t("writeReport")}
+                    </Link>
+                  ) : null}
                 </li>
               );
             })}

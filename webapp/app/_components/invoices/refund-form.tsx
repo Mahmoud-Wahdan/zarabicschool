@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * S-13 (c) / D42: Admin partial refund by sessions. The amount shown is the same
@@ -103,7 +104,7 @@ export default function RefundForm({ invoiceId, amountMinor, currency, sessionsP
             {held.map((session) => (
               <li key={session.id}>
                 <a href={`/${locale}/admin/sessions/${session.id}`} className="text-primary underline underline-offset-4">
-                  {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(session.scheduledStart))}
+                  {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(session.scheduledStart))}
                 </a>
               </li>
             ))}

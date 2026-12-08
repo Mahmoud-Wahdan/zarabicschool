@@ -29,7 +29,8 @@ function show(entitlementStatus: string, occurrenceStatus: string, requestStatus
 test("confirmed time uses the viewer's timezone when staff scheduled in another zone", () => {
   show("SCHEDULED", "SCHEDULED", "APPROVED");
   const schedule = screen.getByText(/confirmedTime/);
-  expect(schedule.textContent).toContain("19:00");
+  // 12-hour display (owner 2026-12-06 §3); still the viewer zone, not the scheduler's.
+  expect(schedule.textContent).toContain("07:00 PM");
   expect(schedule.textContent).toContain("Asia/Tokyo");
 });
 

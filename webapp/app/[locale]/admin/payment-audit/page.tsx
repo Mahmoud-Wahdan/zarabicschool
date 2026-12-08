@@ -15,6 +15,7 @@ import {
 } from "@/lib/payments/compliance";
 import { formatMoney } from "@/lib/payments/format";
 import { prisma } from "@/lib/prisma";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 export async function generateMetadata() {
   const t = await getTranslations("paymentAudit");
@@ -74,7 +75,7 @@ export default async function PaymentAuditPage({
   const rawInvoice = Array.isArray(params.invoiceId) ? params.invoiceId[0] : params.invoiceId;
   const invoiceFilter = rawInvoice && /^[0-9a-f-]{36}$/i.test(rawInvoice) ? rawInvoice : null;
 
-  const formatter = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const formatter = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
     timeZone: user.timezone,
     dateStyle: "medium",
     timeStyle: "short",
@@ -221,6 +222,7 @@ export default async function PaymentAuditPage({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-body-sm text-on-surface-variant">{t("reconciliation.subtitle")}</p>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a CSV download from an API route, not a page navigation */}
             <a href="/api/admin/reconciliation/export" className="btn btn-primary px-4 py-2 text-sm">
               {t("reconciliation.exportCsv")}
             </a>

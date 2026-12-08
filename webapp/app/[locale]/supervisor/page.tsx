@@ -4,7 +4,9 @@ import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import EmptyState from "../../_components/ui/empty-state";
 import PageHeader from "../../_components/ui/page-header";
-import { ActionRow, TodayCard } from "../../_components/dashboard/ops-sections";
+import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
+import { getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
+import { TEACHER_LATE_REMINDER_MINUTES } from "../../../lib/config/lateness";
 import { Link } from "../../../i18n/navigation";
 import { prisma } from "../../../lib/prisma";
 import { validateZoomUrl } from "../../../lib/validation/zoom-url";
@@ -17,6 +19,7 @@ import SessionsCalendar from "../../_components/calendar/sessions-calendar";
 import { getTeacherFlagCounts } from "../../../lib/reports/teacher-flag-counts";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -27,7 +30,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 /**
  * Supervisor home (owner, 2026-10-31): the Admin's operations dashboard without any
  * money (CONTEXT §4), with teacher alerts in place of the money card. Applications are
- * Admin-only pages, so they are not listed here.
+ * Admin-only pages, so they are not listed here. 2026-12-06: late/unjoined classes and
+ * the Free Trial queue (operational counts only).
  */
 export default async function SupervisorDashboard({ searchParams }: { searchParams: Promise<{ view?: string; week?: string; month?: string; activity?: string }> }) {
   const user = await requireRole("SUPERVISOR");
@@ -41,7 +45,7 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
   const view = parseView(params.view);
   const month = parseMonthParam(params.month, now, viewerZone);
   const period = calendarPeriod(view, { week: params.week, month }, now, viewerZone);
-  const [actions, flagCounts, alerts, calendar, upcoming, pendingSessionChanges] = await Promise.all([
+  const [actions, flagCounts, alerts, calendar, upcoming, pendingSessionChanges, queues, staff] = await Promise.all([
     getAdminActionCounts(user.academyId),
     getTeacherFlagCounts(user.academyId),
     getTeacherAlerts(user.academyId),
@@ -56,9 +60,11 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
       select: { id: true, scheduledStart: true, zoomJoinUrl: true, teacher: { select: { user: { select: { displayName: true } } } } },
     }),
     getPendingSessionChangeRequestCount(user.academyId),
+    getOperationsQueues(user.academyId, now),
+    getStaffFollowUps(user.academyId, now),
   ]);
   const needsZoom = upcoming.filter(session => !validateZoomUrl(session.zoomJoinUrl).ok);
-  const sessionTime = new Intl.DateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
+  const sessionTime = localeDateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
   const actionTotal = actions.reports + actions.sessionRequests + actions.complaints + pendingSessionChanges;
 
   return (
@@ -84,7 +90,10 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <LateSessionsAlert sessions={queues.lateUnstarted} minutes={TEACHER_LATE_REMINDER_MINUTES} timeZone={viewerZone} locale={locale} />
+      <UnattendedSessionsCard sessions={staff.unattended} timeZone={viewerZone} locale={locale} />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <TodayCard sessions={calendar.todaySessions} now={now} />
 
         <section className="z-card flex flex-col rounded-xl p-4 sm:p-6" aria-labelledby="dash-actions">
@@ -94,6 +103,7 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
           </div>
           <ul className="mt-2 -mx-2 flex flex-col">
             <ActionRow href="/supervisor/reports" icon="fact_check" label={tAdmin("actionReports")} count={actions.reports} tone="honor" />
+            {staff.reviewsOverdue > 0 ? <ActionRow href="/supervisor/reports" icon="schedule" label={tAdmin("reviewsOverdue")} count={staff.reviewsOverdue} tone="danger" /> : null}
             <ActionRow href="/supervisor/session-requests" icon="event" label={tAdmin("actionRequests")} count={actions.sessionRequests} tone="pending" />
             <ActionRow href="/admin/sessions" icon="edit_calendar" label={t("actionSessionChanges")} count={pendingSessionChanges} tone="pending" />
             <ActionRow href="/admin/complaints" icon="feedback" label={tAdmin("actionComplaints")} count={actions.complaints} tone="danger" />
@@ -121,6 +131,8 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
             {tAdmin("lateFlags", { late: flagCounts.lateReports, monthly: flagCounts.missingMonthly })}
           </p>
         </section>
+
+        <TrialQueueCard requests={queues.trialRequests} upcoming={queues.trialsUpcoming} needDecision={queues.trialsNeedDecision} />
       </div>
 
       <AnnouncementsWidget academyId={user.academyId} timeZone={viewerZone} />

@@ -4,9 +4,11 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { headers } from "next/headers";
 import { getLocale } from "next-intl/server";
 
 import { authOptions } from "./auth";
+import { authPagePath, REQUEST_PATH_HEADER } from "./auth/callback-url";
 import { isSessionVersionCurrent } from "./auth/session-version";
 import { prisma } from "./prisma";
 
@@ -51,11 +53,21 @@ export const getAuthSession = cache(async (): Promise<AuthUser | null> => {
   return user;
 });
 
+/**
+ * The page being opened, forwarded by the proxy. A cookie the proxy accepts can still be
+ * rejected here (revoked sessionVersion, deactivated user, or a password change the
+ * database requires but the cookie does not know yet); the reader must still come back
+ * to this page afterwards (WhatsApp links). `authPagePath` drops anything unsafe.
+ */
+async function requestedPath(): Promise<string | null> {
+  return (await headers()).get(REQUEST_PATH_HEADER);
+}
+
 export async function requireRole(role: AuthUser["role"]): Promise<AuthUser> {
   const user = await getAuthSession();
   const locale = await getLocale();
-  if (!user) redirect(`/${locale}/login`);
-  if (user.mustChangePassword) redirect(`/${locale}/change-password`);
+  if (!user) redirect(authPagePath(locale, "login", await requestedPath()));
+  if (user.mustChangePassword) redirect(authPagePath(locale, "change-password", await requestedPath()));
   if (user.role !== role) redirect(`/${locale}/${user.role.toLowerCase()}`);
   return user;
 }
@@ -63,8 +75,8 @@ export async function requireRole(role: AuthUser["role"]): Promise<AuthUser> {
 export async function requireRoles(roles: AuthUser["role"][]): Promise<AuthUser> {
   const user = await getAuthSession();
   const locale = await getLocale();
-  if (!user) redirect(`/${locale}/login`);
-  if (user.mustChangePassword) redirect(`/${locale}/change-password`);
+  if (!user) redirect(authPagePath(locale, "login", await requestedPath()));
+  if (user.mustChangePassword) redirect(authPagePath(locale, "change-password", await requestedPath()));
   if (!roles.includes(user.role)) redirect(`/${locale}/${user.role.toLowerCase()}`);
   return user;
 }

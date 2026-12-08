@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
  * S-03 / D3: the user picks their own IANA zone (stored as USER, never overwritten by
@@ -51,7 +52,7 @@ export default function TimeZoneForm({ current, source }: { current: string; sou
     }
   }, [mounted, current]);
   const clock = mounted
-    ? new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: zone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(tick * 30_000)
+    ? localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: zone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(tick * 30_000)
     : "";
 
   const groups = useMemo(() => groupZones(zones), [zones]);

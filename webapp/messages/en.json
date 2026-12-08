@@ -238,6 +238,14 @@
     "account": "Account"
   },
   "whatsappAdmin": {
+    "failuresTitle": "Messages that failed (last {days} days)",
+    "failuresHint": "Failed messages are not sent again automatically. Most failures are a missing or wrong phone number: correct it on the user's profile.",
+    "failuresEmpty": "No failed messages in the last {days} days.",
+    "failuresRecipient": "Recipient",
+    "failuresKind": "Message",
+    "failuresWhen": "Due",
+    "failuresError": "Reason",
+    "failuresNoPhone": "No phone number",
     "sessionsOffline": "No session is ready. Queued notifications are waiting.",
     "primarySession": "Primary session",
     "backupSession": "Backup session",
@@ -652,6 +660,9 @@
     "providerPaymob": "Paymob (EGP)"
   },
   "adminDash": {
+    "unattendedTitle": "Ended without anyone joining",
+    "unattendedHint": "Classes from the last 48 hours that nobody opened through the platform and nobody reported on. Check with the teacher, then record the outcome.",
+    "reviewsOverdue": "Reports waiting over 7 days",
     "eyebrow": "Operational command",
     "title": "Academy Operations Dashboard",
     "subtitle": "Track today's sessions, admissions intake, the report approval queue, and teaching staff status in real time.",
@@ -714,6 +725,24 @@
     "actionApplications": "New applications",
     "actionRequests": "Absence and outage requests",
     "actionComplaints": "Open complaints",
+    "lateTitle": "Classes the teacher has not joined",
+    "lateHint": "Started {minutes} or more minutes ago and the teacher has not opened the link. The teacher has had a WhatsApp reminder.",
+    "openSession": "Open session",
+    "trialsTitle": "Free trials",
+    "trialRequests": "Requests to schedule",
+    "trialsUpcoming": "Scheduled, not yet held",
+    "trialsNeedDecision": "Outcomes to decide",
+    "trialConversion": "{converted} of {completed} completed trials became paid students",
+    "todayRevenue": "Paid today",
+    "noPaymentsToday": "No payments yet today.",
+    "failedPayments": "Failed payments",
+    "followUpsTitle": "Follow-ups",
+    "payrollDue": "Teacher payroll owed",
+    "payrollDueTeachers": "{count, plural, one {1 teacher} other {# teachers}}",
+    "payrollNone": "No teacher payroll is owed.",
+    "lowCredit": "Packages with {count} sessions or fewer left",
+    "whatsappFailed": "WhatsApp failures (last 7 days)",
+    "academyStats": "{students} active students · {teachers} teachers · {packages} active packages",
     "lateFlags": "Late reports: {late} · missing monthly reports: {monthly}",
     "moneyTitle": "Paid in {month}",
     "paidCount": "{count, plural, one {# invoice} other {# invoices}}",
@@ -1432,7 +1461,55 @@
       "colStudents": "Students",
       "colType": "Type",
       "colStatus": "Status",
-      "calendarSubtitle": "Switch between week, month and table."
+      "calendarSubtitle": "Switch between week, month and table.",
+      "earnings": {
+        "title": "My earnings",
+        "balance": "Balance due to you",
+        "month": "Earned this month",
+        "monthHours": "{hours} payable hours",
+        "today": "Approved today",
+        "todayHours": "{hours} payable hours today",
+        "pending": "Awaiting approval",
+        "paid": "Paid to date",
+        "earned": "Earned to date",
+        "status": {
+          "DUE": "Payout due",
+          "AWAITING_APPROVAL": "Awaiting approval",
+          "SETTLED": "All paid",
+          "NONE": "No earnings yet"
+        },
+        "empty": "Your earnings appear here once your first session report is approved.",
+        "rateUnavailable": "Some submitted reports have no hourly rate yet, so they are not in the estimate. The academy will set it.",
+        "history": "Earnings and payment history"
+      },
+      "startsIn": "Starts in {hours, plural, =0 {{minutes} min} other {{hours} h {minutes} min}}",
+      "inProgress": "In progress now",
+      "todayTitle": "Today",
+      "todayEmpty": "No sessions today.",
+      "zoomTitle": "Sessions without a Zoom link",
+      "zoomHint": "The academy adds the link. If the class is soon, contact your supervisor."
+    },
+    "family": {
+      "latestHomework": "Latest homework",
+      "childrenTitle": "Your children",
+      "overviewTitle": "At a glance",
+      "nextClass": "Next class",
+      "noNext": "No class booked yet.",
+      "withTeacher": "with {name}",
+      "joinClass": "Join class",
+      "remaining": "{count, plural, =0 {No sessions left} one {1 session left} other {# sessions left}}",
+      "package": {
+        "ACTIVE": "Active package",
+        "ENDED": "Package ended",
+        "NONE": "No package yet"
+      },
+      "renewHint": "Renew to keep booking classes.",
+      "attendance": "Last 30 days: {attended} attended · {absent} absent",
+      "invoices": "{count, plural, =0 {No unpaid invoices} one {1 unpaid invoice} other {# unpaid invoices}}",
+      "objectivesTitle": "Learning objectives for next month",
+      "reports": "Reports",
+      "schedule": "Schedule",
+      "payInvoices": "Invoices"
     },
     "student": {
       "title": "Student dashboard",
@@ -1669,6 +1746,7 @@
     "errors": {
       "SESSION_NOT_FINISHED": "The session has not ended yet — the report opens after its scheduled end.",
       "SESSION_NOT_REPORTABLE": "A report cannot be written for a cancelled or missed session.",
+      "REPORT_WINDOW_CLOSED": "Session reports can be submitted up to 7 days after the session. Please contact the academy.",
       "ALREADY_SUBMITTED": "A report for this student in this session was already submitted and is awaiting review.",
       "REPORT_IMMUTABLE": "This report is approved and can no longer be changed.",
       "NOT_FOUND": "This session or student is not in your schedule.",
@@ -1701,6 +1779,8 @@
     "pending": "The teacher has not submitted this session's report yet."
   },
   "teacherMonthly": {
+    "windowHint": "New monthly reports are submitted from the 1st to the 7th of the following month.",
+    "windowClosed": "Submission for this month is closed. {count, plural, one {# report was} other {# reports were}} not submitted — contact the academy if one is still needed.",
     "title": "Monthly reports",
     "subtitle": "One monthly report per student you taught this month. Written in the student's language; visible to the family immediately — no approval gate.",
     "formTitle": "Monthly report",
@@ -3103,6 +3183,16 @@
     "manage": "Manage"
   },
   "account": {
+    "security": {
+      "title": "Signed-in devices",
+      "description": "Sign out of this account on every phone, tablet and computer, including this one. Use it if you signed in on a shared device or think someone else has your password.",
+      "action": "Sign out of all devices",
+      "confirm": "Sign out everywhere now? You will need your password to sign in again.",
+      "confirmAction": "Yes, sign out everywhere",
+      "cancel": "Cancel",
+      "pending": "Signing out…",
+      "failed": "Could not sign out other devices. Check your connection and try again."
+    },
     "profile": {
       "dateOfBirth": "Date of birth",
       "title": "Personal details",
@@ -3146,6 +3236,7 @@
       "SESSION_REMINDER": "A session starts soon",
       "SESSION_START": "A session is starting now",
       "DAILY_SCHEDULE": "Today's schedule was sent",
+      "TEACHER_REPORT_DIGEST": "Session reports are still missing",
       "SERIES_PAUSED": "A recurring schedule is paused",
       "REPORT_SUBMITTED": "A session report is ready",
       "REPORT_APPROVED": "A session report was approved",

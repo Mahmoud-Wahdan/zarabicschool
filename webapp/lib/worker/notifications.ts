@@ -31,12 +31,14 @@ import { monthKeyRangeUtc, previousMonthKey } from "../reports/month-key";
 import { resolveReportLanguage, type ReportLanguageCode } from "../reports/report-language";
 import { isSession1ReportsReady } from "../reports/session1-ready";
 import { buildDailyScheduleMessage, DAILY_SCHEDULE_KIND, planDailySchedules, withinDailyScheduleWindow } from "../notifications/daily-schedule";
+import { buildTeacherReportDigest, planTeacherReportDigests, TEACHER_REPORT_DIGEST_KIND } from "../notifications/report-digest";
 import { addWeeksInTimeZone } from "../schedules/recurrence";
 import { generateSeriesWeek, parseSeriesRule, SeriesRuleError, type SeriesForGeneration } from "../schedules/series";
 import { logEvent } from "../observability/logger";
 import {
   formatNotificationMessage,
 } from "../messaging/templates";
+import { localeDateTimeFormat } from "../schedules/display";
 const POLL_BATCH = 50;
 const EXTENSION_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
 // 24h scan window (owner decision 2026-10-14, Phase 5 review F-10): a worker outage no
@@ -79,7 +81,7 @@ function isLateStartKind(kind: string) {
 }
 
 function formatSessionTime(instant: Date, timeZone: string, language: "ar" | "en"): string {
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ar-EG", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(instant);
+  return localeDateTimeFormat(language === "en" ? "en-GB" : "ar-EG", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(instant);
 }
 
 function formatMonthLabel(monthKey: string, language: string): string {
@@ -111,6 +113,8 @@ type JobWithRelations = NotificationJob & {
     status: string;
     subject: { nameAr: string; nameEn: string };
     teacher?: { userId: string; user: { displayName: string } };
+    /** Roster, so a message can say who the class is with (a guardian sees only their children). */
+    students?: { student: { userId: string; guardian: { userId: string } | null; user: { displayName: string } } }[];
   } | null;
   report?: {
     language: string;
@@ -129,6 +133,37 @@ type JobWithRelations = NotificationJob & {
   /** ANNOUNCEMENT text, loaded from announcements at send time (never stored on the job). */
   announcement?: { title: string; body: string } | null;
 };
+
+/**
+ * "Who is this class with" lines, by recipient (owner, 2026-12-06): the teacher sees the
+ * students, a student sees the teacher, a guardian sees only their own children on the
+ * roster plus the teacher, and staff see both.
+ */
+function rosterLines(job: JobWithRelations, language: "ar" | "en"): string[] {
+  const role = job.recipientUser.role;
+  const rows = job.session?.students ?? [];
+  const separator = language === "en" ? ", " : "، ";
+  const teacherName = job.session?.teacher?.user.displayName;
+  const teacherLine = teacherName ? [`👨‍🏫 ${language === "en" ? "Teacher" : "المعلم"}: ${teacherName}`] : [];
+  const studentsLine = rows.length
+    ? [`👥 ${language === "en" ? "Students" : "الطلاب"}: ${rows.map((row) => row.student.user.displayName).join(separator)}`]
+    : [];
+  if (role === "TEACHER") return studentsLine;
+  if (role === "STUDENT") return teacherLine;
+  if (role === "GUARDIAN") {
+    const own = rows.filter((row) => row.student.guardian?.userId === job.recipientUser.id);
+    const childLine = own.length
+      ? [`👤 ${language === "en" ? "For" : "الطالب"}: ${own.map((row) => row.student.user.displayName).join(separator)}`]
+      : [];
+    return [...childLine, ...teacherLine];
+  }
+  return [...teacherLine, ...studentsLine];
+}
+
+function durationLine(session: { scheduledStart: Date; scheduledEnd: Date }, language: "ar" | "en"): string {
+  const minutes = Math.round((session.scheduledEnd.getTime() - session.scheduledStart.getTime()) / 60_000);
+  return language === "en" ? `⏱️ Duration: ${minutes} minutes` : `⏱️ المدة: ${minutes} دقيقة`;
+}
 
 // Exported for the late-report chain unit tests (message/time assertions).
 export function composeJobMessage(job: JobWithRelations, joinWindowMinutes = DEFAULT_JOIN_WINDOW_MINUTES): string {
@@ -206,9 +241,6 @@ if (job.kind === "TRIAL_SCHEDULED") {
     ) / 60_000,
   );
 
-  const teacherName =
-    job.session.teacher?.user.displayName;
-
   const isTeacher =
     job.recipientUser.role === "TEACHER";
 
@@ -224,9 +256,7 @@ if (job.kind === "TRIAL_SCHEDULED") {
       `📅 Date & time: ${time}`,
       `🌍 Time zone: ${timeZone}`,
       `⏱️ Duration: ${duration} minutes`,
-      ...(!isTeacher && teacherName
-        ? [`👨‍🏫 Teacher: ${teacherName}`]
-        : []),
+      ...rosterLines(job, "en"),
       "",
       isTeacher
         ? "Please prepare for your trial lesson."
@@ -249,9 +279,7 @@ if (job.kind === "TRIAL_SCHEDULED") {
     `📅 التاريخ والوقت: ${time}`,
     `🌍 المنطقة الزمنية: ${timeZone}`,
     `⏱️ المدة: ${duration} دقيقة`,
-    ...(!isTeacher && teacherName
-      ? [`👨‍🏫 المعلم: ${teacherName}`]
-      : []),
+    ...rosterLines(job, "ar"),
     "",
     isTeacher
       ? "يرجى الاستعداد للحصة التجريبية."
@@ -349,7 +377,7 @@ if (job.kind === "TRIAL_CONVERSION_INVITATION") {
     const subject = reportLanguage === "ar" ? job.report.session.subject.nameAr : job.report.session.subject.nameEn;
     const studentName = job.report.student.user.displayName;
     const timeZone = job.recipientUser.timezone || job.report.session.timezone;
-    const time = new Intl.DateTimeFormat(
+    const time = localeDateTimeFormat(
       reportLanguage === "ar" ? "ar-EG" : reportLanguage === "en" ? "en-GB" : reportLanguage,
       { timeZone, dateStyle: "medium", timeStyle: "short" },
     ).format(job.report.session.scheduledEnd);
@@ -416,15 +444,48 @@ if (job.kind === "TRIAL_CONVERSION_INVITATION") {
         : `تمت إزالة الطالب من حصة ${subject} بتاريخ ${time} (${timeZone}). عادت حصة الرصيد إلى الباقة.`;
     }
     if (job.kind === "TEACHER_LATE_START") {
-      return language === "en"
-        ? `Your session (${subject}) started at ${time} (${timeZone}) and the session link has not been opened yet. Please join now from the platform${joinUrl ? `: ${joinUrl}` : "."}`
-        : `بدأت حصتك (${subject}) في ${time} (${timeZone}) ولم يتم فتح رابط الحصة بعد. يرجى الدخول الآن من المنصة${joinUrl ? `: ${joinUrl}` : "."}`;
+      return (language === "en"
+        ? [
+            "⏰ *Your class has not started yet*",
+            "",
+            `📚 Subject: ${subject}`,
+            `🕒 Started at: ${time} (${timeZone})`,
+            ...rosterLines(job, language),
+            "",
+            "The session link has not been opened yet. Please join now.",
+            ...(joinUrl ? ["", "🔗 Join your class:", joinUrl] : []),
+          ]
+        : [
+            "⏰ *لم تبدأ حصتك بعد*",
+            "",
+            `📚 المادة: ${subject}`,
+            `🕒 موعد البدء: ${time} (${timeZone})`,
+            ...rosterLines(job, language),
+            "",
+            "لم يتم فتح رابط الحصة بعد. يرجى الدخول الآن.",
+            ...(joinUrl ? ["", "🔗 الدخول إلى الحصة:", joinUrl] : []),
+          ]).join("\n");
     }
     if (job.kind === "TEACHER_LATE_START_ADMIN") {
-      const teacherName = job.session.teacher?.user.displayName ?? "";
-      return language === "en"
-        ? `Teacher ${teacherName} has not opened the link of the ${subject} session that started at ${time} (${timeZone}).`
-        : `المعلم ${teacherName} لم يفتح رابط حصة ${subject} التي بدأت في ${time} (${timeZone}).`;
+      return (language === "en"
+        ? [
+            "⚠️ *Class not started*",
+            "",
+            `📚 Subject: ${subject}`,
+            `🕒 Started at: ${time} (${timeZone})`,
+            ...rosterLines(job, language),
+            "",
+            "The teacher has not opened the session link yet.",
+          ]
+        : [
+            "⚠️ *حصة لم تبدأ*",
+            "",
+            `📚 المادة: ${subject}`,
+            `🕒 موعد البدء: ${time} (${timeZone})`,
+            ...rosterLines(job, language),
+            "",
+            "لم يفتح المعلم رابط الحصة بعد.",
+          ]).join("\n");
     }
     if (language === "en") {
 if (job.kind === "SESSION_START") {
@@ -454,6 +515,8 @@ if (job.kind === "SESSION_START") {
   `📚 Subject: ${subject}`,
   `📅 Date & time: ${time}`,
   `🌍 Time zone: ${timeZone}`,
+  durationLine(job.session, language),
+  ...rosterLines(job, language),
   "",
   joinUrl
     ? "Your class is ready to join through the platform."
@@ -490,6 +553,8 @@ if (job.kind === "SESSION_START") {
   `📚 المادة: ${subject}`,
   `📅 التاريخ والوقت: ${time}`,
   `🌍 المنطقة الزمنية: ${timeZone}`,
+  durationLine(job.session, language),
+  ...rosterLines(job, language),
   "",
   joinUrl
     ? "يمكنك الدخول إلى الحصة من خلال المنصة."
@@ -748,6 +813,13 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
           status: true,
           subject: { select: { nameAr: true, nameEn: true } },
           teacher: { select: { userId: true, user: { select: { displayName: true } } } },
+          students: {
+            select: {
+              student: {
+                select: { userId: true, guardian: { select: { userId: true } }, user: { select: { displayName: true } } },
+              },
+            },
+          },
         },
       },
       ...(session1Ready
@@ -934,6 +1006,29 @@ const sessionEligible =
         continue;
       }
     }
+    // Consolidated report reminder (owner 2026-12-06): composed now, from live data.
+    let reportDigestText: string | null = null;
+    if (job.kind === TEACHER_REPORT_DIGEST_KIND) {
+      const localDate = (job.payload as { localDate?: unknown } | null)?.localDate;
+      const digest = typeof localDate === "string"
+        ? await buildTeacherReportDigest(job.recipientUser.id, job.academyId, localDate, now, (item, language) =>
+            platformUrl(`/${language}/teacher/sessions/${encodeURIComponent(item.sessionId)}/report?studentId=${encodeURIComponent(item.studentId)}`))
+        : { kind: "skip" as const, reason: "Report digest without a local date." };
+      if (digest.kind === "defer") {
+        // The day's final session moved later: wait for it (the claim's attempt is undone).
+        await prisma.notificationJob.update({
+          where: { id: job.id },
+          data: { status: "PENDING", scheduledFor: digest.until, attempts: job.attempts },
+          select: { id: true },
+        });
+        continue;
+      }
+      if (digest.kind === "skip") {
+        await prisma.notificationJob.update({ where: { id: job.id }, data: { status: "CANCELLED", lastError: digest.reason }, select: { id: true } });
+        continue;
+      }
+      reportDigestText = digest.text;
+    }
     let joinWindowMinutes = joinWindowByAcademy.get(job.academyId);
     if (joinWindowMinutes === undefined) {
       joinWindowMinutes = await getJoinWindowMinutes(job.academyId);
@@ -965,7 +1060,7 @@ const sessionEligible =
     // Never a raw Zoom link in WhatsApp, whatever built the text (an Admin message or an
     // announcement may contain one typed by hand): it becomes the platform join link.
     const message = replaceRawZoomLinks(
-      dailyScheduleText ?? composeJobMessage(
+      dailyScheduleText ?? reportDigestText ?? composeJobMessage(
   {
     ...job,
     monthlyReport,
@@ -1418,6 +1513,7 @@ export async function runWorkerTick(now = new Date(), academyId?: string, correl
     ["late start processing", () => processLateStartAlerts(now, academyId)],
     ["monthly report reminder processing", () => processMonthlyReportReminders(now, academyId)],
     ["daily teacher schedule planning", () => planDailySchedules(now, academyId)],
+    ["teacher report digest planning", () => planTeacherReportDigests(now, academyId)],
     // Automatic renewal (D56/D58): re-fetch due renewals, then grace and period-end cancel.
     ["automatic renewal", () => processRenewals(now, { academyId, correlationId })],
     ["monthly credit expiry", () => processMonthlyCreditExpiry(now, academyId, correlationId)],

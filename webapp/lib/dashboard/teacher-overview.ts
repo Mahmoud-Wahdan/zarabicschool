@@ -1,9 +1,11 @@
 import "server-only";
 
 import { prisma } from "../prisma";
+import { sessionReportWindowOpen } from "../reports/deadlines";
+import { validateZoomUrl } from "../validation/zoom-url";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** How far back a missing report is still listed on the home page (the sessions page lists all). */
+/** How far back a REJECTED report is listed on the home page (missing ones follow the 7-day window; the sessions page lists all). */
 const REPORT_LOOKBACK_DAYS = 30;
 
 const sessionSelect = {
@@ -34,6 +36,19 @@ export async function getTeacherNextSession(teacherId: string, now: Date) {
   });
 }
 
+/**
+ * The teacher's scheduled sessions in the next 7 days without a valid Zoom link. Only
+ * Admin/Supervisor can set links, so the teacher sees these as a heads-up.
+ */
+export async function getTeacherSessionsMissingZoom(teacherId: string, now: Date) {
+  const sessions = await prisma.session.findMany({
+    where: { teacherId, status: "SCHEDULED", scheduledStart: { gte: now, lt: new Date(now.getTime() + 7 * DAY_MS) } },
+    orderBy: { scheduledStart: "asc" },
+    select: { id: true, scheduledStart: true, zoomJoinUrl: true, subject: { select: { nameAr: true, nameEn: true } } },
+  });
+  return sessions.filter((session) => !validateZoomUrl(session.zoomJoinUrl).ok);
+}
+
 export type ReportToWrite = {
   sessionId: string;
   studentId: string;
@@ -44,7 +59,11 @@ export type ReportToWrite = {
   rejectionReason: string | null;
 };
 
-/** Ended sessions (not cancelled or missed) with no report for a roster student, or a rejected one. */
+/**
+ * Ended sessions (not cancelled or missed) with no report for a roster student, or a
+ * rejected one. A missing report is listed only while it can still be submitted (7-day
+ * window, owner 2026-12-06); a rejected one is listed for 30 days (it stays correctable from the sessions page).
+ */
 export async function getTeacherReportsToWrite(teacherId: string, now: Date): Promise<ReportToWrite[]> {
   const sessions = await prisma.session.findMany({
     where: {
@@ -67,6 +86,7 @@ export async function getTeacherReportsToWrite(teacherId: string, now: Date): Pr
     for (const row of session.students) {
       const report = byStudent.get(row.studentId);
       if (report && report.status !== "REJECTED") continue;
+      if (!report && !sessionReportWindowOpen(session.scheduledEnd, now)) continue;
       items.push({
         sessionId: session.id,
         studentId: row.studentId,

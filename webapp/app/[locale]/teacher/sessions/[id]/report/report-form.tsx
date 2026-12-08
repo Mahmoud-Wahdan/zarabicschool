@@ -22,6 +22,7 @@ const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "operat
 const KNOWN_ERROR_CODES = new Set([
   "SESSION_NOT_FINISHED",
   "SESSION_NOT_REPORTABLE",
+  "REPORT_WINDOW_CLOSED",
   "ALREADY_SUBMITTED",
   "REPORT_IMMUTABLE",
   "NOT_FOUND",

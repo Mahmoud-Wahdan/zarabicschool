@@ -135,10 +135,15 @@ for (const width of [390, 1440]) {
           }
           const row = staff.locator("li").filter({ has: staff.getByRole("heading", { name: childNames[index], exact: true }) });
           const scheduleButton = row.getByRole("button", { name: copy.trialManagementUI.schedule, exact: true });
-          const teacher = staff.getByLabel(copy.trialManagementUI.teacher, { exact: true });
-          const start = staff.getByLabel(copy.trialManagementUI.start, { exact: true });
-          const end = staff.getByLabel(copy.trialManagementUI.end, { exact: true });
-          const link = staff.getByLabel(copy.trialManagementUI.zoomLink, { exact: true });
+          // The schedule form's <label> elements wrap their controls (JSX drops the whitespace
+          // between), so each accessible name is "<label text><current value>", e.g.
+          // "TeacherSelect an approved teacher". Match the label text as a prefix; no label in
+          // either locale is a prefix of another.
+          const field = (text: string) => staff.getByLabel(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+          const teacher = field(copy.trialManagementUI.teacher);
+          const start = field(copy.trialManagementUI.start);
+          const end = field(copy.trialManagementUI.end);
+          const link = field(copy.trialManagementUI.zoomLink);
           await expect(async () => {
             if (!await teacher.isVisible()) await scheduleButton.click();
             await expect(teacher).toBeVisible({ timeout: 2000 });

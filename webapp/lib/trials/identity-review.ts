@@ -5,20 +5,25 @@ export type ApplicationIdentityReview = {
   reason: "PHONE_MATCH" | "EMAIL_MATCH" | "PHONE_EMAIL_CONFLICT" | null;
 };
 
+/**
+ * Flags a public application whose phone or email already belongs to an active account
+ * of the SAME role (DECISIONS: public trial identity resolution). Matches in other roles
+ * are legitimate, e.g. a teacher who is also a guardian (owner directive 2026-12-06 §7),
+ * and never require review. The review only flags; it never links or merges accounts.
+ */
 export async function resolveApplicationIdentityReview(
   tx: Prisma.TransactionClient,
-  input: { academyId: string; phone: string; email?: string | null ;  role: "GUARDIAN" | "STUDENT" | "TEACHER";
- },
+  input: { academyId: string; phone: string; email?: string | null; role: "GUARDIAN" | "STUDENT" | "TEACHER" },
 ): Promise<ApplicationIdentityReview> {
+  const scope = { academyId: input.academyId, role: input.role };
   const phoneMatches = await tx.user.findMany({
-    where: { academyId: input.academyId,  role: input.role,  email: {
-    equals: input.email,
-    mode: "insensitive", }, phone: input.phone, isActive: true },
+    where: { ...scope, phone: input.phone, isActive: true },
     select: { id: true },
   });
-  const emailMatches = input.email
+  const email = input.email?.trim().toLowerCase();
+  const emailMatches = email
     ? await tx.user.findMany({
-        where: { academyId: input.academyId, email: input.email.trim().toLowerCase(), isActive: true },
+        where: { ...scope, email: { equals: email, mode: "insensitive" }, isActive: true },
         select: { id: true },
       })
     : [];

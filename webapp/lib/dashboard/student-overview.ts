@@ -2,31 +2,11 @@ import "server-only";
 
 import { prisma } from "../prisma";
 
-
-const sessionSelect = {
-  id: true,
-  scheduledStart: true,
-  scheduledEnd: true,
-  status: true,
-  sessionType: true,
-  subject: { select: { nameAr: true, nameEn: true } },
-  teacher: { select: { user: { select: { displayName: true } } } },
-} as const;
-
 /**
- * Student home (owner, 2026-10-31): the next session with its join button, the
- * homework and notes of the latest submitted session report, and the week's sessions.
- * The student's own sessions and reports only; nothing about money or credit.
- */
-export async function getStudentNextSession(studentId: string, now: Date) {
-  return prisma.session.findFirst({
-    where: { status: "SCHEDULED", scheduledEnd: { gt: now }, students: { some: { studentId } } },
-    orderBy: { scheduledStart: "asc" },
-    select: sessionSelect,
-  });
-}
-
-/**
+ * Student home (owner, 2026-10-31): the homework and notes of the latest submitted session
+ * report. The next class, package and attendance moved to lib/dashboard/family-overview.ts
+ * (owner, 2026-12-06).
+ *
  * Submit-time visibility (CONTEXT §9, owner 2026-10-18): homework and notes are the
  * student's from the moment the teacher submits, in every status (REJECTED included).
  */

@@ -7,6 +7,7 @@ import { useRouter } from "../../../../i18n/navigation";
 import EmptyState from "../../../_components/ui/empty-state";
 import Icon from "../../../_components/ui/icon";
 import StatusBadge from "../../../_components/ui/status-badge";
+import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
 type Session = {
   id: string;
@@ -66,7 +67,7 @@ export default function EnrollmentsPanel({
   const latestRequest = useRef(0);
 
   const dateTime = useMemo(
-    () => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
+    () => localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
     [locale, timeZone],
   );
   const nowMs = new Date(now).getTime();

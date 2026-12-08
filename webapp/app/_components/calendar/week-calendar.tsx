@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "../../../i18n/navigation";
 import type { CalendarSession } from "../../../lib/calendar/data";
 import { buildWeek, shiftWeek, teacherEntryLabel } from "../../../lib/calendar/week";
-import { formatDateTime } from "../../../lib/schedules/display";
+import { formatDateTime, formatTime } from "../../../lib/schedules/display";
 
 /**
  * View-only weekly calendar (S-10; D13, D27, D30). Seven columns from Saturday on
@@ -64,7 +64,7 @@ export default async function WeekCalendar({
                   return (
                     <li key={entry.id} className={`rounded-lg bg-surface-container-low p-2 text-label-sm ${cancelled ? "text-on-surface-variant" : ""}`}>
                       <p className="font-bold tabular-nums" dir="ltr">
-                        <time dateTime={entry.scheduledStart.toISOString()}>{entry.startTime}</time>–<time dateTime={entry.scheduledEnd.toISOString()}>{entry.endTime}</time>
+                        <time dateTime={entry.scheduledStart.toISOString()}>{formatTime(entry.scheduledStart, timeZone, locale)}</time>–<time dateTime={entry.scheduledEnd.toISOString()}>{formatTime(entry.scheduledEnd, timeZone, locale)}</time>
                       </p>
                       <p className={`font-semibold text-primary ${cancelled ? "line-through" : ""}`}>{subject(entry)}</p>
                       {role === "TEACHER" ? (
