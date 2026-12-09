@@ -9,8 +9,9 @@ import { resolveReportLanguage } from "../../../../../../lib/reports/report-lang
 import { isSession1ReportsReady } from "../../../../../../lib/reports/session1-ready";
 import { Link } from "../../../../../../i18n/navigation";
 import ReportForm from "./report-form";
-import { sessionReportWindowOpen } from "../../../../../../lib/reports/deadlines";
-import { localeDateTimeFormat } from "../../../../../../lib/schedules/display";
+import { reportSubmissionOpen } from "../../../../../../lib/reports/reopening";
+import { ReopeningRequestForm } from "../../../../../_components/sessions/session-lifecycle-actions";
+import { formatSessionDateTime, localeDateTimeFormat } from "../../../../../../lib/schedules/display";
 
 export default async function TeacherReportPage({
   params,
@@ -34,6 +35,7 @@ export default async function TeacherReportPage({
     select: {
       id: true,
       status: true,
+      missedSource: true,
       scheduledEnd: true,
       sessionType: true,
       subject: { select: { nameAr: true, nameEn: true } },
@@ -56,7 +58,8 @@ export default async function TeacherReportPage({
   const subjectName = locale === "en" ? session.subject.nameEn : session.subject.nameAr;
   const ended = new Date() >= session.scheduledEnd;
 
-  if (session.status === "CANCELLED" || session.status === "MISSED") {
+  // An automatic MISSED (Batch 5 Q3) stays reportable: submitting reconciles it on the server.
+  if (session.status === "CANCELLED" || (session.status === "MISSED" && session.missedSource !== "AUTO")) {
     return (
       <DashboardShell role={user.role} userName={user.displayName}>
         <h1 className="text-headline-md font-bold text-primary">{t("title")}</h1>
@@ -145,14 +148,25 @@ export default async function TeacherReportPage({
         notes: true,
         operationalEvents: true,
         rejectionReason: true,
+        reopenReason: true,
+        reopenDeadline: true,
         ...(session1Ready ? { language: true } : {}),
         attachments: { orderBy: { createdAt: "asc" as const }, select: { id: true, originalName: true, mimeType: true, sizeBytes: true } },
       },
     }),
     getClassRemarkOptions(user.academyId),
   ]);
-  // 7-day first-submission window (owner 2026-12-06): say so before the teacher writes.
-  const windowClosed = !existing && !sessionReportWindowOpen(session.scheduledEnd, new Date());
+  // 7-day first-submission window (owner 2026-12-06), or a staff-approved reopening (Batch 5 A8): say so
+  // before the teacher writes, and let the teacher ask for a reopening when it has closed.
+  const windowClosed = !existing && !(await reportSubmissionOpen(prisma, { sessionId: session.id, studentId: activeStudentId, scheduledEnd: session.scheduledEnd, now: new Date() }));
+  const latestReopening = windowClosed
+    ? await prisma.sessionReportReopening.findFirst({
+        where: { sessionId: session.id, studentId: activeStudentId },
+        orderBy: { createdAt: "desc" },
+        select: { status: true, decisionReason: true },
+      })
+    : null;
+  const tLifecycle = await getTranslations("sessionLifecycle");
 
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
@@ -165,9 +179,21 @@ export default async function TeacherReportPage({
         {rosterEntry.trialSession ? ` · ${tTrial("teacherSession")}` : ""}
       </p>
       {windowClosed ? (
-        <p role="status" className="mt-4 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-md text-on-surface">
-          {t("errors.REPORT_WINDOW_CLOSED")}
-        </p>
+        <div className="mt-4 flex flex-col gap-3">
+          <p role="status" className="rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-md text-on-surface">
+            {t("errors.REPORT_WINDOW_CLOSED")}
+          </p>
+          {latestReopening?.status === "PENDING" ? (
+            <p className="text-body-md text-on-surface">{tLifecycle("reopening.teacherPending")}</p>
+          ) : (
+            <>
+              {latestReopening?.status === "REJECTED" ? (
+                <p className="text-body-sm text-on-surface-variant">{tLifecycle("reopening.teacherDeclined", { reason: latestReopening.decisionReason ?? "" })}</p>
+              ) : null}
+              <ReopeningRequestForm sessionId={session.id} studentId={activeStudentId} locale={locale} />
+            </>
+          )}
+        </div>
       ) : <ReportForm
         sessionId={session.id}
         studentId={activeStudentId}
@@ -185,6 +211,8 @@ export default async function TeacherReportPage({
                 notes: existing.notes ?? "",
                 operationalEvents: existing.operationalEvents === null ? "" : JSON.stringify(existing.operationalEvents, null, 2),
                 rejectionReason: existing.rejectionReason,
+                reopenReason: existing.reopenReason,
+                reopenDeadline: existing.reopenDeadline ? formatSessionDateTime(existing.reopenDeadline, user.timezone, locale) : null,
                 ...(session1Ready ? { language: resolveReportLanguage(existing.language) } : {}),
               }
             : null

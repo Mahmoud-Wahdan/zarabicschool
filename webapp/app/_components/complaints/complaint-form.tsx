@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useApiError } from "../ui/use-api-error";
 
 type SessionOption = { id: string; label: string };
 type Party = { userId: string; role: "TEACHER" | "STUDENT" | "GUARDIAN"; displayName: string };
@@ -27,6 +28,7 @@ export default function ComplaintForm({
   initialParties?: Party[];
   initialOtherParticipant?: boolean;
 }) {
+  const apiError = useApiError();
   const t = useTranslations("complaintForm");
   const [sessionId, setSessionId] = useState(initialSessionId ?? "");
   const [parties, setParties] = useState<Party[]>(initialParties);
@@ -51,7 +53,7 @@ export default function ComplaintForm({
       if (response.ok) {
         setParties(payload.data?.parties ?? []);
         setOtherParticipant(payload.data?.otherParticipant === true);
-      } else setMessage(payload.error?.message ?? t("error"));
+      } else setMessage(apiError(payload, t("error")));
     } catch {
       setMessage(t("error"));
     }
@@ -68,7 +70,7 @@ export default function ComplaintForm({
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("error"));
+        setMessage(apiError(payload, t("error")));
         return;
       }
       setSent(true);

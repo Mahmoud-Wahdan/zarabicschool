@@ -2,7 +2,7 @@
  * Announcement settings (owner, 2026-10-26). Named constants so the owner can change
  * them in one place.
  *
- * WhatsApp is sent through the unofficial OpenWA — bursts raise the ban risk
+ * WhatsApp is sent through the unofficial WAHA gateway — bursts raise the ban risk
  * (CONTEXT §8), so announcement sends are throttled HARD:
  *  - at least SPACING + random JITTER between two announcement messages — each job
  *    gets its own staggered eligible time when it is queued (review #3, 2026-10-27:

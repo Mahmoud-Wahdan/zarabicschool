@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { cancelAutoRenewal } from "../../../../../../lib/billing/renewal";
 import { billingSubscriptionScope } from "../../../../../../lib/billing/renewal-access";
+import { requireSensitiveStepUp } from "../../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../../lib/dal";
 import { requireStudentFinanceAccess } from "../../../../../../lib/guards/student-finance";
 import { PaymentProviderError } from "../../../../../../lib/payments/types";
@@ -20,6 +21,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (originError) return originError;
   const { user, error } = await requireApiRoles(["ADMIN", "GUARDIAN", "STUDENT"]);
   if (error) return error;
+  // Batch 5 D2: subscription cancellation needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
   if (user.role === "STUDENT") {

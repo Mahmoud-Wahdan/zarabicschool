@@ -9,6 +9,8 @@ import { getTeacherEarningsSummary } from "../../../../lib/payroll/teacher-summa
 import { formatMoney } from "../../../../lib/payments/format";
 import { formatSessionDateTime, localeDateTimeFormat } from "../../../../lib/schedules/display";
 import PageHeader from "../../../_components/ui/page-header";
+import { InquiryList, OpenInquiryButton, type InquiryView } from "../../../_components/payroll/earnings-inquiries";
+import { listEarningsInquiries } from "../../../../lib/payroll/inquiries";
 
 export async function generateMetadata() {
   const t = await getTranslations("payroll");
@@ -55,6 +57,15 @@ export default async function TeacherPayrollPage() {
         getTeacherEarningsSummary(user.academyId, teacher.id, new Date(), user.timezone || "Africa/Cairo"),
       ])
     : [[], null];
+  // Batch 5 B5-23 (Q15): the teacher's own earnings inquiries with their history.
+  const inquiryRows = teacher ? await listEarningsInquiries({ academyId: user.academyId, teacherId: teacher.id }) : [];
+  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" });
+  const inquiries: InquiryView[] = inquiryRows.map((row) => ({
+    id: row.id,
+    status: row.status as InquiryView["status"],
+    entryLabel: `${t(`entryType.${row.payrollLedger.entryType}`)} · ${inquiryTime.format(row.payrollLedger.createdAt)}`,
+    events: row.events.map((event) => ({ id: event.id, eventType: event.eventType, actorRole: event.actorRole, message: event.message, at: inquiryTime.format(event.createdAt) })),
+  }));
   const currencies = summary?.currencies ?? [];
   const pendingWithoutRate = summary?.pendingWithoutRate ?? 0;
 
@@ -102,6 +113,7 @@ export default async function TeacherPayrollPage() {
                   <th className="px-3 py-2 text-start">{t("colMinutes")}</th>
                   <th className="px-3 py-2 text-start">{t("colReason")}</th>
                   <th className="px-3 py-2 text-start">{t("colCreated")}</th>
+                  <th className="px-3 py-2 text-start"><span className="sr-only">{t("colInquiry")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -120,6 +132,7 @@ export default async function TeacherPayrollPage() {
                     <td className="px-3 py-3">{entry.minutesCredited ?? "—"}</td>
                     <td className="px-3 py-3 text-on-surface-variant">{entry.reason ?? "—"}</td>
                     <td className="px-3 py-3 text-on-surface-variant">{entry.createdById ? t("adminTitle") : t("system")}</td>
+                    <td className="px-3 py-3"><OpenInquiryButton payrollLedgerId={entry.id} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -127,6 +140,10 @@ export default async function TeacherPayrollPage() {
           </div>
         )}
       </section>
+
+      <div className="mt-6">
+        <InquiryList inquiries={inquiries} viewer="TEACHER" />
+      </div>
     </DashboardShell>
   );
 }

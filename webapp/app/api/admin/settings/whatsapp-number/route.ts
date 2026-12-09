@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../lib/dal";
 import { getWhatsAppContactNumber, WHATSAPP_CONTACT_SETTING_KEY } from "../../../../../lib/messaging/contact-number";
 import { toInternationalDigits } from "../../../../../lib/messaging/phone";
@@ -30,6 +31,9 @@ export async function PUT(request: Request) {
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: academy WhatsApp number needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user);
+  if (stepUp) return stepUp;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return errorResponse(400, "VALIDATION_ERROR", "Invalid phone number.", parsed.error.flatten().fieldErrors);

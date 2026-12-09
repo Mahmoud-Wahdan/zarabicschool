@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Prisma } from "../../generated/prisma/client";
+import { refreshLowCreditState } from "../credits/low-credit";
 
 import { getRenewalGraceDays } from "../config/renewal-grace";
 import { writePaymentAudit } from "../payments/audit";
@@ -166,6 +167,8 @@ async function bookRenewal(billingSubscriptionId: string, charge: Charge): Promi
       await tx.subscriptionLedger.create({
         data: { academyId: sub.academyId, subscriptionId: pkg.id, invoiceId: invoice.id, entryType: "INITIAL_PURCHASE", sessionsDelta: sub.plan.sessionsPerMonth },
       });
+      // Batch 5 B5-09: the renewal's lessons can end a low-credit episode (re-arm).
+      await refreshLowCreditState(tx, sub.academyId, pkg.studentId, chargedAt);
       await tx.billingSubscription.update({
         where: { id: sub.id },
         data: { currentPeriodStart: period.start, currentPeriodEnd: period.end, status: "ACTIVE", graceEndsAt: null },

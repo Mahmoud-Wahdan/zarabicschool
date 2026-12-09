@@ -44,7 +44,8 @@ export default async function AdminApplicationsPage({
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ status?: string; type?: string; page?: string }>;
 }) {
-  const user = await requireRoles(["ADMIN"]);
+  // Batch 5 B5-15 (Q11): Supervisors review applications too.
+  const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
   const { locale } = await params;
   const { status: statusParam, type: typeParam, page: pageParam } = await searchParams;
   const t = await getTranslations({ locale, namespace: "adminApplications" });

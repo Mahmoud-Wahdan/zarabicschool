@@ -7,7 +7,7 @@ import { prisma } from "../lib/prisma";
 jest.mock("../lib/messaging/provider", () => ({ getMessagingProvider: jest.fn() }));
 jest.mock("../lib/messaging/readiness", () => ({ isWhatsAppDeliveryReady: async () => true }));
 jest.mock("../lib/reports/session1-ready", () => ({ isSession1ReportsReady: async () => true }));
-jest.mock("../lib/prisma", () => ({ prisma: { notificationJob: {
+jest.mock("../lib/prisma", () => ({ prisma: { academySetting: { findUnique: jest.fn().mockResolvedValue(null) }, notificationJob: {
   count: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn(),
 } } }));
 
@@ -67,7 +67,6 @@ expect(sendText).toHaveBeenCalledWith(
     idempotencyKey: "notification-job:job",
   },
 );
-composeAccountSecurityNotice("en", url, { action: "ACCOUNT_UPDATED", changedFields: ["phone"] }), { idempotencyKey: "notification-job:job" };
   const write = jest.mocked(prisma.notificationJob.update).mock.calls.at(-1);
   expect(write?.[0].data.status).toBe("FAILED");
   expect(JSON.stringify(write)).not.toContain("+201111111111");

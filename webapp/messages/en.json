@@ -233,7 +233,8 @@
       "performance": "Teacher Performance",
       "indicators": "My Indicators",
       "scheduleBoard": "Teacher Schedule Board",
-      "analytics": "Analytics"
+      "analytics": "Analytics",
+      "academySettings": "Academy settings"
     },
     "account": "Account"
   },
@@ -246,19 +247,50 @@
     "failuresWhen": "Due",
     "failuresError": "Reason",
     "failuresNoPhone": "No phone number",
-    "sessionsOffline": "No session is ready. Queued notifications are waiting.",
-    "primarySession": "Primary session",
-    "backupSession": "Backup session",
+    "sessionsOffline": "The session is not ready. Queued notifications are waiting, not lost.",
+    "primarySession": "Session",
     "title": "WhatsApp",
     "eyebrow": "Messaging",
-    "subtitle": "OpenWA gateway health, the site contact number and individual messages.",
+    "subtitle": "WhatsApp gateway status, the site contact number and individual messages.",
     "migrationPending": "Apply migration 20261026000000 to enable individual messages and delivery tracking.",
-    "healthTitle": "Gateway health",
+    "healthTitle": "Gateway status",
     "healthCheck": "Check now",
-    "healthNotConfigured": "OpenWA is not configured on the server.",
-    "healthLive": "Liveness",
-    "healthReady": "Readiness",
+    "healthNotConfigured": "The WhatsApp gateway is not configured on the server.",
     "healthUnreachable": "Unreachable",
+    "gatewayLabel": "Gateway",
+    "lastWorking": "Last working connection",
+    "outageSince": "Outage since",
+    "recoveredAt": "Last recovery",
+    "restarts": "Automatic restarts (last hour)",
+    "restartsValue": "{count} of {max}",
+    "workerCheck": "Last worker check",
+    "never": "Never",
+    "stateUnknown": "No status recorded yet. The worker records it on its next check.",
+    "manualAction": "Manual action needed: fix the session in the WAHA dashboard. Automatic restarts have stopped.",
+    "workerStale": "The notification worker has not checked in for more than 5 minutes.",
+    "restrictedTitle": "Sending paused",
+    "restrictedHint": "WhatsApp reported an account restriction ({at}). Queued notifications are held. Resume only after the account is cleared.",
+    "resume": "Resume sending",
+    "resumed": "Sending resumed. Held notifications go out on the next worker check.",
+    "statusWords": {
+      "WORKING": "Connected",
+      "STARTING": "Starting",
+      "FAILED": "Failed",
+      "STOPPED": "Stopped",
+      "SCAN_QR_CODE": "QR scan needed",
+      "PASSKEY_REQUIRED": "Passkey needed",
+      "PASSKEY_CONFIRMATION_REQUIRED": "Passkey confirmation needed",
+      "UNREACHABLE": "Unreachable",
+      "MISSING": "Session missing",
+      "UNAUTHORIZED": "API key rejected",
+      "NOT_CONFIGURED": "Not configured"
+    },
+    "bannerTitle": "WhatsApp notifications need attention",
+    "bannerDown": "The WhatsApp session has been down since {since}. Notifications are held, not lost.",
+    "bannerManual": "The gateway needs manual action.",
+    "bannerRestricted": "Sending is paused after an account restriction.",
+    "bannerWorkerStale": "The notification worker has not checked in recently.",
+    "bannerOpen": "Open WhatsApp",
     "contactTitle": "Site contact number",
     "contactHint": "Shown as a WhatsApp link in the footer and on the landing page. Local Egyptian numbers or international numbers with + / 00.",
     "contactSave": "Save number",
@@ -457,7 +489,8 @@
       "SUBMITTED": "Report awaiting review",
       "REJECTED": "Report returned for fixes",
       "APPROVED": "Report approved",
-      "ARCHIVED": "Report archived"
+      "ARCHIVED": "Report archived",
+      "REOPENED": "Report reopened for correction"
     }
   },
   "guardianReports": {
@@ -753,7 +786,23 @@
     "weekSubtitle": "Today and the next 6 days, in your time zone.",
     "colDay": "Day",
     "weekEmpty": "No sessions this week.",
-    "calendarSubtitle": "Switch between week, month and table."
+    "calendarSubtitle": "Switch between week, month and table.",
+    "makeupsTitle": "Makeups to arrange",
+    "makeupsExpired": "{count} past the window",
+    "makeupsHint": "Absences that still need a makeup. Nothing is deducted, cancelled or paid automatically, even after the window ends; decide on the session page.",
+    "makeupsUntil": "Until {date}",
+    "reopeningsTitle": "Late report requests",
+    "reviewRequest": "Review request",
+    "expiredReportsTitle": "Reports past the 7-day window",
+    "expiredReportsHint": "No report and no reopening request. Teacher pay stays pending. Confirm attendance on the session page if the lesson took place, or wait for the teacher's request.",
+    "attendanceConfirmed": "Attendance confirmed",
+    "payItemsTitle": "Pay decisions for the Admin",
+    "payItemsHint": "Nothing was paid or deducted automatically for these.",
+    "openPayroll": "Open payroll",
+    "payItems": {
+      "GROUP_PARTIAL_ATTENDANCE": "Partly attended group session: set the teacher's compensation",
+      "PAYROLL_RECONCILIATION_REQUIRED": "Attendance correction: reconcile teacher pay"
+    }
   },
   "supervisorDash": {
     "zoomAlerts": "Classes needing a Zoom link in the next 24 hours",
@@ -1487,7 +1536,8 @@
       "todayTitle": "Today",
       "todayEmpty": "No sessions today.",
       "zoomTitle": "Sessions without a Zoom link",
-      "zoomHint": "The academy adds the link. If the class is soon, contact your supervisor."
+      "zoomHint": "The academy adds the link. If the class is soon, contact your supervisor.",
+      "reportReopened": "Reopened for correction"
     },
     "family": {
       "latestHomework": "Latest homework",
@@ -1509,7 +1559,9 @@
       "objectivesTitle": "Learning objectives for next month",
       "reports": "Reports",
       "schedule": "Schedule",
-      "payInvoices": "Invoices"
+      "payInvoices": "Invoices",
+      "makeupsHeld": "{count, plural, one {# lesson held for a makeup} other {# lessons held for makeups}}",
+      "makeupBooked": "Makeup booked"
     },
     "student": {
       "title": "Student dashboard",
@@ -1749,7 +1801,8 @@
       "approved": "Approved",
       "editRejected": "Edit report",
       "rejectionReason": "Rejection reason: {reason}",
-      "availableAfter": "Available after the session ends ({time})"
+      "availableAfter": "Available after the session ends ({time})",
+      "editReopened": "Correct report"
     },
     "errors": {
       "SESSION_NOT_FINISHED": "The session has not ended yet — the report opens after its scheduled end.",
@@ -1773,8 +1826,11 @@
         "notes": "Notes are longer than allowed (5000 characters).",
         "operationalEvents": "Operational events must be valid JSON.",
         "language": "Invalid report language."
-      }
-    }
+      },
+      "REOPEN_EXPIRED": "The correction period for this reopened report has ended. Contact the academy."
+    },
+    "reopenedBanner": "The academy reopened this approved report for correction. Edit it and submit again.",
+    "reopenedUntil": "You can correct it until {date}."
   },
   "studentReport": {
     "title": "Session report",
@@ -2039,6 +2095,20 @@
     "errors": {
       "generic": "Something went wrong. Try again.",
       "alreadyProcessed": "This application has already been processed."
+    },
+    "recommendation": {
+      "title": "Recommendation",
+      "hint": "Your recommendation goes to the Admin, who decides hiring and pay.",
+      "note": "Note for the Admin",
+      "save": "Save recommendation",
+      "saved": "Recommendation saved.",
+      "error": "Could not save the recommendation.",
+      "none": "No recommendation yet.",
+      "recorded": "{value} — {name}, {date}",
+      "options": {
+        "HIRE": "Recommend hiring",
+        "DO_NOT_HIRE": "Do not recommend"
+      }
     }
   },
   "notFound": {
@@ -2190,12 +2260,17 @@
       "reschedule": "Reschedule",
       "cancel": "Cancel",
       "editLink": "Edit Zoom link",
-      "applySeriesLink": "Apply link to upcoming"
+      "applySeriesLink": "Apply link to upcoming",
+      "details": "Session details"
     },
     "reschedule": {
       "newStart": "New start",
       "newEnd": "New end",
-      "save": "Save new time"
+      "save": "Save new time",
+      "windowHint": "Can move up to {date} ({timeZone}): one calendar month from the original date {original}.",
+      "overrideLabel": "Override reason (Admin, only needed past the window)",
+      "windowExceeded": "This new start is past the reschedule window ({date}). Only an Admin can override it.",
+      "overrideRequired": "This new start is past the reschedule window ({date}). Enter an override reason to continue."
     },
     "editLink": {
       "title": "Session Zoom links",
@@ -2235,6 +2310,14 @@
       "invalidTime": "Please choose a valid start and end time."
     },
     "cancelReason": "Cancelled by operations",
+    "academyTimeZone": {
+      "title": "Academy time zone",
+      "hint": "The reschedule window (one calendar month from a session's original date) is counted in this zone.",
+      "label": "Time zone",
+      "save": "Save",
+      "saved": "Saved: {timeZone}.",
+      "error": "Could not save. Try again."
+    },
     "joinWindow": {
       "title": "Join window",
       "hint": "How many minutes before the start the join link opens for teachers, students and guardians ({min}–{max}). The WhatsApp reminder is always sent two hours before the start; it includes the platform link only if joining is already open.",
@@ -2568,7 +2651,8 @@
       "SUBMITTED": "Awaiting approval",
       "REJECTED": "Returned for revision",
       "ARCHIVED": "Archived",
-      "MISSED": "Missed"
+      "MISSED": "Missed",
+      "REOPENED": "Reopened for correction"
     },
     "sources": {
       "AUTOMATIC_NEW_STUDENT": "Automatic student entitlement",
@@ -2592,7 +2676,9 @@
     "assignmentOverrideRequired": "This student has no active assignment to the selected teacher and subject. Enter a reason to continue.",
     "requestFailed": "Unable to complete the request. Please try again.",
     "errors": {
-      "TEACHER_TIME_CONFLICT": "The teacher has another class at this time. Choose another time or teacher."
+      "TEACHER_TIME_CONFLICT": "The teacher has another class at this time. Choose another time or teacher.",
+      "RESCHEDULE_WINDOW_EXCEEDED": "This new time is past the reschedule window (last day {date}, {timeZone}). Only an Admin can override it.",
+      "RESCHEDULE_OVERRIDE_REASON_REQUIRED": "This new time is past the reschedule window (last day {date}, {timeZone}). Enter an override reason below to continue."
     },
     "timeZone": "Times use {zone}.",
     "selectTeacher": "Select an approved teacher",
@@ -2653,7 +2739,8 @@
       "NO_SHOW_CLOSED": "No-show opportunity closed",
       "ADDITIONAL_OPPORTUNITY_GRANTED": "Additional opportunity granted",
       "CONVERSION_CONFIRMED": "Subscription conversion confirmed"
-    }
+    },
+    "rescheduleOverrideReason": "Reason for going past the reschedule window (Admin)"
   },
   "paymentReturn": {
     "title": "Payment status",
@@ -2769,7 +2856,12 @@
     "termsConsentPrefix": "I agree to the",
     "termsLink": "Terms & Conditions",
     "termsConsentAnd": "and",
-    "refundLink": "Refund & Cancellation Policy"
+    "refundLink": "Refund & Cancellation Policy",
+    "paymentLink": {
+      "expired": "This payment link has expired (links are valid for 7 days). Ask the academy for a new link, or pay an open invoice below.",
+      "replaced": "This payment link was replaced by a newer one. Use the latest link, or pay an open invoice below.",
+      "settled": "The invoice from this link is already paid or closed. There is nothing to pay from this link."
+    }
   },
   "payroll": {
     "teacherTitle": "My payroll",
@@ -2867,7 +2959,10 @@
       "UNCATEGORIZED": "Earlier entry (no category)"
     },
     "adjustmentsLedgerTitle": "Deductions and bonuses",
-    "currencyLabel": "Currency"
+    "currencyLabel": "Currency",
+    "colInquiry": "Inquiry",
+    "actionFailed": "The change could not be saved. Try again.",
+    "networkError": "No connection. Check your internet and try again; the same entry is safe to retry."
   },
   "studentReports": {
     "title": "Session reports",
@@ -3571,5 +3666,450 @@
         }
       ]
     }
+  },
+  "sessionLifecycle": {
+    "sessionControls": "Attendance and makeup window",
+    "windowLine": "Reschedule and makeup window: until {date} ({timeZone}), counted from the original date.",
+    "reason": "Reason (kept in the session history)",
+    "save": "Save",
+    "cancel": "Cancel",
+    "state": {
+      "SCHEDULED": "Scheduled",
+      "CANCELLED": "Cancelled",
+      "COMPLETED": "Completed",
+      "STUDENT_ABSENT": "Student absent",
+      "TEACHER_ABSENT": "Teacher absent",
+      "BOTH_ABSENT": "Both absent",
+      "MISSED": "Missed",
+      "MAKEUP_REQUIRED": "Makeup required",
+      "MAKEUP_SCHEDULED": "Makeup scheduled",
+      "MAKEUP_EXPIRED": "Makeup window expired",
+      "AWAITING_REPORT": "Awaiting report",
+      "REPORT_EXPIRED": "Report expired",
+      "REOPEN_REQUESTED": "Reopening requested",
+      "REPORT_REOPENED": "Report reopened",
+      "PENDING_APPROVAL": "Pending approval",
+      "REPORT_REJECTED": "Report sent back",
+      "PENDING_SETTLEMENT": "Pay pending",
+      "CREDITED": "Pay credited"
+    },
+    "teacher": {
+      "open": "Record teacher attendance",
+      "title": "Teacher attendance",
+      "status": {
+        "PRESENT": "Teacher present",
+        "ABSENT": "Teacher absent"
+      },
+      "absentEffect": "The session becomes missed. Students keep their lessons for a makeup, and the teacher is not paid for it.",
+      "presentEffect": "Records the teacher as present. A session missed only because of the teacher's absence opens again for reports.",
+      "done": "Teacher attendance saved."
+    },
+    "correction": {
+      "open": {
+        "STUDENT_ABSENT": "Correct to absent",
+        "ATTENDED": "Correct to present"
+      },
+      "title": {
+        "STUDENT_ABSENT": "Correct this student to absent",
+        "ATTENDED": "Correct this student to present"
+      },
+      "effect": {
+        "STUDENT_ABSENT": "The student gets this lesson back and can have a makeup. Teacher pay that is no longer due goes to the Admin for review; nothing is taken back automatically.",
+        "ATTENDED": "One lesson is deducted from the student's package. Teacher pay that becomes due is added to the next payroll."
+      },
+      "confirm": "Save correction",
+      "done": "Attendance corrected."
+    },
+    "makeup": {
+      "open": "Book makeup",
+      "title": "Book a makeup for this student",
+      "window": "The makeup must start by {date} ({timeZone}). Booking another attempt never extends this date.",
+      "teacher": "Teacher",
+      "start": "Start ({zone})",
+      "duration": "Duration (minutes)",
+      "zoom": "Zoom link",
+      "overrideReason": "Reason for going past the window (Admin)",
+      "packageApproval": "Approval reason: use the held lesson although its package has expired",
+      "book": "Book makeup",
+      "done": "Makeup booked."
+    },
+    "reopening": {
+      "pendingLine": "The teacher asked to submit this report late: “{reason}”",
+      "openLine": "Reopened: the teacher can submit until {date}.",
+      "approve": "Approve 7 more days",
+      "decline": "Decline",
+      "declineReason": "Reason for declining (sent to the teacher)",
+      "approved": "Reopened for 7 days.",
+      "declined": "Request declined.",
+      "requestTitle": "Ask to submit this report late",
+      "requestHint": "The Admin or Supervisor reviews your request. If approved, you have 7 more days.",
+      "request": "Send request",
+      "requested": "Request sent. You will be notified of the decision.",
+      "teacherPending": "Your request to submit this report late is waiting for review.",
+      "teacherDeclined": "Your last request was declined: {reason}"
+    },
+    "errors": {
+      "generic": "The action could not be completed. Try again.",
+      "RESCHEDULE_WINDOW_EXCEEDED": "This start is after the makeup window (last day {date}, {timeZone}). Only an Admin can go past it.",
+      "RESCHEDULE_OVERRIDE_REASON_REQUIRED": "This start is after the makeup window (last day {date}, {timeZone}). Enter the reason for going past it, then book again.",
+      "INSUFFICIENT_SESSION_CREDIT": "The student has no available lesson for this makeup. Add lessons to the package first.",
+      "MAKEUP_ALREADY_SCHEDULED": "A makeup is already booked for this student. Reschedule or cancel it instead.",
+      "MAKEUP_NOT_ELIGIBLE": "A makeup can be booked only for a missed or cancelled session, or for a student recorded absent.",
+      "MAKEUP_EXISTS": "A makeup was booked for this absence. Cancel the makeup first.",
+      "NOT_SETTLED": "This attendance is not settled yet. Review the teacher's report or record the attendance instead.",
+      "NO_CHANGE": "Nothing to change: the attendance already has this value.",
+      "REPORT_PENDING_REVIEW": "A submitted report is waiting for review. Send it back first.",
+      "SESSION_HAS_SETTLED_REPORTS": "This session has approved reports. Ask the Admin to reconcile it.",
+      "TRIAL_SESSION": "Free Trial outcomes are managed from Free Trial management.",
+      "SESSION_NOT_ENDED": "This can be done after the session ends.",
+      "SESSION_NOT_CORRECTABLE": "This session was missed or cancelled; there is no attendance to correct.",
+      "TEACHER_TIME_CONFLICT": "The teacher has another session at this time.",
+      "ALREADY_REQUESTED": "A request is already waiting for review.",
+      "ALREADY_DECIDED": "This request was already decided.",
+      "WINDOW_OPEN": "The report can still be submitted; no request is needed.",
+      "REPORT_EXISTS": "This report was already submitted.",
+      "INVALID_ZOOM_URL": "Enter a valid Zoom meeting link.",
+      "VALIDATION_ERROR": "Check the fields and try again.",
+      "MAKEUP_NOT_LATEST_ATTEMPT": "A makeup was already booked from this session. Book the next makeup from the latest attempt.",
+      "PACKAGE_EXPIRED_APPROVAL_REQUIRED": "The package that holds this makeup lesson has expired. Enter an approval reason, then book again.",
+      "NOT_REOPENABLE": "Only an approved report can be reopened.",
+      "NOT_REOPENED": "This report is not reopened.",
+      "REOPEN_EXPIRED": "The correction period for this reopened report has ended."
+    },
+    "reportReopen": {
+      "open": {
+        "REOPEN": "Reopen report for correction",
+        "CLOSE": "Close reopening"
+      },
+      "effect": {
+        "REOPEN": "The teacher can correct this approved report for 7 days. Its approval and settlement stay as they are; approving the correction never settles again.",
+        "CLOSE": "Returns the report to approved without a correction. History is kept."
+      },
+      "confirm": {
+        "REOPEN": "Reopen for 7 days",
+        "CLOSE": "Close reopening"
+      },
+      "done": {
+        "REOPEN": "Report reopened for correction.",
+        "CLOSE": "Reopening closed."
+      }
+    }
+  },
+  "stepUp": {
+    "title": "Confirm your password",
+    "hint": "This action changes money records. Confirm your password to continue; it stays confirmed for 5 minutes.",
+    "password": "Password",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "invalid": "The password is not correct. Try again.",
+    "rateLimited": "Too many attempts. Try again in a few minutes."
+  },
+  "sessionHistory": {
+    "title": "Session history",
+    "empty": "No history recorded yet.",
+    "system": "System",
+    "versionsTitle": "Report versions",
+    "versionLine": "Version {version} · {student} · {author}",
+    "attendance": "Attendance",
+    "summary": "Summary",
+    "homework": "Homework",
+    "sources": {
+      "SESSION": "Session",
+      "REPORT": "Report",
+      "LINK": "Zoom link",
+      "NOTIFICATION": "Notice"
+    },
+    "states": {
+      "QUEUED": "Queued",
+      "ACCEPTED": "Accepted by gateway",
+      "SENT": "Sent",
+      "FAILED": "Failed",
+      "CANCELLED": "Cancelled",
+      "DELIVERED": "Delivered",
+      "READ": "Read"
+    },
+    "outcomes": {
+      "ATTENDED": "Attended",
+      "STUDENT_ABSENT": "Student absent"
+    },
+    "types": {
+      "CREATED": "Created",
+      "RESCHEDULED": "Rescheduled",
+      "CANCELLED": "Cancelled",
+      "ZOOM_LINK_CHANGED": "Zoom link changed",
+      "ATTENDANCE_RECORDED": "Attendance recorded",
+      "ATTENDANCE_CORRECTED": "Attendance corrected",
+      "AUTO_MISSED": "Missed automatically (nobody joined)",
+      "MARKED_MISSED": "Marked missed",
+      "MISSED_RECONCILED": "Missed status reversed",
+      "MAKEUP_LINKED": "Makeup booked",
+      "REPORT_SUBMITTED": "Report submitted",
+      "REPORT_REJECTED": "Report sent back",
+      "REPORT_APPROVED": "Report approved",
+      "REPORT_REOPENED": "Report reopened",
+      "CREDIT_SETTLED": "Lesson deducted",
+      "PAYROLL_SETTLED": "Teacher pay credited",
+      "SUBMITTED": "Submitted",
+      "RESUBMITTED": "Resubmitted",
+      "CORRECTION_SUBMITTED": "Correction submitted",
+      "REJECTED": "Sent back",
+      "APPROVED": "Approved",
+      "RE_APPROVED": "Correction approved (no new settlement)",
+      "REOPENED": "Reopened for correction",
+      "REOPEN_CLOSED": "Reopening closed",
+      "SESSION_REMINDER": "Reminder",
+      "SESSION_START": "Start notice"
+    }
+  },
+  "teacherRequests": {
+    "title": "My requests",
+    "openReport": "Open report",
+    "kinds": {
+      "CHANGE": "Schedule change",
+      "OUTAGE": "Outage / absence",
+      "REOPEN": "Late report"
+    },
+    "statuses": {
+      "PENDING": "Waiting",
+      "APPROVED": "Approved",
+      "REJECTED": "Declined"
+    },
+    "change": {
+      "open": "Request a schedule change",
+      "proposed": "What should change (new day or time)",
+      "reason": "Reason",
+      "send": "Send request",
+      "cancel": "Cancel",
+      "sent": "Request sent to the academy.",
+      "error": "Could not send the request."
+    }
+  },
+  "earningsInquiries": {
+    "title": "Earnings inquiries",
+    "empty": "No inquiries.",
+    "ask": "Ask about this entry",
+    "question": "Your question about this entry",
+    "send": "Send",
+    "cancel": "Cancel",
+    "sent": "Inquiry sent.",
+    "alreadyOpen": "An inquiry about this entry is already open.",
+    "error": "Could not save. Try again.",
+    "saved": "Saved.",
+    "message": "Message",
+    "reply": "Reply",
+    "respond": "Send response",
+    "close": "Close inquiry",
+    "statuses": {
+      "OPEN": "Open",
+      "ANSWERED": "Answered",
+      "CLOSED": "Closed"
+    },
+    "events": {
+      "OPENED": "Question",
+      "TEACHER_REPLY": "Teacher reply",
+      "RESPONDED": "Academy response",
+      "CLOSED": "Closed"
+    }
+  },
+  "academySettings": {
+    "title": "Academy settings",
+    "subtitle": "Policies that apply to this academy only. Changes never alter settled records.",
+    "groupScheduling": {
+      "title": "Group sessions",
+      "label": "Allow group sessions",
+      "hint": "When off, nobody can create a new group session, group series or group enrollment. Existing group bookings, reports, credits and payroll stay as they are.",
+      "existingTitle": "{sessions, plural, =0 {No upcoming group sessions} one {# upcoming group session} other {# upcoming group sessions}} and {series, plural, =0 {no running group series} one {# running group series} other {# running group series}} are booked.",
+      "existingHint": "Turning group sessions off does not cancel, refund or re-settle any of them. Keep them as booked, or review them first: each one can be cancelled or rescheduled from the sessions page.",
+      "keepAndTurnOff": "Keep them and turn off",
+      "reviewFirst": "Review group sessions first",
+      "cancel": "Cancel",
+      "saving": "Saving…",
+      "saved": "Group session setting saved.",
+      "error": "The setting could not be saved. Try again."
+    },
+    "groupPayroll": {
+      "title": "Group session teacher pay",
+      "hint": "How the teacher of a group session is paid once every student's report is approved. Each student's attendance and lessons are always settled individually.",
+      "default": "(default)",
+      "forwardOnly": "The new policy applies to group sessions decided after you save. Pay already recorded never changes.",
+      "save": "Save policy",
+      "saving": "Saving…",
+      "saved": "Group pay policy saved.",
+      "error": "The policy could not be saved. Try again.",
+      "options": {
+        "ALL_ATTENDED": {
+          "label": "Pay only when all students attend",
+          "description": "Full pay when every student attended. Partial attendance comes to you to decide the pay manually."
+        },
+        "FULL_IF_ANY_ATTENDED": {
+          "label": "Full pay when at least one student attends",
+          "description": "The teacher receives the full session pay if any student attended."
+        },
+        "PROPORTIONAL": {
+          "label": "Pay in proportion to attendance",
+          "description": "The session pay multiplied by the share of students who attended (for example 2 of 4 = half)."
+        },
+        "MANUAL_REVIEW": {
+          "label": "Review every group session manually",
+          "description": "Nothing is paid automatically; each group session with attendance comes to you to decide."
+        }
+      }
+    },
+    "links": {
+      "title": "Other academy settings",
+      "renewalGrace": "Renewal grace period",
+      "whatsapp": "WhatsApp number and messages",
+      "billing": "Packages, prices and payment settings",
+      "joinWindow": "Join window and session time zone"
+    }
+  },
+  "apiErrors": {
+    "ACADEMY_NOT_CONFIGURED": "The academy is not fully set up yet. Contact the administration.",
+    "ACCOUNT_CHANGED": "The account changed in the meantime. Refresh and try again.",
+    "ADMIN_DECIDES_TEACHERS": "Only an Admin decides teacher applications. Add your recommendation instead.",
+    "ALREADY_DECIDED": "This was already decided.",
+    "ALREADY_LINKED": "This is already linked.",
+    "ALREADY_OPEN": "There is already an open item for this.",
+    "ALREADY_PROCESSED": "This was already processed.",
+    "ALREADY_REQUESTED": "A request is already pending.",
+    "ALREADY_RESOLVED": "This was already resolved.",
+    "ALREADY_REVERSED": "This entry was already reversed.",
+    "ALREADY_SETTLED": "This is already settled. Corrections are recorded as new entries.",
+    "ALREADY_SUBMITTED": "This was already submitted.",
+    "ANNUAL_PLAN_DISABLED": "The annual plan is not available.",
+    "APPLICATION_NOT_FOUND": "Application not found.",
+    "ASSIGNMENT_PARTICIPANTS_INVALID": "The teacher and student are not assigned to each other for this subject.",
+    "ATTACHMENTS_MIGRATION_PENDING": "Attachments are not available yet.",
+    "AUDIO_NOT_FOUND": "The recording was not found.",
+    "AUDIO_TOO_LARGE": "The recording is too large.",
+    "BODY_TOO_LARGE": "The request is too large.",
+    "CHECKOUT_IN_PROGRESS": "A payment is already in progress. Wait a moment and try again.",
+    "CLOSED": "This is closed.",
+    "CONFLICT": "This changed in the meantime. Refresh and try again.",
+    "CONSENT_REQUIRED": "Your consent is required to continue.",
+    "CURRENCY_MISMATCH": "The currency does not match.",
+    "DUPLICATE_ASSIGNMENT": "This assignment already exists.",
+    "EMPTY": "Nothing to save.",
+    "EVALUATIONS_MIGRATION_PENDING": "Evaluations are not available yet.",
+    "EVALUATION_CONFLICT": "An evaluation already exists.",
+    "EVALUATION_LOCKED": "The evaluation can no longer be edited.",
+    "FEATURE_DISABLED": "This feature is turned off for this academy.",
+    "FINANCE_ACCESS_FORBIDDEN": "You do not have access to financial details.",
+    "FORBIDDEN": "You do not have permission to do this.",
+    "GROUP_BOOKINGS_DECISION_REQUIRED": "Choose what happens to the existing group bookings first.",
+    "GROUP_SCHEDULING_DISABLED": "Group sessions are turned off for this academy.",
+    "GUARDIAN_NOT_FOUND": "Guardian not found.",
+    "GUARDIAN_REQUIRED": "A guardian is required.",
+    "IDEMPOTENCY_KEY_REUSED": "This request was already sent with different details. Refresh and try again.",
+    "IDENTITY_LINK_INVALID": "The identity link is not valid.",
+    "IDENTITY_LINK_MISSING": "The identity link is missing.",
+    "INVALID_AUDIO_TYPE": "This audio format is not supported.",
+    "INVALID_FORM_DATA": "The form data is not valid.",
+    "INVALID_ID": "Invalid identifier.",
+    "INVALID_JSON": "The request could not be read.",
+    "INVALID_PASSWORD": "The password does not meet the requirements.",
+    "INVALID_PAYLOAD": "The request is not valid.",
+    "INVALID_PROOF_TYPE": "This file type is not accepted as a payment proof.",
+    "INVALID_TRANSITION": "This change is not allowed in the current status.",
+    "INVALID_TRIAL_GRANT_REASON": "Enter a reason for granting the trial.",
+    "INVALID_TRIAL_SESSION_TIME": "The trial time is not valid.",
+    "INVALID_TRIAL_ZOOM_URL": "The trial meeting link is not valid.",
+    "INVALID_ZOOM_URL": "The meeting link is not valid.",
+    "INVOICE_NOT_PAYABLE": "This invoice cannot be paid now.",
+    "LAST_ADMIN_PROTECTED": "The last active Admin cannot be deactivated.",
+    "LINK_ALREADY_QUEUED": "A link is already on its way.",
+    "LINK_COOLDOWN": "Wait a little before sending another link.",
+    "LINK_LIMIT_REACHED": "The limit for sending links was reached. Try again later.",
+    "LOCKED": "This can no longer be changed.",
+    "MAKEUP_EXISTS": "A makeup session already exists for this.",
+    "MAKEUP_NOT_ELIGIBLE": "This session is not eligible for a makeup.",
+    "MIGRATION_PENDING": "This feature is not available yet.",
+    "MONTHLY_REPORTS_MIGRATION_PENDING": "Monthly reports are not available yet.",
+    "MONTHLY_REPORT_EXISTS": "A monthly report already exists for this month.",
+    "MONTHLY_REPORT_LOCKED": "The monthly report can no longer be edited.",
+    "MONTHLY_REPORT_WINDOW_CLOSED": "Monthly reports can be submitted only during the first 7 days of the following month.",
+    "MONTH_NOT_STARTED": "This month has not started yet.",
+    "MUST_CHANGE_PASSWORD": "Change your password to continue.",
+    "NA": "Not available.",
+    "NOT_CONFIGURED": "This is not configured yet.",
+    "NOT_ELIGIBLE": "Not eligible.",
+    "NOT_ENOUGH_CREDIT": "There are not enough lessons left in the package.",
+    "NOT_FOUND": "Not found.",
+    "NOT_ON_ROSTER": "The student is not on this session.",
+    "NOT_PENDING": "This is no longer pending.",
+    "NOT_READY": "Not ready yet.",
+    "NOT_RECOMMENDABLE": "A recommendation cannot be added to this application.",
+    "NOT_REOPENABLE": "This report cannot be reopened.",
+    "NOT_REOPENED": "This report is not open for correction.",
+    "NOT_SETTLED": "This is not settled yet.",
+    "NO_CHANGE": "Nothing changed.",
+    "NO_DEFAULT_RATE": "No default teacher rate is set. Set it in payroll first.",
+    "NO_PAYER": "No payer is linked to this student.",
+    "NO_SESSIONS_LEFT": "The student has no lessons left. Fix the package first.",
+    "NO_TEACHER_RATE": "No hourly rate is set for this teacher. Ask the Admin to set it.",
+    "ORIGIN_NOT_ALLOWED": "The request was blocked for security reasons. Refresh the page.",
+    "PAYLOAD_TOO_LARGE": "The upload is too large.",
+    "PAY_PER_SESSION_OUT_OF_RANGE": "The number of lessons is outside the allowed range.",
+    "PLAN_NOT_ELIGIBLE": "This plan is not available for this student.",
+    "POLICY_ALREADY_EXISTS": "A policy already starts at that time.",
+    "PRIVATE_SESSION_FULL": "A private session already has its student.",
+    "PROOF_ALREADY_REVIEWED": "This proof was already reviewed.",
+    "PROOF_REJECTED": "The payment proof was rejected.",
+    "PROOF_TOO_LARGE": "The proof file is too large.",
+    "RATE_ALREADY_EXISTS": "A rate already starts at that time.",
+    "RATE_LIMITED": "Too many attempts. Try again later.",
+    "RECIPIENTS_CHANGED": "The recipients changed. Review and send again.",
+    "RECIPIENT_NO_PHONE": "The recipient has no phone number.",
+    "REMOVE_FAILED": "It could not be removed. Try again.",
+    "RENEWAL_SIGNUP_INVOICE": "This invoice belongs to an automatic renewal sign-up.",
+    "REOPEN_EXPIRED": "The correction period for this report has ended.",
+    "REPLACEMENT_STUDENT_MISMATCH": "Each makeup student must belong to the original session.",
+    "REPORT_EXISTS": "A report already exists. Review it in the reports queue.",
+    "REPORT_IMMUTABLE": "This report can no longer be changed.",
+    "REPORT_PENDING_REVIEW": "The report is waiting for review.",
+    "REPORT_WINDOW_CLOSED": "The 7-day report window has closed. Ask for the report to be reopened.",
+    "RESCHEDULE_OVERRIDE_REASON_REQUIRED": "This date is outside the allowed window. Enter an override reason.",
+    "RESCHEDULE_WINDOW_EXCEEDED": "This date is outside the allowed window. Only an Admin can override it.",
+    "SELF_DEACTIVATION_PROHIBITED": "You cannot deactivate your own account.",
+    "SELF_RESET_PROHIBITED": "Change your own password from your account page.",
+    "SELF_REVOCATION_PROHIBITED": "Use “Sign out everywhere” on your account page.",
+    "SESSION_ALREADY_ENDED": "The session has already ended.",
+    "SESSION_CHANGED": "The session changed in the meantime. Refresh and try again.",
+    "SESSION_HAS_SETTLED_REPORTS": "This session already has settled reports.",
+    "SESSION_NOT_CORRECTABLE": "Attendance for this session cannot be corrected.",
+    "SESSION_NOT_ENDED": "The session has not ended yet.",
+    "SESSION_NOT_EVALUABLE": "This session cannot be evaluated.",
+    "SESSION_NOT_FINISHED": "The session has not finished yet.",
+    "SESSION_NOT_FOUND": "Session not found.",
+    "SESSION_NOT_REPORTABLE": "A report cannot be written for this session.",
+    "SESSION_NOT_REQUESTABLE": "A request cannot be made for this session.",
+    "SESSION_NOT_RESOLVABLE": "This session did not take place.",
+    "SESSION_NOT_SCHEDULED": "This is possible only for a scheduled session.",
+    "SESSION_REQUESTS_MIGRATION_PENDING": "Session requests are not available yet.",
+    "SIGN_FAILED": "The file link could not be created. Try again.",
+    "STEP_UP_REQUIRED": "Confirm your password to continue.",
+    "STORAGE_ERROR": "The file could not be stored. Try again.",
+    "STORAGE_MIGRATION_PENDING": "File storage is not available yet.",
+    "STORAGE_NOT_CONFIGURED": "File storage is not configured.",
+    "STUDENT_NOT_FOUND": "Student not found.",
+    "SUBMISSION_FAILED": "It could not be submitted. Try again.",
+    "TEACHER_PENDING_APPROVAL": "The teacher is waiting for approval.",
+    "TEACHER_SUBJECT_IN_USE": "This subject is still used by the teacher's sessions or assignments.",
+    "TEACHER_SUBJECT_NOT_ASSIGNED": "The teacher does not teach this subject.",
+    "TRIAL_ENTITLEMENT_NOT_FOUND": "No trial is available for this student.",
+    "TRIAL_REQUEST_CONFLICT": "The trial request changed. Refresh and try again.",
+    "TRIAL_REQUEST_NOT_FOUND": "Trial request not found.",
+    "TRIAL_REQUEST_REASON_REQUIRED": "Enter a reason.",
+    "TRIAL_REQUEST_TIME_INVALID": "The requested time is not valid.",
+    "TRIAL_SESSION": "This is a trial session; this action does not apply.",
+    "UNAUTHORIZED": "Sign in to continue.",
+    "UNEXPECTED_LINKED_PROVISIONING_STATE": "The linked account is in an unexpected state. Contact support.",
+    "UPLOAD_FAILED": "The upload failed. Try again.",
+    "USERNAME_TAKEN": "This username is already taken.",
+    "VALIDATION_ERROR": "Some details are missing or not valid. Check the form.",
+    "WHATSAPP_MIGRATION_PENDING": "WhatsApp messaging is not available yet.",
+    "WINDOW_OPEN": "This is not available while the window is still open.",
+    "WRONG_CURRENT_PASSWORD": "The current password is incorrect.",
+    "ZOOM_LINK_OVERLAP": "This meeting link is already used by another session at the same time."
   }
 }

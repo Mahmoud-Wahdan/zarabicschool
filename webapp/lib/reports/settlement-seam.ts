@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Prisma } from "../../generated/prisma/client";
+import { decideGroupPay, getGroupPayrollPolicy, proportionalAmountMinor } from "../payroll/group-policy";
 
 import { SettlementError, creditAmountMinor, getRateForSession } from "../payroll/rates";
 
@@ -36,7 +37,9 @@ export async function enqueueAdminFlag(
     | "SETTLED_WITHOUT_SUBSCRIPTION"
     | "SETTLED_OUTSIDE_PACKAGE_PERIOD"
     | "ATTENDANCE_RESOLVED"
-    | "ATTENDANCE_RESOLUTION_MISMATCH",
+    | "ATTENDANCE_RESOLUTION_MISMATCH"
+    | "GROUP_PARTIAL_ATTENDANCE"
+    | "PAYROLL_RECONCILIATION_REQUIRED",
   dedupBase: string,
   payload?: Prisma.InputJsonValue,
 ) {
@@ -57,7 +60,7 @@ export async function enqueueAdminFlag(
 }
 
 /** P8 fallback when the attended student has no reservation: reserveCredit's order. */
-async function fallbackSubscriptionId(
+export async function fallbackSubscriptionId(
   tx: Prisma.TransactionClient,
   report: { academyId: string; studentId: string },
   sessionDate: Date,
@@ -118,7 +121,7 @@ export async function settleApprovedReport(
   await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${report.sessionId}::uuid FOR SHARE`;
   const session = await tx.session.findUnique({
     where: { id: report.sessionId },
-    select: { id: true, scheduledStart: true, durationMinutes: true, teacherId: true, status: true },
+    select: { id: true, scheduledStart: true, durationMinutes: true, teacherId: true, status: true, sessionType: true },
   });
   if (!session) {
     throw new SettlementError("SESSION_NOT_FOUND", "The reported session no longer exists.", 409);
@@ -214,35 +217,17 @@ export async function settleApprovedReport(
       }
     }
 
-    // 4. One SESSION_CREDIT per session — rate snapshot from the effective-dated table.
-    const rate = await getRateForSession(tx, report.academyId, session.teacherId, session.scheduledStart);
-    // P9: ON CONFLICT DO NOTHING against payroll_ledger_one_session_credit_key. A
-    // concurrent approval of another student of the same group session that credited
-    // first is "already credited" (CONTEXT §7: one credit per session) — the student
-    // side above still settles, and the transaction is never aborted by a P2002.
-    await tx.payrollLedger.createMany({
-      data: [{
-        academyId: report.academyId,
-        teacherId: session.teacherId,
-        sessionId: report.sessionId,
-        reportId: report.id,
-        teacherRateId: rate.teacherRateId,
-        academyDefaultTeacherRateId: rate.academyDefaultTeacherRateId,
-        rateSource: rate.source,
-        entryType: "SESSION_CREDIT",
-        amountMinor: creditAmountMinor(session.durationMinutes, rate.hourlyRateMinor),
-        currency: rate.currency,
-        minutesCredited: session.durationMinutes,
-        hourlyRateSnapshotMinor: rate.hourlyRateMinor,
-      }],
-      skipDuplicates: true,
-    });
-  } else if (reservation && reservation.status === "RESERVED") {
-    // STUDENT_ABSENT — the approved absence releases the reservation (CONTEXT §7).
-    await tx.sessionReservation.update({
-      where: { id: reservation.id },
-      data: { status: "RELEASED", releasedAt: new Date() },
-    });
+    // 4. Teacher side. A private session pays once on its attended report. A group session waits for its
+    // last roster approval (Batch 5 A6): see settleGroupTeacherSide below.
+    if (session.sessionType !== "GROUP") {
+      await creditTeacherForSession(tx, { academyId: report.academyId, sessionId: report.sessionId, reportId: report.id, session });
+    }
+  }
+  // STUDENT_ABSENT: no deduction and no teacher pay (Batch 5 A1). The reservation is deliberately left
+  // RESERVED (E2, supersedes the CONTEXT §7 release): it is the student's protected makeup entitlement and
+  // moves to the makeup through lib/credits/makeup-hold.ts; the makeup's own approved report consumes it.
+  if (session.sessionType === "GROUP") {
+    await settleGroupTeacherSide(tx, { academyId: report.academyId, sessionId: report.sessionId, reportId: report.id });
   }
 
   // 5. Settlement markers — archival happens exactly here, never on approval alone.
@@ -251,4 +236,107 @@ export async function settleApprovedReport(
     data: { settledAt: new Date(), archivedAt: new Date() },
     select: { id: true },
   });
+}
+
+/**
+ * One SESSION_CREDIT for a session, from the effective-dated rate at the session start. Used by the
+ * approval settlement and by attendance corrections (Batch 5 A9: extra pay is posted now and therefore
+ * lands in the next payroll; paid history is never touched). Idempotent: P9 ON CONFLICT DO NOTHING
+ * against payroll_ledger_one_session_credit_key, so a concurrent or repeated call never pays twice and
+ * never aborts the transaction. Returns whether this call created the credit.
+ */
+export async function creditTeacherForSession(
+  tx: Prisma.TransactionClient,
+  input: {
+    academyId: string;
+    sessionId: string;
+    reportId: string;
+    /** The session when the caller already loaded it (saves a read). */
+    session?: { scheduledStart: Date; durationMinutes: number; teacherId: string };
+    /** Batch 5 D5 PROPORTIONAL group policy: pay attended/total of the full credit. */
+    share?: { attended: number; total: number };
+  },
+): Promise<boolean> {
+  const session = input.session ?? await tx.session.findUniqueOrThrow({
+    where: { id: input.sessionId },
+    select: { scheduledStart: true, durationMinutes: true, teacherId: true },
+  });
+  const rate = await getRateForSession(tx, input.academyId, session.teacherId, session.scheduledStart);
+  const fullAmountMinor = creditAmountMinor(session.durationMinutes, rate.hourlyRateMinor);
+  const amountMinor = input.share ? proportionalAmountMinor(fullAmountMinor, input.share.attended, input.share.total) : fullAmountMinor;
+  // A share that rounds to nothing cannot be a SESSION_CREDIT (amount > 0 CHECK); the caller sends it to the Admin.
+  if (amountMinor <= 0) return false;
+  const created = await tx.payrollLedger.createMany({
+    data: [{
+      academyId: input.academyId,
+      teacherId: session.teacherId,
+      sessionId: input.sessionId,
+      reportId: input.reportId,
+      teacherRateId: rate.teacherRateId,
+      academyDefaultTeacherRateId: rate.academyDefaultTeacherRateId,
+      rateSource: rate.source,
+      entryType: "SESSION_CREDIT",
+      amountMinor,
+      currency: rate.currency,
+      minutesCredited: session.durationMinutes,
+      hourlyRateSnapshotMinor: rate.hourlyRateMinor,
+    }],
+    skipDuplicates: true,
+  });
+  return created.count > 0;
+}
+
+export type GroupAttendanceSummary = { complete: boolean; attended: number; total: number };
+
+/** Whether every roster report of a group session is approved, and how many students attended. */
+export async function groupAttendanceSummary(tx: Prisma.TransactionClient, sessionId: string): Promise<GroupAttendanceSummary> {
+  const [roster, approved] = await Promise.all([
+    tx.sessionStudent.findMany({ where: { sessionId }, select: { studentId: true, attendanceStatus: true } }),
+    tx.report.findMany({
+      where: { sessionId, reportType: "SESSION_COMPLETION_REPORT", status: { in: ["APPROVED", "ARCHIVED", "REOPENED"] } },
+      select: { studentId: true },
+    }),
+  ]);
+  const approvedIds = new Set(approved.map((row) => row.studentId));
+  return {
+    complete: roster.length > 0 && roster.every((entry) => approvedIds.has(entry.studentId)),
+    attended: roster.filter((entry) => entry.attendanceStatus === "ATTENDED").length,
+    total: roster.length,
+  };
+}
+
+/**
+ * Group teacher pay, decided once every roster report is approved, by the academy's group payroll policy
+ * (Batch 5 D5, lib/payroll/group-policy.ts; default ALL_ATTENDED = the A6 rule: everyone attended → the one
+ * automatic session credit; otherwise the Admin sets the compensation manually through the
+ * GROUP_PARTIAL_ATTENDANCE item and the existing manual payroll entry). Nobody attended: no pay (A1). The
+ * policy is read here, inside the transaction, so a later change never touches an existing credit. The flag
+ * goes to Admins only (enqueueAdminFlag), never to a Supervisor.
+ */
+export async function settleGroupTeacherSide(
+  tx: Prisma.TransactionClient,
+  input: { academyId: string; sessionId: string; reportId: string },
+): Promise<void> {
+  // Approvals only share-lock the session, so two concurrent "last" approvals could each still see the
+  // other's report as SUBMITTED and neither would decide. This per-session transaction lock serializes the
+  // decision; under READ COMMITTED the waiter's next reads see the first approval once it commits.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`group-pay:${input.sessionId}`}))`;
+  const summary = await groupAttendanceSummary(tx, input.sessionId);
+  const policy = await getGroupPayrollPolicy(tx, input.academyId);
+  const decision = decideGroupPay(policy, summary);
+  if (decision.kind === "NONE") return;
+  if (decision.kind === "FULL") {
+    await creditTeacherForSession(tx, input);
+    return;
+  }
+  if (decision.kind === "PROPORTIONAL" && (await creditTeacherForSession(tx, { ...input, share: decision }))) return;
+  const credited = await tx.payrollLedger.count({ where: { sessionId: input.sessionId, entryType: "SESSION_CREDIT" } });
+  if (credited === 0) {
+    await enqueueAdminFlag(tx, input.academyId, "GROUP_PARTIAL_ATTENDANCE", `GROUP_PARTIAL_ATTENDANCE:${input.sessionId}`, {
+      sessionId: input.sessionId,
+      policy,
+      attended: summary.attended,
+      total: summary.total,
+    });
+  }
 }

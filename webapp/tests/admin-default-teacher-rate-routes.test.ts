@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { requireApiRoles } from "../lib/dal";
 import { prisma } from "../lib/prisma";
 
+// Batch 5 D2: these tests cover the route logic after a confirmed password (step-up allowed).
+jest.mock("../lib/auth/step-up", () => ({ requireSensitiveStepUp: jest.fn().mockResolvedValue(null) }));
 jest.mock("../lib/dal", () => ({ requireApiRoles: jest.fn() }));
 jest.mock("../lib/prisma", () => ({
   prisma: {

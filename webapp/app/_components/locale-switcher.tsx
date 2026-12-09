@@ -15,7 +15,7 @@ export default function LocaleSwitcher({ className = "" }: { className?: string 
     <Link
       href={pathname}
       locale={nextLocale}
-      className={`rounded-xl border border-[var(--line)] px-3 py-1.5 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--emerald)] hover:text-[var(--emerald)] ${className}`}
+      className={`rounded-xl border border-outline-variant px-3 py-1.5 text-sm font-semibold text-primary transition hover:border-[var(--emerald)] hover:text-[var(--emerald)] ${className}`}
       hrefLang={nextLocale}
       lang={nextLocale}
     >

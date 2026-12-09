@@ -19,6 +19,7 @@ import StatusBadge from "../ui/status-badge";
 import type { ClickTimelineEntry } from "../../../lib/sessions/click-timeline";
 import ClickTimeline from "../sessions/click-timeline";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useApiError } from "../ui/use-api-error";
 const REPORT_LANGUAGE_DISPLAY: Record<ReportLanguageCode, string> = Object.fromEntries(
   REPORT_LANGUAGE_OPTIONS.map((option) => [option.value, option.nativeName]),
 ) as Record<ReportLanguageCode, string>;
@@ -87,6 +88,7 @@ export default function ReportsQueuePanel({
   timeZone: string;
   classRemarkOptions?: ClassRemarkOptionLike[];
 }) {
+  const apiError = useApiError();
   const t = useTranslations("reportsQueue");
   const router = useRouter();
   const pathname = usePathname();
@@ -129,7 +131,7 @@ export default function ReportsQueuePanel({
     const response = await fetch(`/api/reports/${selected!.id}/attachments/${attachmentId}`);
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.data?.url) {
-      setError(payload?.error?.message ?? t("actionError"));
+      setError(apiError(payload, t("actionError")));
       return;
     }
     window.open(payload.data.url, "_blank", "noopener,noreferrer");
@@ -156,7 +158,7 @@ export default function ReportsQueuePanel({
     setPendingId(null);
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      setError(body?.error?.code === "NO_TEACHER_RATE" ? "NO_TEACHER_RATE" : body?.error?.message ?? t("actionError"));
+      setError(body?.error?.code === "NO_TEACHER_RATE" ? "NO_TEACHER_RATE" : apiError(body, t("actionError")));
       return;
     }
     setItems((current) => current.filter((report) => report.id !== selected.id));

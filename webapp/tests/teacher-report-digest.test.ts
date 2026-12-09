@@ -1,13 +1,12 @@
 /**
- * Consolidated teacher report reminder (owner directive 2026-12-06 §2): one WhatsApp per
- * teacher and local day, after the day's final session, listing every missing session
- * report still inside the 7-day submission window — never sent when nothing is missing.
+ * Consolidated teacher report reminder (Batch 5 B5-08; owner final directive D6): one WhatsApp per teacher and
+ * academy-local day at 11:00 PM in the academy's configured time zone (not the teacher's), listing every missing session report still inside the 7-day submission window —
+ * never sent when nothing is missing.
  */
 import {
   buildTeacherReportDigest,
   composeReportDigest,
   planTeacherReportDigests,
-  REPORT_DIGEST_DELAY_MS,
   TEACHER_REPORT_DIGEST_KIND,
 } from "../lib/notifications/report-digest";
 import { prisma } from "../lib/prisma";
@@ -19,10 +18,14 @@ jest.mock("../lib/prisma", () => ({
     session: { findFirst: jest.fn(), findMany: jest.fn() },
     report: { findMany: jest.fn() },
     notificationJob: { createMany: jest.fn() },
+    academySetting: { findUnique: jest.fn() },
   },
 }));
 
 const CAIRO = "Africa/Cairo";
+// The academy is configured to Riyadh (UTC+3) while the teacher lives in Cairo (UTC+2): the digest follows the academy.
+const RIYADH = "Asia/Riyadh";
+const academyZone = () => jest.mocked(prisma.academySetting.findUnique).mockResolvedValue({ value: RIYADH } as never);
 const item = (overrides: Partial<Parameters<typeof composeReportDigest>[0]["items"][number]> = {}) => ({
   sessionId: "s1",
   studentId: "st1",
@@ -65,17 +68,17 @@ describe("composeReportDigest", () => {
 });
 
 describe("buildTeacherReportDigest", () => {
-  const now = new Date("2026-12-06T20:00:00Z"); // 22:00 Cairo
+  const now = new Date("2026-12-06T21:30:00Z"); // 23:30 Cairo, after the 23:00 digest time
   beforeEach(() => {
     jest.resetAllMocks();
     jest.mocked(prisma.teacher.findFirst).mockResolvedValue({
       id: "t1",
       user: { displayName: "Hemmat", preferredLanguage: "en", timezone: CAIRO, isActive: true },
     } as never);
+    academyZone();
   });
 
   test("is not sent when no report is missing", async () => {
-    jest.mocked(prisma.session.findFirst).mockResolvedValue({ scheduledEnd: new Date("2026-12-06T18:00:00Z") } as never);
     jest.mocked(prisma.session.findMany).mockResolvedValue([
       { id: "s1", scheduledStart: new Date("2026-12-06T17:00:00Z"), subject: { nameAr: "قرآن", nameEn: "Quran" }, students: [{ studentId: "st1", student: { user: { displayName: "Omar" } } }] },
     ] as never);
@@ -83,22 +86,15 @@ describe("buildTeacherReportDigest", () => {
     await expect(buildTeacherReportDigest("teacher-user", "academy-1", "2026-12-06", now)).resolves.toEqual({ kind: "skip", reason: "No missing session reports." });
   });
 
-  test("defers when the day's final session now ends later than planned", async () => {
-    const lateEnd = new Date("2026-12-06T19:45:00Z");
-    jest.mocked(prisma.session.findFirst).mockResolvedValue({ scheduledEnd: lateEnd } as never);
-    await expect(buildTeacherReportDigest("teacher-user", "academy-1", "2026-12-06", now)).resolves.toEqual({
+  test("is never sent before 11:00 PM in the academy's zone", async () => {
+    const early = new Date("2026-12-06T19:59:00Z"); // 22:59 Riyadh (academy), 21:59 Cairo (teacher)
+    await expect(buildTeacherReportDigest("teacher-user", "academy-1", "2026-12-06", early)).resolves.toEqual({
       kind: "defer",
-      until: new Date(lateEnd.getTime() + REPORT_DIGEST_DELAY_MS),
+      until: new Date("2026-12-06T20:00:00Z"), // 23:00 Riyadh
     });
   });
 
-  test("skips when the teacher no longer has a session that day", async () => {
-    jest.mocked(prisma.session.findFirst).mockResolvedValue(null);
-    await expect(buildTeacherReportDigest("teacher-user", "academy-1", "2026-12-06", now)).resolves.toMatchObject({ kind: "skip" });
-  });
-
   test("lists only students without a report, within the 7-day window", async () => {
-    jest.mocked(prisma.session.findFirst).mockResolvedValue({ scheduledEnd: new Date("2026-12-06T18:00:00Z") } as never);
     jest.mocked(prisma.session.findMany).mockResolvedValue([
       {
         id: "s1",
@@ -120,8 +116,8 @@ describe("buildTeacherReportDigest", () => {
     expect(where).toMatchObject({
       academyId: "academy-1",
       teacherId: "t1",
-      status: { in: ["SCHEDULED", "COMPLETED"] },
-      scheduledEnd: { gte: new Date("2026-11-29T20:00:00.000Z"), lte: now },
+      OR: [{ status: { in: ["SCHEDULED", "COMPLETED"] } }, { status: "MISSED", missedSource: "AUTO" }],
+      scheduledEnd: { gte: new Date("2026-11-29T21:30:00.000Z"), lte: now },
     });
   });
 });
@@ -129,16 +125,16 @@ describe("buildTeacherReportDigest", () => {
 describe("planTeacherReportDigests", () => {
   beforeEach(() => jest.resetAllMocks());
 
-  test("one job per teacher and local day, due 30 minutes after the final session", async () => {
+  test("one job per teacher and academy-local day, due at 11:00 PM academy time, only for teachers with sessions in the window", async () => {
     const now = new Date("2026-12-06T08:00:00Z");
+    academyZone();
     jest.mocked(prisma.teacher.findMany).mockResolvedValue([
       { id: "t1", academyId: "academy-1", user: { id: "teacher-user", timezone: CAIRO } },
-      { id: "t2", academyId: "academy-1", user: { id: "idle-user", timezone: CAIRO } },
     ] as never);
-    jest.mocked(prisma.session.findFirst)
-      .mockResolvedValueOnce({ scheduledEnd: new Date("2026-12-06T18:00:00Z") } as never)
-      .mockResolvedValueOnce(null);
     await planTeacherReportDigests(now);
+    expect(jest.mocked(prisma.teacher.findMany).mock.calls[0][0]!.where).toMatchObject({
+      sessions: { some: { status: { not: "CANCELLED" }, scheduledEnd: { gte: new Date("2026-11-29T08:00:00Z") } } },
+    });
     expect(prisma.notificationJob.createMany).toHaveBeenCalledWith({
       data: [{
         academyId: "academy-1",
@@ -146,7 +142,7 @@ describe("planTeacherReportDigests", () => {
         recipientUserId: "teacher-user",
         kind: TEACHER_REPORT_DIGEST_KIND,
         dedupKey: `${TEACHER_REPORT_DIGEST_KIND}:t1:2026-12-06`,
-        scheduledFor: new Date("2026-12-06T18:30:00Z"),
+        scheduledFor: new Date("2026-12-06T20:00:00Z"), // 23:00 Riyadh, not 23:00 Cairo
         payload: { localDate: "2026-12-06" },
       }],
       skipDuplicates: true,

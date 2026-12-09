@@ -7,7 +7,7 @@ export default function NotFound() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
-      <h1 className="text-2xl font-bold text-[var(--navy)]">{t("title")}</h1>
+      <h1 className="text-2xl font-bold text-primary">{t("title")}</h1>
       <p className="mt-2 text-sm text-[var(--foreground)] opacity-70">{t("description")}</p>
       <Link
         href="/"

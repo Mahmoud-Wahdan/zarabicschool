@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getToken } from "next-auth/jwt";
+import { getToken, type JWT } from "next-auth/jwt";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
 import { authPagePath, REQUEST_PATH_HEADER } from "./lib/auth/callback-url";
+import { ACTIVITY_COOKIE, IDLE_LIMIT_MS, activityCookieValue, isIdleExpired, isPassiveRequest, readActivity } from "./lib/auth/idle";
 import { allowRequest } from "./lib/rate-limit";
 import { getClientIp } from "./lib/request";
 
@@ -93,7 +94,8 @@ function routeWithCsp(req: NextRequest, destination: string) {
 function rolesForRoute(rest: string): string[] | undefined {
   if (["/notifications", "/announcements", "/account"].includes(rest)) return ["ADMIN", "SUPERVISOR", "TEACHER", "GUARDIAN", "STUDENT"];
   if (rest === "/admin/applications" || rest.startsWith("/admin/applications/")) {
-    return ["ADMIN"];
+    // Batch 5 B5-15 (Q11): Supervisors review applications; the pages hide Teacher hiring from them.
+    return ["ADMIN", "SUPERVISOR"];
   }
   if (
     rest === "/admin/users" ||
@@ -120,6 +122,38 @@ function rolesForRoute(rest: string): string[] | undefined {
   return roleRoutes.get(`/${rest.split("/")[1] ?? ""}`);
 }
 
+const SESSION_COOKIES = ["next-auth.session-token", "__Secure-next-auth.session-token"].flatMap((name) => [name, ...[0, 1, 2, 3].map((index) => `${name}.${index}`)]);
+
+/** Signs the session out in the browser (idle timeout): the session cookies and the activity marker. */
+function clearSession(response: NextResponse) {
+  for (const name of [...SESSION_COOKIES, ACTIVITY_COOKIE]) response.cookies.delete(name);
+  return response;
+}
+
+/**
+ * Batch 5 B5-16 (owner Q13): idle timeout for Admin (30 min) and Supervisor (60 min), decided here on every
+ * request. Real requests refresh the signed activity marker; passive polling does not (lib/auth/idle.ts).
+ */
+function idlePolicy(req: NextRequest, token: JWT | null) {
+  const secret = process.env.NEXTAUTH_SECRET;
+  const role = typeof token?.role === "string" ? token.role : "";
+  // The user id lives in `sub` (lib/auth.ts session callback).
+  const userId = typeof token?.sub === "string" ? token.sub : "";
+  if (!secret || !token || !userId || !IDLE_LIMIT_MS[role]) return { expired: false, refresh: null as string | null };
+  const now = Date.now();
+  const lastActivity = readActivity(req.cookies.get(ACTIVITY_COOKIE)?.value, userId, secret);
+  const expired = isIdleExpired({ role, issuedAtSeconds: typeof token.iat === "number" ? token.iat : undefined, lastActivity, now });
+  const refresh = !expired && !isPassiveRequest(req.nextUrl.pathname) ? activityCookieValue(userId, new Date(now), secret) : null;
+  return { expired, refresh };
+}
+
+function withActivity(response: NextResponse, refresh: string | null) {
+  if (refresh) {
+    response.cookies.set(ACTIVITY_COOKIE, refresh, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
+  }
+  return response;
+}
+
 export async function proxy(req: NextRequest) {
   if (req.nextUrl.pathname === "/robots.txt" || req.nextUrl.pathname === "/sitemap.xml") {
     return NextResponse.next();
@@ -141,9 +175,20 @@ export async function proxy(req: NextRequest) {
   const search = query.toString();
   const destination = `/${effectiveLocale}${rest}${search ? `?${search}` : ""}`;
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  const idle = idlePolicy(req, token);
+  if (idle.expired) {
+    // Sign-in and auth endpoints stay reachable (with the stale session cleared); everything else is refused.
+    if (rest === "/login" || pathname.startsWith("/api/auth/")) {
+      return clearSession(pathname.startsWith("/api/") ? NextResponse.next() : routeWithCsp(req, destination));
+    }
+    if (pathname.startsWith("/api/")) {
+      return clearSession(NextResponse.json({ error: { code: "SESSION_IDLE", message: "You were signed out after a period of inactivity. Sign in again." } }, { status: 401 }));
+    }
+    return clearSession(NextResponse.redirect(new URL(authPagePath(effectiveLocale, "login", destination), req.nextUrl)));
+  }
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.next();
+    return withActivity(NextResponse.next(), idle.refresh);
   }
 
   if (rest === "/change-password") {
@@ -167,7 +212,7 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  return routeWithCsp(req, destination);
+  return withActivity(routeWithCsp(req, destination), idle.refresh);
 }
 
 export const config = {

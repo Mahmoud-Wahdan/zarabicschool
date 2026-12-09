@@ -10,7 +10,7 @@ export type ErrorCategory =
   | "conflict"
   | "unknown";
 
-export type ServiceName = "paymob" | "openwa" | "storage" | "database";
+export type ServiceName = "paymob" | "whatsapp" | "storage" | "database";
 
 export type LogEventInput = {
   level: LogLevel;
@@ -65,7 +65,7 @@ const DATABASE_ERROR_CATEGORIES = new Set<NonNullable<LogEventInput["databaseErr
   "unknown",
 ]);
 const METHODS = new Set<NonNullable<LogEventInput["method"]>>(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const SERVICES = new Set<ServiceName>(["paymob", "openwa", "storage", "database"]);
+const SERVICES = new Set<ServiceName>(["paymob", "whatsapp", "storage", "database"]);
 
 function environment(): "production" | "preview" | "development" | "test" | "unknown" {
   const value = process.env.VERCEL_ENV ?? process.env.NODE_ENV;

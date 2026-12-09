@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useApiError } from "./ui/use-api-error";
 
 /**
  * "أبلغ عن عطل" — the outage/absence request form for one session, used by
@@ -9,6 +10,7 @@ import { useTranslations } from "next-intl";
  * role authorization, the rate limit and one open request per (session, requester).
  */
 export default function SessionRequestForm({ sessionId }: { sessionId: string }) {
+  const apiError = useApiError();
   const t = useTranslations("sessionRequest");
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -29,7 +31,7 @@ export default function SessionRequestForm({ sessionId }: { sessionId: string })
     setBusy(false);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("errorGeneric"));
+      setError(apiError(payload, t("errorGeneric")));
       return;
     }
     setMessage(t("submitted"));

@@ -5,12 +5,14 @@ import { Prisma } from "../../../../../../../generated/prisma/client";
 import { requireApiRole, requireApiRoles } from "../../../../../../../lib/dal";
 import { prisma } from "../../../../../../../lib/prisma";
 import { getClassRemarks } from "../../../../../../../lib/reports/class-remarks";
-import { sessionReportWindowOpen } from "../../../../../../../lib/reports/deadlines";
+import { recordReportEvent, recordReportVersion, sessionReportContent } from "../../../../../../../lib/reports/history";
+import { reportSubmissionOpen } from "../../../../../../../lib/reports/reopening";
 import { enqueueReportSubmittedNotifications } from "../../../../../../../lib/reports/notifications";
 import { reportRowSelect } from "../../../../../../../lib/reports/selects";
 import { isSession1ReportsReady } from "../../../../../../../lib/reports/session1-ready";
 import { completeSessionIfFullyReported, lockSessionForReport } from "../../../../../../../lib/reports/session-completion";
 import { getReportForViewer } from "../../../../../../../lib/reports/visibility";
+import { recordSessionEvent } from "../../../../../../../lib/sessions/events";
 import { sessionReportSchema } from "../../../../../../../lib/validation/management";
 import { requireSameOrigin } from "../../../../../../../lib/request";
 
@@ -77,27 +79,34 @@ export async function POST(
       studentId,
       session: { academyId: user.academyId, teacher: { userId: user.id } },
     },
-    select: { id: true, session: { select: { scheduledEnd: true, status: true } } },
+    select: { id: true, session: { select: { scheduledEnd: true, status: true, missedSource: true } } },
   });
   if (!sessionStudent) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Assigned session student was not found." } }, { status: 404 });
   if (new Date() < sessionStudent.session.scheduledEnd) {
     return NextResponse.json({ error: { code: "SESSION_NOT_FINISHED", message: "The report can be submitted after the scheduled session end." } }, { status: 409 });
   }
-  if (sessionStudent.session.status === "CANCELLED" || sessionStudent.session.status === "MISSED") {
-    // A session that never took place has nothing to report (Phase 5 review F-01).
+  // Batch 5 (Q3): an automatic MISSED is only the system's inference from missing join clicks. A report
+  // inside the window reconciles it (audited, in the submit transaction below); any other MISSED or a
+  // cancellation means the session did not take place (Phase 5 review F-01).
+  const reconcileAutoMissed = sessionStudent.session.status === "MISSED" && sessionStudent.session.missedSource === "AUTO";
+  if (sessionStudent.session.status === "CANCELLED" || (sessionStudent.session.status === "MISSED" && !reconcileAutoMissed)) {
     return NextResponse.json({ error: { code: "SESSION_NOT_REPORTABLE", message: "A report can only be submitted for a session that took place." } }, { status: 409 });
   }
-  const existing = await prisma.report.findFirst({ where: { sessionId, studentId, reportType: "SESSION_COMPLETION_REPORT" }, select: { id: true, status: true } });
+  const existing = await prisma.report.findFirst({ where: { sessionId, studentId, reportType: "SESSION_COMPLETION_REPORT" }, select: { id: true, status: true, reopenDeadline: true } });
   if (existing && existing.status === "SUBMITTED") {
     return NextResponse.json({ error: { code: "ALREADY_SUBMITTED", message: "A report has already been submitted for this session and student and is awaiting review." } }, { status: 409 });
   }
   if (existing && (existing.status === "APPROVED" || existing.status === "ARCHIVED")) {
     return NextResponse.json({ error: { code: "REPORT_IMMUTABLE", message: "This report has already been approved and can no longer be changed." } }, { status: 409 });
   }
-  // 7-day submission window (owner 2026-12-06 §4). Correcting a REJECTED report stays
-  // open so staff review, attendance and payroll can still complete.
-  if (!existing && !sessionReportWindowOpen(sessionStudent.session.scheduledEnd, new Date())) {
-    return NextResponse.json({ error: { code: "REPORT_WINDOW_CLOSED", message: "Session reports can be submitted up to 7 days after the session. Contact the academy." } }, { status: 409 });
+  // Batch 5 B5-07 (Q6): an approved report reopened by staff can be corrected until its new deadline.
+  if (existing?.status === "REOPENED" && (!existing.reopenDeadline || existing.reopenDeadline.getTime() < Date.now())) {
+    return NextResponse.json({ error: { code: "REOPEN_EXPIRED", message: "The correction period for this reopened report has ended. Contact the academy." } }, { status: 409 });
+  }
+  // 7-day submission window (owner 2026-12-06 §4), or a reopening approved by staff (Batch 5 A8).
+  // Correcting a REJECTED report stays open so staff review, attendance and payroll can still complete.
+  if (!existing && !(await reportSubmissionOpen(prisma, { sessionId, studentId, scheduledEnd: sessionStudent.session.scheduledEnd, now: new Date() }))) {
+    return NextResponse.json({ error: { code: "REPORT_WINDOW_CLOSED", message: "Session reports can be submitted up to 7 days after the session. Request a reopening from the report page." } }, { status: 409 });
   }
   // Only evidence/text fields may change on resubmission. A rejected report retains
   // its original attendance outcome.
@@ -126,12 +135,43 @@ export async function POST(
   try {
     report = await prisma.$transaction(async (tx) => {
       await lockSessionForReport(tx, sessionId);
+      if (reconcileAutoMissed) {
+        // Re-read under the lock: only a still-automatic MISSED with no makeup booked is reconciled.
+        const locked = await tx.session.findUniqueOrThrow({ where: { id: sessionId }, select: { status: true, missedSource: true, academyId: true } });
+        const makeups = await tx.session.count({ where: { replacementForSessionId: sessionId, status: { not: "CANCELLED" } } });
+        if (locked.status !== "MISSED" || locked.missedSource !== "AUTO" || makeups > 0) throw new AutoMissedNotReconcilable();
+        // E1: an auto-missed Free Trial went to no-show review; it returns to SCHEDULED only while staff have
+        // not decided that review yet (a closed or extended entitlement is never reopened here).
+        const trials = await tx.trialSession.findMany({
+          where: { sessionStudent: { sessionId }, status: "REVIEW_REQUIRED" },
+          select: { id: true, entitlementId: true, entitlement: { select: { status: true } } },
+        });
+        if (trials.some((trial) => trial.entitlement.status !== "REVIEW_REQUIRED")) throw new AutoMissedNotReconcilable();
+        for (const trial of trials) {
+          await tx.trialSession.update({ where: { id: trial.id }, data: { status: "SCHEDULED" } });
+          await tx.trialEntitlement.update({ where: { id: trial.entitlementId }, data: { status: "SCHEDULED" } });
+        }
+        await tx.session.update({ where: { id: sessionId }, data: { status: "SCHEDULED", missedSource: null } });
+        await recordSessionEvent(tx, {
+          academyId: locked.academyId,
+          sessionId,
+          eventType: "MISSED_RECONCILED",
+          actor: { userId: user.id, role: user.role },
+          before: { status: "MISSED" },
+          after: { status: "SCHEDULED" },
+          reason: "Teacher report submitted within the report window.",
+          refs: { studentId },
+        });
+      }
       let row;
       if (existing) {
         // Rejection reason, actor and timestamp stay on the row as the audit trail
         // (database-schema.md §17) — resubmission never wipes them (Phase 5 review F-02).
         // Conditional on REJECTED, so a concurrent resubmit cannot edit a SUBMITTED row.
-        const updated = await tx.report.updateMany({ where: { id: existing.id, status: "REJECTED" }, data: editableData });
+        // A REOPENED report (B5-07) is corrected the same way; its settledAt stays, so re-approval never
+        // settles again. The attendance outcome never changes here (corrections go through B5-03).
+        const from = existing.status === "REOPENED" ? "REOPENED" : "REJECTED";
+        const updated = await tx.report.updateMany({ where: { id: existing.id, status: from }, data: editableData });
         if (updated.count === 0) return null;
         row = await tx.report.findUniqueOrThrow({ where: { id: existing.id }, select: rowSelect });
       } else {
@@ -148,10 +188,29 @@ export async function POST(
           select: rowSelect,
         });
       }
+      // Batch 5 B5-21 / B5-01: the submitted content as a new version, its lifecycle event, and the session event.
+      const stored = await tx.report.findUniqueOrThrow({
+        where: { id: row.id },
+        select: { attendanceOutcome: true, classRemark: true, summary: true, homework: true, notes: true, operationalEvents: true, ...(session1Ready ? { language: true } : {}) },
+      });
+      const version = await recordReportVersion(tx, { academyId: user.academyId, target: { reportId: row.id }, authorUserId: user.id, content: sessionReportContent(stored) });
+      const eventType = !existing ? "SUBMITTED" : existing.status === "REOPENED" ? "CORRECTION_SUBMITTED" : "RESUBMITTED";
+      await recordReportEvent(tx, { academyId: user.academyId, target: { reportId: row.id }, eventType, actor: { userId: user.id, role: user.role }, version });
+      await recordSessionEvent(tx, {
+        academyId: user.academyId,
+        sessionId,
+        eventType: "REPORT_SUBMITTED",
+        actor: { userId: user.id, role: user.role },
+        after: { reportStatus: "SUBMITTED", reportVersion: version },
+        refs: { reportId: row.id, studentId },
+      });
       await completeSessionIfFullyReported(tx, sessionId);
       return row;
     });
   } catch (cause) {
+    if (cause instanceof AutoMissedNotReconcilable) {
+      return NextResponse.json({ error: { code: "SESSION_NOT_REPORTABLE", message: "This missed session already has a makeup or was changed. Contact the academy." } }, { status: 409 });
+    }
     // A concurrent first submission hits the unique (session, student, type) index —
     // report it as "already submitted", not as a server error (Phase 5 review F-11).
     if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === "P2002") {
@@ -191,4 +250,11 @@ export async function POST(
     // Notification bookkeeping must never fail the report submission.
   }
   return NextResponse.json({ data: report }, { status: existing ? 200 : 201 });
+}
+
+class AutoMissedNotReconcilable extends Error {
+  constructor() {
+    super("The automatic MISSED status can no longer be reconciled.");
+    this.name = "AutoMissedNotReconcilable";
+  }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { requireSensitiveStepUp } from "../../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../../lib/dal";
 import { writePaymentAudit } from "../../../../../../lib/payments/audit";
 import { prisma } from "../../../../../../lib/prisma";
@@ -18,6 +19,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRoles(["ADMIN"]);
   if (error) return error;
+  // Batch 5 D2: payment proof decision needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const { proofId } = await params;
   if (!z.guid().safeParse(proofId).success) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid proof identifier." } }, { status: 400 });

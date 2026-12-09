@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { requireApiRoles } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
+import { recordReportEvent } from "../../../../../lib/reports/history";
 import { enqueueReportDecisionNotifications } from "../../../../../lib/reports/notifications";
+import { recordSessionEvent } from "../../../../../lib/sessions/events";
 import { reportRowSelect } from "../../../../../lib/reports/selects";
 import { isSession1ReportsReady } from "../../../../../lib/reports/session1-ready";
 import { settleApprovedReport } from "../../../../../lib/reports/settlement-seam";
@@ -45,15 +47,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // it is informational for Admin/Supervisor only — never an automatic red mark
     // or penalty. It is written only once the Session 1 migration is applied.
     const session1Ready = await isSession1ReportsReady();
-    const claimed = await prisma.report.updateMany({
-      where: { id, status: "SUBMITTED" },
-      data: {
-        status: "REJECTED",
-        rejectionReason: parsed.data.rejectionReason,
-        rejectedById: user.id,
-        rejectedAt,
-        ...(session1Ready ? { rejectionCount: { increment: 1 } } : {}),
-      },
+    // Batch 5 B5-21 / B5-01: the rejection and its history commit together.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const result = await tx.report.updateMany({
+        where: { id, status: "SUBMITTED" },
+        data: {
+          status: "REJECTED",
+          rejectionReason: parsed.data.rejectionReason,
+          rejectedById: user.id,
+          rejectedAt,
+          ...(session1Ready ? { rejectionCount: { increment: 1 } } : {}),
+        },
+      });
+      if (result.count === 1) {
+        const actor = { userId: user.id, role: user.role };
+        await recordReportEvent(tx, { academyId: report.academyId, target: { reportId: id }, eventType: "REJECTED", actor, reason: parsed.data.rejectionReason });
+        await recordSessionEvent(tx, {
+          academyId: report.academyId,
+          sessionId: report.sessionId,
+          eventType: "REPORT_REJECTED",
+          actor,
+          after: { reportStatus: "REJECTED" },
+          reason: parsed.data.rejectionReason ?? undefined,
+          refs: { reportId: id, studentId: report.studentId },
+        });
+      }
+      return result;
     });
     if (claimed.count === 1) {
       // Rejection notice to the teacher (Batch D) — after commit, never rolls back.
@@ -85,6 +104,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         data: { status: "APPROVED", approvedById: user.id, approvedAt: new Date() },
       });
       if (claimed.count === 0) return null;
+      const actor = { userId: user.id, role: user.role };
+      // Batch 5 B5-07 (Q6): a report that was already settled and then reopened is re-approved WITHOUT a second
+      // settlement, attendance write or trial completion. Its outcome cannot change on correction, so there
+      // is no financial difference to reconcile; attendance changes go through the B5-03 correction path.
+      const prior = await tx.report.findUniqueOrThrow({ where: { id }, select: { settledAt: true } });
+      if (prior.settledAt) {
+        await recordReportEvent(tx, { academyId: report.academyId, target: { reportId: id }, eventType: "RE_APPROVED", actor });
+        await recordSessionEvent(tx, {
+          academyId: report.academyId,
+          sessionId: report.sessionId,
+          eventType: "REPORT_APPROVED",
+          actor,
+          after: { reportStatus: "APPROVED" },
+          refs: { reportId: id, studentId: report.studentId },
+        });
+        return tx.report.findUnique({ where: { id }, select: await reportRowSelect() });
+      }
       // S-01 / D36b: a manual resolution's attendance stands — the approval never
       // overwrites it (a disagreeing outcome is flagged to the Admin in the seam).
       const resolved = await tx.attendanceResolution.findUnique({
@@ -112,6 +148,40 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         studentId: report.studentId,
         attendanceOutcome: report.attendanceOutcome,
       });
+      // Batch 5 B5-21 / B5-01: approval history, plus what the settlement wrote (ids only; the amount stays in
+      // `financial`, which no Supervisor view returns).
+      await recordReportEvent(tx, { academyId: report.academyId, target: { reportId: id }, eventType: "APPROVED", actor });
+      await recordSessionEvent(tx, {
+        academyId: report.academyId,
+        sessionId: report.sessionId,
+        eventType: "REPORT_APPROVED",
+        actor,
+        after: { reportStatus: "APPROVED", studentAttendance: report.attendanceOutcome },
+        refs: { reportId: id, studentId: report.studentId },
+      });
+      const [deduction, credit] = await Promise.all([
+        tx.subscriptionLedger.findFirst({ where: { reportId: id, entryType: "SESSION_DEDUCTION" }, select: { id: true } }),
+        tx.payrollLedger.findFirst({ where: { reportId: id, entryType: "SESSION_CREDIT" }, select: { id: true, amountMinor: true, currency: true } }),
+      ]);
+      if (deduction) {
+        await recordSessionEvent(tx, {
+          academyId: report.academyId,
+          sessionId: report.sessionId,
+          eventType: "CREDIT_SETTLED",
+          actor,
+          refs: { reportId: id, studentId: report.studentId, subscriptionLedgerId: deduction.id, lessonsDelta: -1 },
+        });
+      }
+      if (credit) {
+        await recordSessionEvent(tx, {
+          academyId: report.academyId,
+          sessionId: report.sessionId,
+          eventType: "PAYROLL_SETTLED",
+          actor,
+          refs: { reportId: id, payrollLedgerId: credit.id },
+          financial: { amountMinor: credit.amountMinor, currency: credit.currency },
+        });
+      }
       return tx.report.findUnique({ where: { id }, select: await reportRowSelect() });
     });
   } catch (cause) {

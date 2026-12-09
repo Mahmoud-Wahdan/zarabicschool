@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { requireSensitiveStepUp } from "../../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../../lib/dal";
 import { prisma } from "../../../../../../lib/prisma";
 import {
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: payment configuration needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
 
   const parsed = payPerSessionConfigSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

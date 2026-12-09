@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useStepUp } from "../../../_components/auth/step-up";
+import { useApiError } from "../../../_components/ui/use-api-error";
 
 export type DirectoryUserRole = "ADMIN" | "SUPERVISOR" | "TEACHER" | "STUDENT" | "GUARDIAN";
 
@@ -69,6 +71,8 @@ export default function PrivilegedUsersPanel({
   currentUserId: string;
   isAdmin: boolean;
 }) {
+  const apiError = useApiError();
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("privilegedUsers");
   const [users, setUsers] = useState<DirectoryUser[]>(initialUsers);
   const [search, setSearch] = useState("");
@@ -135,14 +139,14 @@ export default function PrivilegedUsersPanel({
     setStatusMessage("");
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/users", {
+      const response = await fetchWithStepUp("/api/admin/users", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(createForm),
       });
       const payload = await response.json();
       if (!response.ok) {
-        setStatusMessage(payload.error?.message ?? t("actionFailed"));
+        setStatusMessage(apiError(payload, t("actionFailed")));
         return;
       }
       const created: DirectoryUser = {
@@ -175,14 +179,14 @@ export default function PrivilegedUsersPanel({
     setDialogError("");
     setStatusMessage("");
     try {
-      const response = await fetch(`/api/admin/users/${editingUser.id}`, {
+      const response = await fetchWithStepUp(`/api/admin/users/${editingUser.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(patch),
       });
       const payload = await response.json();
       if (!response.ok) {
-        setDialogError(payload.error?.message ?? t("actionFailed"));
+        setDialogError(apiError(payload, t("actionFailed")));
         return;
       }
       const updatedFields = payload.data ?? patch;
@@ -222,10 +226,10 @@ export default function PrivilegedUsersPanel({
         };
       }
 
-      const response = await fetch(url, init);
+      const response = await fetchWithStepUp(url, init);
       const payload = await response.json();
       if (!response.ok) {
-        setDialogError(payload.error?.message ?? t("actionFailed"));
+        setDialogError(apiError(payload, t("actionFailed")));
         return;
       }
 
@@ -594,6 +598,7 @@ export default function PrivilegedUsersPanel({
           </div>
         </dialog>
       ) : null}
+      {stepUpDialog}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/dal";
 import { getWhatsAppContactNumber } from "@/lib/messaging/contact-number";
 import { isWhatsAppDeliveryReady } from "@/lib/messaging/readiness";
 import { getRecentWhatsAppFailures, WHATSAPP_FAILURE_LOOKBACK_DAYS } from "@/lib/messaging/failures";
+import { loadGatewayState } from "@/lib/messaging/gateway-store";
 import { prisma } from "@/lib/prisma";
 import { localeDateTimeFormat } from "../../../../lib/schedules/display";
 
@@ -16,15 +17,17 @@ export async function generateMetadata() {
 }
 
 /**
- * Admin-only WhatsApp page (slice d): OpenWA health check (server-side probe),
- * the site contact number (AcademySettings) and individual messages. Supervisors
- * are redirected by requireRole — individual messages are an Admin permission.
+ * Admin-only WhatsApp page (slice d, Batch 6): WAHA gateway status (persisted supervision
+ * state + server-side probe, resume after a restriction), the site contact number
+ * (AcademySettings) and individual messages. Supervisors are redirected by
+ * requireRole — individual messages are an Admin permission.
  */
 export default async function WhatsAppAdminPage() {
   const user = await requireRole("ADMIN");
   const t = await getTranslations("whatsappAdmin");
   const locale = await getLocale();
-  const [ready, contactNumber, recipients, failures] = await Promise.all([
+  const now = new Date();
+  const [ready, contactNumber, recipients, failures, gatewayState] = await Promise.all([
     isWhatsAppDeliveryReady(),
     getWhatsAppContactNumber(user.academyId),
     prisma.user.findMany({
@@ -33,7 +36,8 @@ export default async function WhatsAppAdminPage() {
       take: 500,
       select: { id: true, displayName: true, username: true, role: true },
     }),
-    getRecentWhatsAppFailures(user.academyId, new Date()),
+    getRecentWhatsAppFailures(user.academyId, now),
+    loadGatewayState().catch(() => null),
   ]);
   const when = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
 
@@ -75,7 +79,15 @@ export default async function WhatsAppAdminPage() {
           <p className="mt-1 text-body-sm text-on-surface-variant">{t("failuresEmpty", { days: WHATSAPP_FAILURE_LOOKBACK_DAYS })}</p>
         )}
       </section>
-      <WhatsAppAdminPanel ready={ready} initialContactNumber={contactNumber ?? ""} recipients={recipients} />
+      <WhatsAppAdminPanel
+        ready={ready}
+        initialContactNumber={contactNumber ?? ""}
+        recipients={recipients}
+        initialState={gatewayState}
+        now={now.toISOString()}
+        timeZone={user.timezone || "Africa/Cairo"}
+        locale={locale}
+      />
     </DashboardShell>
   );
 }

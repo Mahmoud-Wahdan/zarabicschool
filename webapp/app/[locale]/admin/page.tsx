@@ -4,8 +4,8 @@ import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import Icon from "../../_components/ui/icon";
 import PageHeader from "../../_components/ui/page-header";
-import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
-import { getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
+import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, AdminPayItemsCard, ExpiredReportsCard, MakeupFollowUpsCard, ReopeningRequestsCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
+import { getAdminPayItems, getExpiredReportFollowUps, getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
 import { TEACHER_LATE_REMINDER_MINUTES } from "../../../lib/config/lateness";
 import { Link } from "../../../i18n/navigation";
 import { requireRole } from "../../../lib/dal";
@@ -20,6 +20,7 @@ import { formatMoney } from "../../../lib/payments/format";
 import RevenueChart from "../../_components/charts/revenue-chart";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
+import WhatsAppGatewayBanner from "../../_components/whatsapp/gateway-banner";
 export async function generateMetadata() {
   const t = await getTranslations("adminDash");
   return { title: `${t("title")} | Zarabicschool` };
@@ -57,6 +58,9 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const monthName = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: viewerZone, month: "long", year: "numeric" }).format(now);
   const actionTotal = actions.reports + actions.applications + actions.sessionRequests + actions.complaints;
 
+  // Batch 5 (R16, A6, A9): expired reports for staff; Admin-only pay items.
+  const expiredReports = await getExpiredReportFollowUps(user.academyId, now);
+  const payItems = await getAdminPayItems(user.academyId, user.id, now);
   return (
     <DashboardShell
       role={user.role}
@@ -90,8 +94,13 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         </section>
       ) : null}
 
+      <WhatsAppGatewayBanner timeZone={viewerZone} locale={locale} now={now} />
       <LateSessionsAlert sessions={queues.lateUnstarted} minutes={TEACHER_LATE_REMINDER_MINUTES} timeZone={viewerZone} locale={locale} />
       <UnattendedSessionsCard sessions={staff.unattended} timeZone={viewerZone} locale={locale} />
+      <ReopeningRequestsCard items={staff.reopenings} timeZone={viewerZone} locale={locale} />
+      <MakeupFollowUpsCard items={staff.makeups} timeZone={viewerZone} locale={locale} />
+      <AdminPayItemsCard items={payItems} timeZone={viewerZone} locale={locale} />
+      <ExpiredReportsCard items={expiredReports} timeZone={viewerZone} locale={locale} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <TodayCard sessions={calendar.todaySessions} now={now} />
@@ -196,6 +205,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         timeZone={viewerZone}
         locale={locale}
         basePath="/admin"
+        sessionHref={(session) => `/admin/sessions/${session.id}`}
         show="both"
         scheduleHref="/admin/sessions"
         scheduleLabel={t("dispatchViewAll")}

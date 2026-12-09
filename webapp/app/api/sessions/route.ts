@@ -10,6 +10,7 @@ import { validateZoomUrl, zoomUrlReasonMessages } from "../../../lib/validation/
 import { requireSameOrigin } from "../../../lib/request";
 import { withoutZoomLinks } from "../../../lib/sessions/without-zoom-links";
 import { recordSessionEvent } from "../../../lib/sessions/events";
+import { GROUP_SCHEDULING_DISABLED, groupSchedulingBlocked } from "../../../lib/sessions/group-scheduling";
 
 function zoomUrlErrorResponse(value: string) {
   const result = validateZoomUrl(value);
@@ -97,6 +98,9 @@ export async function POST(request: Request) {
   const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
   if (durationMinutes <= 0 || durationMinutes > 720) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session duration must be between 1 and 720 minutes." } }, { status: 400 });
+  }
+  if (await groupSchedulingBlocked(user.academyId, data.sessionType)) {
+    return NextResponse.json(GROUP_SCHEDULING_DISABLED, { status: 409 });
   }
   if (data.sessionType === "PRIVATE" && data.studentIds.length !== 1) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Private sessions require exactly one student." } }, { status: 400 });

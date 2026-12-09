@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import ApproveForm from "./approve-form";
 import CredentialsPanel from "./credentials-panel";
+import { useApiError } from "../../../../_components/ui/use-api-error";
 
 type Account = {
   key: string;
@@ -43,6 +44,7 @@ export default function ReviewActions({
   childCount: number;
   subjectTeachersByEntry: Record<string, { teacherId: string; displayName: string }[]>;
 }) {
+  const apiError = useApiError();
   const t = useTranslations("adminApplications");
   const linkableCandidates =
   identityCandidates.filter(
@@ -74,7 +76,7 @@ export default function ReviewActions({
         accounts?: Account[];
       };
       if (!response.ok) {
-        setError(payload.error?.message ?? t("errors.generic"));
+        setError(apiError(payload, t("errors.generic")));
         return null;
       }
       router.refresh();

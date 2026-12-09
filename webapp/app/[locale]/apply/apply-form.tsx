@@ -2,13 +2,14 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, AlertCircle, Plus, Trash2, Video, Music, Upload, X } from "lucide-react";
+import { CheckCircle2, AlertCircle, Plus, Trash2, Music, X } from "lucide-react";
 import { Link } from "../../../i18n/navigation";
 import { calculateAdultStatus, isValidBirthDate } from "../../../lib/validation/birth-date";
 import {
   applicationErrorMessage,
   localizeApplicationFieldErrors,
 } from "../../../lib/validation/application-errors";
+import { useApiError } from "../../_components/ui/use-api-error";
 
 export type SubjectOption = {
   id: string;
@@ -32,6 +33,7 @@ interface ChildFormState {
 }
 
 export default function ApplyForm({ type, subjects, locale }: ApplyFormProps) {
+  const apiError = useApiError();
   const t = useTranslations("applyForm");
   const formId = useId();
 
@@ -211,11 +213,11 @@ export default function ApplyForm({ type, subjects, locale }: ApplyFormProps) {
           setGeneralError(t("duplicateError"));
         }
       } else if (res.status === 413) {
-        setGeneralError(data.error?.message || t("validationError"));
+        setGeneralError(apiError(data, t("validationError")));
       } else if (res.status === 429) {
         setGeneralError(t("rateLimitError"));
       } else {
-        setGeneralError(data.error?.message || t("generalError"));
+        setGeneralError(apiError(data, t("generalError")));
       }
     } catch {
       setGeneralError(t("generalError"));

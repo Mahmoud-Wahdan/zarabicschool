@@ -9,6 +9,7 @@ import {
 } from "../../../../../lib/provisioning";
 import { errorResponse, isSameOrigin, isUuidParam } from "../../../../../lib/request";
 import { approveApplicationSchema } from "../../../../../lib/validation/approve";
+import { supervisorDecisionGuard } from "../../../../../lib/applications/supervisor-scope";
 
 export const runtime = "nodejs";
 
@@ -20,11 +21,14 @@ export async function POST(
     return errorResponse(403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed.");
   }
 
-  const { user, error } = await requireApiRoles(["ADMIN"]);
+  const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
   if (error) return error;
 
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
+  // Batch 5 B5-15 (Q11): Supervisors decide Student and Guardian applications, never Teacher ones.
+  const scopeError = await supervisorDecisionGuard(user, id);
+  if (scopeError) return scopeError;
 
   let raw: unknown;
   const contentLength = Number(request.headers.get("content-length") || "0");

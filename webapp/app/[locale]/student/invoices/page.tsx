@@ -5,6 +5,7 @@ import DashboardShell from "../../../_components/dashboard-shell";
 import AutoRenewPanel from "../../../_components/billing/auto-renew-panel";
 import { loadRenewalPlans, loadRenewalRows } from "../../../../lib/billing/renewal-view";
 import InvoicePaymentPanel from "../../../_components/invoices/invoice-payment-panel";
+import PaymentLinkNotice from "../../../_components/invoices/payment-link-notice";
 import RefundRequestButton from "../../../_components/invoices/refund-request-button";
 import StatusBadge, { type BadgeTone } from "../../../_components/ui/status-badge";
 import { isAutoRenewalEnabled } from "../../../../lib/config/features";
@@ -28,7 +29,8 @@ const INVOICE_STATUS_TONE: Record<string, BadgeTone> = {
  * Adult students without a guardian pay for themselves (CONTEXT §20.6); a minor's
  * invoices belong to the guardian — the student keeps the read-only dashboard view.
  */
-export default async function StudentInvoicesPage() {
+export default async function StudentInvoicesPage({ searchParams }: { searchParams: Promise<{ link?: string }> }) {
+  const { link: linkId } = await searchParams;
   const user = await requireRole("STUDENT");
   const [t, locale] = await Promise.all([getTranslations("invoices"), getLocale()]);
   const student = await prisma.student.findUnique({
@@ -78,6 +80,8 @@ export default async function StudentInvoicesPage() {
   return (
     <DashboardShell role={user.role} userName={user.displayName}>
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      {/* Batch 5 B5-10: an opened payment link that expired or was replaced says so. */}
+      <PaymentLinkNotice linkId={linkId} academyId={user.academyId} invoiceIds={invoices.map((invoice) => invoice.id)} />
 
       {autoRenewal ? (
         <div className="mt-6">

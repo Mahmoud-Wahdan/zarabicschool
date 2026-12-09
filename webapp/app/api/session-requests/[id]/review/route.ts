@@ -174,7 +174,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // The whole session died — mark it MISSED with the request as the reason.
         await tx.session.update({
           where: { id: session.id },
-          data: { status: "MISSED", cancellationReason: `Outage/absence request: ${sessionRequest.reason}`.slice(0, 1000) },
+          data: { status: "MISSED", missedSource: "REQUEST", cancellationReason: `Outage/absence request: ${sessionRequest.reason}`.slice(0, 1000) },
         });
         await recordSessionEvent(tx, {
           academyId: user.academyId,
@@ -228,6 +228,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             code: cause.code,
             message: cause.message,
             ...(cause.studentIds ? { studentIds: cause.studentIds } : {}),
+            ...cause.details,
           },
         },
         { status: 409 },

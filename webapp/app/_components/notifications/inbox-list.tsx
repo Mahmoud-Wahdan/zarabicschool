@@ -61,7 +61,7 @@ export default function InboxList({ items: initial, timeZone }: { items: InboxLi
   }
 
   if (items.length === 0) {
-    return <p className="rounded-xl border border-[var(--line)] bg-surface-container-lowest p-6 text-sm opacity-75">{t("empty")}</p>;
+    return <p className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6 text-sm opacity-75">{t("empty")}</p>;
   }
 
   const row = (item: InboxListItem) => (
@@ -69,15 +69,15 @@ export default function InboxList({ items: initial, timeZone }: { items: InboxLi
       <Link
         href={item.href}
         onClick={() => open(item.key)}
-        className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--background)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--navy)] sm:px-5"
+        className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--background)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-5"
       >
-        <Icon name={iconFor(item.kind)} size={20} className="mt-0.5 text-[var(--navy)]" />
+        <Icon name={iconFor(item.kind)} size={20} className="mt-0.5 text-primary" />
         <span className="min-w-0 flex-1">
-          <span className={`block text-sm ${item.read ? "opacity-70" : "font-semibold text-[var(--navy)]"}`}>{title(item.kind)}</span>
+          <span className={`block text-sm ${item.read ? "opacity-70" : "font-semibold text-primary"}`}>{title(item.kind)}</span>
           <time dateTime={item.createdAt} className="mt-0.5 block text-xs tabular-nums opacity-65">{format.format(new Date(item.createdAt))}</time>
         </span>
         {item.read ? null : (
-          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[var(--navy)]">
+          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary">
             <span className="sr-only">{t("unread")}</span>
           </span>
         )}
@@ -90,21 +90,21 @@ export default function InboxList({ items: initial, timeZone }: { items: InboxLi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm" role="status">{unread.length ? t("unreadCount", { count: unread.length }) : t("allRead")}</p>
         {unread.length ? (
-          <button type="button" disabled={busy} onClick={() => void markAll()} className="rounded-xl border border-[var(--line)] px-4 py-2 text-sm text-[var(--navy)] hover:border-[var(--navy)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy)]">
+          <button type="button" disabled={busy} onClick={() => void markAll()} className="rounded-xl border border-outline-variant px-4 py-2 text-sm text-primary hover:border-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             {t("markAll")}
           </button>
         ) : null}
       </div>
       {unread.length ? (
         <section aria-labelledby="inbox-unread">
-          <h2 id="inbox-unread" className="mb-2 text-sm font-semibold text-[var(--navy)]">{t("newHeading")}</h2>
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-surface-container-lowest">{unread.map(row)}</ul>
+          <h2 id="inbox-unread" className="mb-2 text-sm font-semibold text-primary">{t("newHeading")}</h2>
+          <ul className="divide-y divide-outline-variant overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">{unread.map(row)}</ul>
         </section>
       ) : null}
       {read.length ? (
         <section aria-labelledby="inbox-read">
-          <h2 id="inbox-read" className="mb-2 text-sm font-semibold text-[var(--navy)]">{t("earlierHeading")}</h2>
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-surface-container-lowest">{read.map(row)}</ul>
+          <h2 id="inbox-read" className="mb-2 text-sm font-semibold text-primary">{t("earlierHeading")}</h2>
+          <ul className="divide-y divide-outline-variant overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">{read.map(row)}</ul>
         </section>
       ) : null}
     </div>

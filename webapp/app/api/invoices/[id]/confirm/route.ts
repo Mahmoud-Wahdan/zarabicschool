@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 import { PaymentProviderError, settleInvoiceConfirmedByAdmin } from "../../../../../lib/payments";
@@ -20,6 +21,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const { user, error } = await requireApiRoles(["ADMIN"]);
   if (error) return error;
+  // Batch 5 D2: manual invoice payment confirmation needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
   const parsed = invoiceConfirmSchema.safeParse(await request.json().catch(() => ({})));

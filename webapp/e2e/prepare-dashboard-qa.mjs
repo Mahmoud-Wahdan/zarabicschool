@@ -24,7 +24,7 @@ const settings = {
   SEED_ADMIN_USERNAME: "qa_admin", SEED_ADMIN_NAME: "Academy QA",
   SEED_ADMIN_PASSWORD: secret(), SEED_DEMO_PASSWORD: secret(), QA_ADMIN_PASSWORD: secret(),
   SEED_TEST_PHONE_GUARDIAN: "+12025550101", SEED_TEST_PHONE_TEACHER: "+12025550102",
-  SEED_SITE_WHATSAPP_NUMBER: "", OPENWA_URL: "http://127.0.0.1:9", OPENWA_API_KEY: "",
+  SEED_SITE_WHATSAPP_NUMBER: "", WAHA_URL: "http://127.0.0.1:9", WAHA_API_KEY: "",
   PAYMOB_API_URL: "http://127.0.0.1:9", PAYMOB_API_KEY: "", APP_PUBLIC_URL: "http://127.0.0.1:3037",
 };
 mkdirSync("e2e/.run", { recursive: true });

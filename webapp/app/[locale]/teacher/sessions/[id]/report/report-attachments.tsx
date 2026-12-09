@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import Icon from "../../../../../_components/ui/icon";
+import { useApiError } from "../../../../../_components/ui/use-api-error";
 
 export type AttachmentItem = {
   id: string;
@@ -35,6 +36,7 @@ export default function ReportAttachments({
   /** Optional heading override (the report-language label when a report language is active). */
   title?: string;
 }) {
+  const apiError = useApiError();
   const t = useTranslations("teacherReport.attachments");
   const [items, setItems] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export default function ReportAttachments({
     const response = await fetch(`/api/reports/${reportId}/attachments/${attachmentId}`);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("errorGeneric"));
+      setError(apiError(payload, t("errorGeneric")));
       return;
     }
     window.open(payload.data.url, "_blank", "noopener,noreferrer");
@@ -63,7 +65,7 @@ export default function ReportAttachments({
     if (inputRef.current) inputRef.current.value = "";
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("errorGeneric"));
+      setError(apiError(payload, t("errorGeneric")));
       return;
     }
     const listResponse = await fetch(`/api/reports/${reportId}/attachments`);

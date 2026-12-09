@@ -3,7 +3,7 @@ import Icon from "./icon";
 
 /**
  * Phone number + WhatsApp icon for staff views (S-05 / D17): a plain wa.me link that
- * opens the staff member's OWN WhatsApp (never OpenWA). Numbers are normalized to
+ * opens the staff member's OWN WhatsApp (never the gateway). Numbers are normalized to
  * international digits by the shared helper; an unaddressable number gets no link
  * (a guessed country code would message a stranger). Numbers are never logged.
  */

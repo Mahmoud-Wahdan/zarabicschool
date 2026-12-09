@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runSerializable } from "../../../../../lib/credits/reservation";
 
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../lib/dal";
 import { accountUserUpdateSchema } from "../../../../../lib/validation/management";
 import { errorResponse, isUuidParam, requireSameOrigin } from "../../../../../lib/request";
@@ -34,6 +35,11 @@ export async function PATCH(
     );
   }
 
+  // Batch 5 D2: disabling an account needs a password confirmed in the last 5 minutes.
+  if (parsed.data.isActive === false) {
+    const stepUp = await requireSensitiveStepUp(request, user);
+    if (stepUp) return stepUp;
+  }
   try {
     const result = await runSerializable(async tx => {
       const target = await tx.user.findFirst({

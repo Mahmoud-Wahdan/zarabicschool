@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useApiError } from "../ui/use-api-error";
 
 type Outcome = "ATTENDED" | "STUDENT_ABSENT";
 type Effect = {
@@ -22,6 +23,7 @@ type Preview = { canResolve: true; effect: Effect } | { canResolve: false; block
  * case (e.g. no session left — owner: fix the package first) shows no confirm button.
  */
 export default function AttendanceResolutionForm({ sessionId, studentId }: { sessionId: string; studentId: string }) {
+  const apiError = useApiError();
   const t = useTranslations("attendanceResolution");
   const router = useRouter();
   const ids = useId();
@@ -45,7 +47,7 @@ export default function AttendanceResolutionForm({ sessionId, studentId }: { ses
     const payload = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) {
-      setMessage(blockText(payload.error?.code ?? "", payload.error?.message ?? t("error")));
+      setMessage(blockText(payload.error?.code ?? "", apiError(payload, t("error"))));
       return;
     }
     setPreview(payload.data as Preview);
@@ -62,7 +64,7 @@ export default function AttendanceResolutionForm({ sessionId, studentId }: { ses
     const payload = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) {
-      setMessage(blockText(payload.error?.code ?? "", payload.error?.message ?? t("error")));
+      setMessage(blockText(payload.error?.code ?? "", apiError(payload, t("error"))));
       setPreview(null);
       return;
     }

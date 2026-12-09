@@ -5,6 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../prisma";
 import { enqueueAdminFlag } from "../reports/settlement-seam";
 import { lockSessionForReport } from "../reports/session-completion";
+import { recordSessionEvent } from "../sessions/events";
 
 /**
  * Manual attendance resolution (S-01; D2, D36, D37; owner 2026-10-27). The exception
@@ -15,7 +16,7 @@ import { lockSessionForReport } from "../reports/session-completion";
  * - ATTENDED = reservation CONSUMED + one SESSION_DEDUCTION (unique per session and
  *   subscription); BLOCKED when the student has no session left (owner: fix the
  *   package first — never a negative balance from this path);
- * - STUDENT_ABSENT = reservation RELEASED, no ledger row (DB CHECK);
+ * - STUDENT_ABSENT = reservation kept RESERVED as the makeup entitlement (Batch 5 E2), no ledger row (DB CHECK);
  * - never a payroll entry, never a report, never a session status change (D36d);
  * - append-only audit row + a notice to every Admin, in ONE transaction that locks
  *   the session row FOR UPDATE first (same lock as report submission; approval takes
@@ -118,7 +119,15 @@ async function plan(
     throw new ResolutionError("SESSION_NOT_ENDED", "Attendance can be resolved only after the scheduled end.", 409);
   }
   if (actor.role === "SUPERVISOR" && now.getTime() - session.scheduledEnd.getTime() > SUPERVISOR_RESOLUTION_DAYS * DAY_MS) {
-    throw new ResolutionError("ADMIN_ONLY_AFTER_7_DAYS", "More than 7 days after the scheduled end, only the Admin can resolve attendance.", 403);
+    // Batch 5 A8 (owner, 2026-12-08 evening): when the teacher's report window expired with no report at
+    // all, the Supervisor may also confirm attendance; the 7-day limit still applies otherwise.
+    const anyReport = await client.report.findFirst({
+      where: { sessionId: session.id, studentId: input.studentId, reportType: "SESSION_COMPLETION_REPORT" },
+      select: { id: true },
+    });
+    if (anyReport) {
+      throw new ResolutionError("ADMIN_ONLY_AFTER_7_DAYS", "More than 7 days after the scheduled end, only the Admin can resolve attendance.", 403);
+    }
   }
   const [existing, report, reservation, deduction] = await Promise.all([
     client.attendanceResolution.findUnique({ where: { sessionId_studentId: { sessionId: session.id, studentId: input.studentId } }, select: { id: true } }),
@@ -144,8 +153,9 @@ async function plan(
   const before = await sessionsLeft(client, actor.academyId, input.studentId);
   const held = reservation?.status === "RESERVED" ? reservation : null;
   if (input.outcome === "STUDENT_ABSENT") {
+    // Batch 5 E2: the held lesson stays reserved as the protected makeup entitlement (no release).
     return {
-      effect: { attendance: "STUDENT_ABSENT", deductsSession: false, releasesReservation: Boolean(held), teacherCredited: false, sessionsLeftBefore: before, sessionsLeftAfter: before + (held ? 1 : 0) },
+      effect: { attendance: "STUDENT_ABSENT", deductsSession: false, releasesReservation: false, teacherCredited: false, sessionsLeftBefore: before, sessionsLeftAfter: before },
       reservation: held,
       deductFrom: null,
     };
@@ -202,9 +212,8 @@ export async function resolveAttendance(
           select: { id: true },
         });
         ledgerId = row.id;
-      } else if (result.reservation) {
-        await tx.sessionReservation.update({ where: { id: result.reservation.id }, data: { status: "RELEASED", releasedAt: now } });
       }
+      // STUDENT_ABSENT: the reservation stays RESERVED for the makeup (Batch 5 E2).
       await tx.sessionStudent.update({
         where: { sessionId_studentId: { sessionId: input.sessionId, studentId: input.studentId } },
         data: { attendanceStatus: input.outcome },
@@ -221,6 +230,16 @@ export async function resolveAttendance(
           subscriptionLedgerId: ledgerId,
         },
         select: { id: true, outcome: true, createdAt: true },
+      });
+      // Batch 5 B5-01: the resolution in the session history, committed with it.
+      await recordSessionEvent(tx, {
+        academyId: actor.academyId,
+        sessionId: input.sessionId,
+        eventType: "ATTENDANCE_RECORDED",
+        actor: { userId: actor.id, role: actor.role },
+        after: { studentAttendance: input.outcome },
+        reason: input.reason.trim(),
+        refs: { studentId: input.studentId, subscriptionLedgerId: ledgerId },
       });
       await enqueueAdminFlag(tx, actor.academyId, "ATTENDANCE_RESOLVED", `ATTENDANCE_RESOLVED:${resolution.id}`, {
         sessionId: input.sessionId,

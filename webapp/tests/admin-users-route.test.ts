@@ -1,4 +1,6 @@
 import { getMessagingProvider } from "../lib/messaging/provider";
+// Batch 5 D2: these tests cover the route logic after a confirmed password (step-up allowed).
+jest.mock("../lib/auth/step-up", () => ({ requireSensitiveStepUp: jest.fn().mockResolvedValue(null) }));
 jest.mock("../lib/messaging/provider", () => ({ getMessagingProvider: jest.fn() }));
 import { GET, POST } from "../app/api/admin/users/route";
 import { PATCH } from "../app/api/admin/users/[id]/route";

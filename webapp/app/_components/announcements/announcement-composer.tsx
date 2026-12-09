@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { zonedDayRangeUtc } from "../../../lib/schedules/recurrence";
+import { useApiError } from "../ui/use-api-error";
 
 type Summary = { activeUsers: number; whatsappRecipients: number; withoutPhone: number; optedOut: number; sharedNumbersMerged: number };
 
@@ -15,6 +16,7 @@ type Summary = { activeUsers: number; whatsappRecipients: number; withoutPhone: 
  * cannot be edited.
  */
 export default function AnnouncementComposer({ defaultExpiryDays, maxPerDay, timeZone }: { defaultExpiryDays: number; maxPerDay: number; timeZone: string }) {
+  const apiError = useApiError();
   const t = useTranslations("announcementsAdmin");
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -33,7 +35,7 @@ export default function AnnouncementComposer({ defaultExpiryDays, maxPerDay, tim
       const response = await fetch("/api/announcements/recipients");
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("error"));
+        setMessage(apiError(payload, t("error")));
         return;
       }
       setSummary(payload.data);
@@ -72,7 +74,7 @@ export default function AnnouncementComposer({ defaultExpiryDays, maxPerDay, tim
         return;
       }
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("error"));
+        setMessage(apiError(payload, t("error")));
         return;
       }
       setTitle("");

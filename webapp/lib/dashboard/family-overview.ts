@@ -48,6 +48,22 @@ export async function getChildOverviews(academyId: string, studentIds: string[],
             },
           }),
           withInvoices ? prisma.invoice.count({ where: { academyId, studentId, status: "PENDING" } }) : Promise.resolve(null),
+          // Batch 5 (E2, §8): lessons held for makeups (reserved on an absence or a missed session) and the
+          // makeups already booked. Lesson counts only, never money.
+          prisma.sessionReservation.count({
+            where: {
+              academyId,
+              studentId,
+              status: "RESERVED",
+              session: { OR: [{ status: "MISSED" }, { students: { some: { studentId, attendanceStatus: "STUDENT_ABSENT" } } }] },
+            },
+          }),
+          prisma.session.findMany({
+            where: { academyId, status: "SCHEDULED", scheduledEnd: { gt: now }, replacementForSessionId: { not: null }, students: { some: { studentId } } },
+            orderBy: { scheduledStart: "asc" },
+            take: 3,
+            select: { id: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } },
+          }),
         ]),
       ),
     ),
@@ -55,13 +71,14 @@ export async function getChildOverviews(academyId: string, studentIds: string[],
   return studentIds.map((studentId, index) => {
     const rows = attendance.filter((row) => row.studentId === studentId);
     const count = (status: string) => rows.find((row) => row.attendanceStatus === status)?._count._all ?? 0;
-    const [nextSession, pendingInvoices] = perChild[index];
+    const [nextSession, pendingInvoices, heldMakeupLessons, upcomingMakeups] = perChild[index];
     return {
       studentId,
       nextSession,
       package: packageSummary(subscriptions.filter((subscription) => subscription.studentId === studentId)),
       attendance: { attended: count("ATTENDED"), absent: count("STUDENT_ABSENT") },
       pendingInvoices,
+      makeups: { held: heldMakeupLessons, upcoming: upcomingMakeups },
     };
   });
 }

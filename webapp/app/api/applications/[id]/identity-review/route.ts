@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { supervisorDecisionGuard } from "../../../../../lib/applications/supervisor-scope";
 import { requireApiRoles } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 
@@ -43,7 +44,7 @@ export async function POST(
   }
 
   const { user, error } =
-    await requireApiRoles(["ADMIN"]);
+    await requireApiRoles(["ADMIN", "SUPERVISOR"]);
 
   if (error) return error;
 
@@ -56,6 +57,9 @@ export async function POST(
       "Invalid identifier.",
     );
   }
+  // Batch 5 B5-15 (Q11): identity review is part of deciding a Student/Guardian application.
+  const scopeError = await supervisorDecisionGuard(user, id);
+  if (scopeError) return scopeError;
 
   const parsed = identityReviewSchema.safeParse(
     await request.json().catch(() => null),

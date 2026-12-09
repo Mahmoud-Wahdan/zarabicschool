@@ -11,6 +11,8 @@ import { formatMoney } from "../../../lib/payments/format";
 import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
 import { wallClockInputToUtc } from "../../../lib/schedules/recurrence";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useApiError } from "../ui/use-api-error";
+import { useStepUp } from "../auth/step-up";
 
 type RateRecord = { id: string; hourlyRateMinor: number; currency: string; effectiveFrom: Date | string };
 type PolicyRecord = { id: string; policyType: "CUSTOM" | "ACADEMY_DEFAULT"; effectiveFrom: Date | string };
@@ -80,6 +82,10 @@ export default function AdminPayrollPanel({
     return { fingerprint, key };
   }
 
+  // Batch 5 B5-17: manual payroll entries ask for a recent password confirmation.
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
+  const apiError = useApiError();
+
   async function post(url: string, body: unknown, successMessage: string, idempotent = false) {
     setMessage("");
     setBusy(true);
@@ -89,15 +95,15 @@ export default function AdminPayrollPanel({
       if (idem) headers["idempotency-key"] = idem.key;
       let response: Response;
       try {
-        response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+        response = await fetchWithStepUp(url, { method: "POST", headers, body: JSON.stringify(body) });
       } catch {
         // Network failure: the key is kept, so retrying the same entry is safe.
-        setMessage("NETWORK_ERROR");
+        setMessage(t("networkError"));
         return false;
       }
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? payload.error?.code ?? "ERROR");
+        setMessage(apiError(payload, t("actionFailed")));
         return false;
       }
       // Recorded: the next identical entry is a NEW payment and gets a new key.
@@ -111,6 +117,7 @@ export default function AdminPayrollPanel({
 
   return (
     <div className="space-y-6">
+      {stepUpDialog}
       <section id="teacher-rate-settings" className="z-card scroll-mt-24 rounded-xl p-5">
         <h2 className="font-semibold text-primary">{t("defaultRateTitle")}</h2>
         <p className="mt-1 text-body-sm text-on-surface-variant">{t("defaultRateHistoricalNote")}</p>

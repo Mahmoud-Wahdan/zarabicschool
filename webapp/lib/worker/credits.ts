@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "../prisma";
+import { refreshLowCreditState } from "../credits/low-credit";
 import { runSerializable } from "../credits/reservation";
 import { logEvent } from "../observability/logger";
 
@@ -48,6 +49,7 @@ export async function processMonthlyCreditExpiry(now = new Date(), academyId?: s
           select: {
             id: true,
             academyId: true,
+            studentId: true,
             status: true,
             packageType: true,
             periodEndsAt: true,
@@ -81,6 +83,8 @@ export async function processMonthlyCreditExpiry(now = new Date(), academyId?: s
               sessionsDelta: -expirable,
             },
           });
+          // Batch 5 B5-09: expired lessons can start a low-credit episode for the payer.
+          await refreshLowCreditState(tx, fresh.academyId, fresh.studentId, now);
         }
         const balanceAfter = balance - expirable;
         // Terminal state only when nothing is pending: reserved sessions may still

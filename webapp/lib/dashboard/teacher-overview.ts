@@ -55,7 +55,7 @@ export type ReportToWrite = {
   studentName: string;
   subject: { nameAr: string; nameEn: string };
   scheduledStart: Date;
-  state: "missing" | "rejected";
+  state: "missing" | "rejected" | "reopened";
   rejectionReason: string | null;
 };
 
@@ -68,7 +68,8 @@ export async function getTeacherReportsToWrite(teacherId: string, now: Date): Pr
   const sessions = await prisma.session.findMany({
     where: {
       teacherId,
-      status: { in: ["SCHEDULED", "COMPLETED"] },
+      // An automatic MISSED (Batch 5 Q3) is still owed a report inside the window: submitting reconciles it.
+      OR: [{ status: { in: ["SCHEDULED", "COMPLETED"] } }, { status: "MISSED", missedSource: "AUTO" }],
       scheduledEnd: { lte: now, gte: new Date(now.getTime() - REPORT_LOOKBACK_DAYS * DAY_MS) },
     },
     orderBy: { scheduledStart: "desc" },
@@ -80,20 +81,30 @@ export async function getTeacherReportsToWrite(teacherId: string, now: Date): Pr
       },
     },
   });
+  // Batch 5 (A8): a report reopened by staff is listed again until its new deadline.
+  const reopened = new Set(
+    (
+      await prisma.sessionReportReopening.findMany({
+        where: { teacherId, status: "APPROVED", deadline: { gt: now } },
+        select: { sessionId: true, studentId: true },
+      })
+    ).map((row) => `${row.sessionId}:${row.studentId}`),
+  );
   const items: ReportToWrite[] = [];
   for (const session of sessions) {
     const byStudent = new Map(session.reports.map((report) => [report.studentId, report]));
     for (const row of session.students) {
       const report = byStudent.get(row.studentId);
-      if (report && report.status !== "REJECTED") continue;
-      if (!report && !sessionReportWindowOpen(session.scheduledEnd, now)) continue;
+      // Batch 5 B5-07: a report reopened by staff for correction is listed like a rejected one.
+      if (report && report.status !== "REJECTED" && report.status !== "REOPENED") continue;
+      if (!report && !sessionReportWindowOpen(session.scheduledEnd, now) && !reopened.has(`${session.id}:${row.studentId}`)) continue;
       items.push({
         sessionId: session.id,
         studentId: row.studentId,
         studentName: row.student.user.displayName,
         subject: session.subject,
         scheduledStart: session.scheduledStart,
-        state: report ? "rejected" : "missing",
+        state: report ? (report.status === "REOPENED" ? "reopened" : "rejected") : "missing",
         rejectionReason: report?.rejectionReason ?? null,
       });
     }

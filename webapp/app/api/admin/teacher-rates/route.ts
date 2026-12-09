@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { requireSensitiveStepUp } from "../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../lib/dal";
 import { createCustomTeacherRate } from "../../../../lib/payroll/rates";
 import { prisma } from "../../../../lib/prisma";
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRoles(["ADMIN"]);
   if (error) return error;
+  // Batch 5 D2: teacher rates needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const parsed = teacherRateCreateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid teacher rate.", fields: parsed.error.flatten().fieldErrors } }, { status: 400 });

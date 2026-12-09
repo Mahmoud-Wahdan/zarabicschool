@@ -1,12 +1,178 @@
 # Takeover Decisions and Open Questions
 
+## Batch 6 — Replace OpenWA with WAHA GOWS (owner, 2026-12-09) — approved
+
+Spec: [2026-12-09-batch-6-waha-design.md](../superpowers/specs/2026-12-09-batch-6-waha-design.md); plan:
+[2026-12-09-batch-6-waha.md](../superpowers/plans/2026-12-09-batch-6-waha.md). Infrastructure migration only — no
+notification business rule changes.
+
+- **D1 Connectivity:** Railway worker → WAHA over Railway private networking; Vercel → WAHA over authenticated public
+  HTTPS for the existing direct sends (credentials, account security notice); WAHA → Vercel through HMAC-signed
+  webhooks. Temporary passwords are never stored in the queue. WAHA dashboard and Swagger secured; credentials stay
+  server-side.
+- **D2 Version:** latest stable WAHA is 2026.11.1 (2026-12-02). The installed version, tier, engine, session name and
+  API capabilities must be confirmed with `GET /api/server/version` and `GET /api/sessions/primary` before relying on
+  version-specific behavior. No automatic WAHA upgrade or redeploy.
+- **D3 Storage (owner, 2026-12-09, final):** WAHA uses `WAHA_LOCAL_STORE_BASE_DIR=/app/data/sessions` and
+  `WHATSAPP_FILES_FOLDER=/app/data/media`, covered by the existing Railway volume (verify the mount is `/app/data` or a
+  parent). No move to `/app/.sessions`; keep the connected `primary` session; never recreate it or force a QR scan.
+- **Variable name (owner, 2026-12-09, final):** `WAHA_SESSION=primary` replaces `WAHA_PRIMARY_SESSION`.
+- **Acceptance ≠ delivery (owner review, 2026-12-09):** gateway acceptance stores the message id and leaves
+  `delivery_status` empty (history: "Accepted by gateway"); `SENT`/`DELIVERED`/`READ`/`FAILED` come only from signed
+  WAHA acks. Rows written before Batch 6 keep their stored values.
+- **D4 Business rules:** unchanged — schedules, existing cancellation/expiry behavior, T−120 reminders, daily schedule,
+  late-start reminder and Admin escalation, rescheduling, report reminders, throttles, AR/EN copy, academy timezone,
+  12-hour times, Zoom-link restrictions. No generic expiry, no `EXPIRED` status, no OTP.
+- **D5 Recovery:** continuous gateway/session monitoring; native reconnection first; at most 3 session restarts per
+  rolling hour with a 5-minute cooldown, persisted across worker restarts; never restart a `STOPPED` session or one
+  waiting for QR/passkey; never delete auth data; alert the Admin when manual action is needed; stop automatic sending
+  when an account restriction is detected (resumed by an Admin).
+- **D6 Alerts:** Admin dashboard warning banner, WhatsApp page status (reason, last working connection, outage and
+  recovery times, worker and gateway health), structured logs. No email or new notification infrastructure.
+- **D7 Webhooks:** global WAHA webhook env configuration, events `message.ack` and `session.status`, HMAC verified.
+- **D8 OpenWA removal:** all OpenWA code, env, UI and backup-session support removed from the app. Local clones,
+  patch files, the OpenWA Railway service and obsolete docs are removed only after a verified cutover, from an exact
+  inventory, with owner approval. Historical notification rows and provider ids are kept.
+- **D9 Worker:** do not stop the worker; protect pending notifications during the transition; audit jobs failed by the
+  removed OpenWA configuration and recover only eligible ones confirmed never accepted — no blind resend.
+- **Recorded conflict — deferred for later review (owner, 2026-12-09; no change made):** the directive lists "daily reminders at 12:00 PM". The implemented and
+  documented rule (BUSINESS_RULES "WhatsApp schedule", S-08/D5) plans the teacher daily schedule at the teacher's local
+  midnight (12:00 AM) and never sends it at or after 08:00. Batch 6 preserves the code exactly. *Owner question:* was
+  12:00 AM (midnight) meant?
+
+## FINAL DIRECTIVE — Complete and Close Batch 5 (owner, 2026-12-09) — final, supersedes conflicting entries below
+
+- **Product principle:** ZarabicSchool is a configurable multi-tenant SaaS. Per-academy settings, mandatory tenant
+  isolation (not only `academy_id` columns or UI filters), no global hardcoding of configurable policies, and no
+  retroactive change to settled financial records when a setting changes. Applied to the Batch 5 scope only.
+- **D1 Next.js:** approved — `next@16.4.6` + `eslint-config-next@16.4.6`; no other minor/major upgrade.
+- **D2 Step-up (server-enforced, existing 5-minute mechanism):** manual payroll adjustments, payroll reversals, teacher
+  disbursements, manual invoice payment confirmation, payment proof approval, refunds, manual student credit
+  adjustments, subscription creation and cancellation, package pricing changes, teacher rates, exchange rates, user
+  role changes, account disabling, administrative password resets, payment configuration, academy WhatsApp number,
+  renewal grace period. Not for ordinary operational workflows. Idle logout stays out of the security log; idle
+  timeout unchanged.
+- **D3 Dependencies:** fix compatible advisories (cross-spawn, ws, fast-uri, qs, typescript-eslint, other confirmed)
+  with patch/minor updates; no `npm audit fix --force`, no Prisma or Jest downgrade, no unsupported overrides;
+  unresolved items documented. Kept separate from feature changes. Full-project ESLint must run.
+- **D4 Migrations:** the owner runs `prisma migrate deploy`. The agent rechecks status, never edits applied
+  migrations, adds new non-destructive migrations for further schema changes (including database-level tenant
+  isolation) and completes B5-13 on an isolated PostgreSQL.
+- **D5 Group sessions:** kept as a per-academy feature. Admin-only toggle in academy settings, default OFF for
+  ZarabicSchool, enforced in UI **and** backend (no new group sessions while off). History preserved. Disabling
+  never cancels, deletes, re-credits or re-settles anything; the Admin explicitly chooses what happens to existing
+  group bookings (keep them, or cancel/convert through the supported workflows).
+  **Group payroll policy (per academy, Admin-selected):** (1) full pay when at least one student attended,
+  (2) proportional to attending students, (3) pay only when all attended, (4) manual Admin review. Default = the
+  behavior before this decision (3, with partial attendance sent to the Admin as before). Student attendance and
+  credit settlement stay per student. Settled payroll is never recalculated.
+- **D6 Notifications:** the outstanding-report digest runs at **11:00 PM in the academy's configured timezone**
+  (the academy Admin's timezone), not per teacher timezone. All other approved notifications unchanged (daily
+  schedule, T-120, T+3, T+10, low credit, trial, payment). No duplicates, 12-hour AM/PM display, never a direct
+  Zoom link in WhatsApp.
+- **Join links:** existing approved behavior preserved; no new expiry policy.
+- **D7 Scope:** B5-01 … B5-35 all in Batch 5.
+- **Execution autonomy (Batch 5 only):** non-destructive technical decisions within scope without asking; stop only
+  for new business rules, financial policy changes, destructive operations, major architecture changes,
+  production migrations, commit/push/deploy.
+- **Superseded:** the 2026-12-08 note that the group toggle "controls the UI" only (backend now enforces it);
+  Q7's teacher-timezone digest (now academy timezone); the "group removal" items in the 2026-12-09 review.
+
+### Implementation choices under the final directive (2026-12-09, technical, within approved scope)
+
+- **Group payroll policy:** stored per academy in `academy_settings` (`group_payroll_policy`), read inside the settlement transaction when the group's pay is decided (`lib/payroll/group-policy.ts`); attendance correction uses the same decision. A PROPORTIONAL share that rounds to 0 is sent to the Admin instead (a session credit must be > 0). A correction that changes a proportional share never edits the credit: it raises `PAYROLL_RECONCILIATION_REQUIRED` for the Admin.
+- **Group switch:** `show_group_scheduling` (existing key) now also guards `POST /api/sessions`, `POST /api/sessions/recurrences` and `POST /api/admin/enrollments`. Continuations of existing bookings (series weeks, makeups/replacements of an existing group session) are not "new group sessions" and stay allowed. The switch moved from Accounts to Academy settings.
+- **Step-up mapping:** "manual student credit adjustments" has no standalone endpoint; lesson ledger adjustments are written only by attendance corrections (an operational staff workflow, not step-up). "Subscription creation" maps to Admin invoice (package) creation and to recurring-subscription creation/cancellation; "payment configuration" to the Paymob plan link and pay-per-session settings. Payment proof confirmation has had no UI since 2026-10-24 (dormant API) and is protected server-side. Financial step-ups write a `FINANCIAL_OPERATION` security event when the step-up is accepted.
+- **Tenant isolation:** additive migration `20261209100000_tenant_isolation_triggers` (49 same-academy triggers, one generic function). RLS was not introduced: the app connects with one privileged role, so RLS would require per-request session variables (an architecture change). Existing rows are not re-validated by the migration; `docs/specs/tenant-isolation-audit.sql` (read-only) checks them.
+- **Indexes:** additive migration `20261209110000_batch5_query_indexes` (7 indexes for Batch 5 query patterns).
+- **Branding (B5-31):** `lib/branding.ts` reads an optional per-academy `branding.brandName`; the default keeps the current look ("ZarabicSchool" WhatsApp header). No settings UI added (not in scope).
+- **Localized errors (B5-28):** shared `apiErrors` messages for every API error code; Arabic readers never see server English.
+- **Release check:** `db:verify` "settled ATTENDED reports without a teacher credit" now applies to PRIVATE sessions with a present teacher only (Batch 5 group policies and teacher absence legitimately have no credit).
+- **Dependencies (D3):** next/eslint-config-next 16.4.6; cross-spawn 7.1.2, ws 8.23.1, fast-uri 3.1.9, qs 6.17.1, typescript-eslint 8.75.0 (lockfile updates within existing ranges). Unresolved, documented: `effect` ≤3.22.0 (high, ReDoS) via the Prisma CLI only (`@prisma/config` pins 3.20.0 in every Prisma 7 release; no patched Prisma 7; npm's fix is a downgrade to 6.12.0 — refused); the Jest 30.5 tooling chain (moderate; npm's fix is a Jest downgrade — refused). Neither reaches the production runtime.
+
 ## Group sessions as an academy UI setting (owner, 2026-12-08)
 
 - Restore private and group session support from the pre-removal implementation, including Prisma schema, scheduling, recurring series, rosters, reports, notifications and linked records. Keep the independent B5-01 session history changes and its additive migration.
 - Keep `20261208090000_remove_group_sessions` and `20261208110000_private_sessions_only` out of the release. The removal decision and its G1/G2 questions below are historical. Retain the existing `session_students` relationship and historical financial links.
 - Give Admin an academy-scoped **Show group scheduling options** toggle in Accounts (`/[locale]/admin/users`). Persist the boolean in the existing `academy_settings` table. The read path uses the signed-in academy and the write is Admin-only. This setting controls the UI, with existing session APIs and workers retaining group support.
 - Release design: default the group option to off for ZarabicSchool. With the toggle off, staff creation forms offer private scheduling. Existing group sessions remain visible and operational so staff, teachers and families can manage or attend booked lessons and access reports. Turning it on restores the existing group scheduling and enrollment controls.
-- Status: `docs/batch5-group-scheduling.patch` contains the release split and Accounts toggle. Git verified it against the active checkout, and TypeScript source and translation syntax checks passed on a temporary copy. The patch is pending application in the active checkout. Prisma Client generation and full type checking remain unverified because the local environment ran out of resources during generation.
+- Status (updated 2026-12-08, evening): the patch is applied and committed in `a60c3b1`. Only `20261208100000_session_events` is in the migration folder; the two removal migrations are not. The owner reports `migrate deploy` ran and the migration status is clean. Prisma Client generation, `tsc` and `next build` pass on the current checkout.
+
+## Attendance, makeup and expiry directive (owner, 2026-12-08 evening)
+
+Source: "ZarabicSchool — Batch 5 Continuation" §2–§7, plus four owner answers given the same evening. **Supersedes:** Q1 (teacher paid for the original on student absence; same-teacher makeup unpaid); the pay part of Q2 (the original teacher keeps pay when another teacher delivers the makeup); the plan's B5-04 `CARRIED` reservation design; and the D36c Supervisor 7-day limit, for sessions whose report window expired. Rules: BUSINESS_RULES "Batch 5 rules → Outcomes".
+
+| # | Subject | Decision |
+|---|---|---|
+| A1 | Student absent, teacher present | No deduction, no teacher pay; makeup within the original window; pay only when a makeup completes and its report is approved; never twice across the original and its attempts. |
+| A2 | Makeup by another teacher | Owner answer: only the makeup teacher is paid, normally. |
+| A3 | Teacher absent, student present | No deduction, no pay, entitlement preserved. |
+| A4 | Both absent | Automatic MISSED (Q3); no deduction, no pay. |
+| A5 | Repeated absence | Entitlement kept within the original window; deadline never reset; no penalty. |
+| A6 | Group sessions | Per-student attendance and deduction; automatic teacher pay only when all attended; partial attendance → Admin sets compensation manually; Supervisor has no compensation controls. |
+| A7 | Group makeup | Owner answer: the makeup is its own session and pays the teacher normally. |
+| A8 | Expired report, both attended | Staff confirm attendance (owner answer: Admin or Supervisor, no 7-day limit for expired reports) → deduction; teacher pay pending; teacher requests reopening; Admin or Supervisor approves; approval settles the teacher side once. |
+| A9 | Attendance corrections | Admin and Supervisor, also after approval; full history; extra pay posted to the next payroll; overpayment → Admin manual reconciliation, no automatic deduction. |
+| A10 | Makeup window expiry | Review queue (R11); nothing automatic. |
+| A11 | Expired package | Owner answer: Admin or Supervisor approves the makeup with a reason; booked without a new reservation; settles with the existing outside-period Admin flag. |
+| A12 | Legacy anchor | Sessions with no recorded original use their current start (confirms the B5-02 owner question). |
+
+### Owner decisions E1–E3 (2026-12-08, night — "Complete Batch 5")
+
+These supersede the conflicting choices below: the Free Trial exclusion from auto-MISSED, released absence credits, and the broad package approval.
+
+| # | Subject | Decision |
+|---|---|---|
+| E1 | Free Trial auto-MISSED | Trials are included under the same both-absent conditions. The session, trial session, entitlement and outcome review are updated consistently through the existing trial state machine, and the trial goes to the management review queue. No paid credit or payroll enters the trial workflow. |
+| E2 | Protected makeup entitlement | After a student or teacher absence, the lesson stays **reserved** for its makeup. It is never returned to the free balance, never usable by other bookings or series, moves atomically to each makeup attempt, is deducted once when a qualifying lesson completes, survives monthly expiry, and is kept pending review when the window expires. Nothing automatic settles, releases, deducts or cancels it. |
+| E3 | Exceptional package approval | Allowed only when the student's relevant package has expired. Admin or Supervisor approves with a reason and audit history, and the reserved entitlement is preserved. An active package with too little balance is not a reason. No free credits and no implicit negative balance. |
+
+Gap fixes approved with E1–E3:
+- Auto-MISSED uses a durable activation timestamp (catch-up after downtime) instead of a rolling 24 hours.
+- One outstanding makeup per original session and student across the whole chain, with no parallel branches.
+- Approved-report reopening (B5-07).
+
+### Implementation choices for E1–E3 and phases B–E (2026-12-09, for review)
+
+- **E2 hold:** an absence leaves its reservation RESERVED (approved report, staff resolution, teacher absence, and a re-hold after a correction restore). `transferHold` moves it to each attempt on the same package; cancelling a makeup hands it back to the session it replaced; a correction to present consumes it. Monthly expiry already excludes reserved units, so the package stays ACTIVE while anything is held.
+- **E3 "expired":** the held lesson's package is no longer ACTIVE, or its period ended before the makeup start. Without a held lesson, a makeup needs a normal reservation; no approval path creates credit.
+- **Chain integrity:** source session locked FOR UPDATE; one SCHEDULED attempt per chain and student; a new attempt only from the latest one (`MAKEUP_NOT_LATEST_ATTEMPT`). Separate original sessions are independent.
+- **E1 trials:** an auto-MISSED trial session moves to REVIEW_REQUIRED (trial session and entitlement) with a `SESSION_AUTO_MISSED` trial event (actor: system); staff use the existing no-show disposition. A report inside the window restores it only while that review is undecided.
+- **Auto-MISSED activation:** `academy_settings.auto_missed_active_from` is written on first run (create-only). Catch-up is up to 5 batches of 200 per academy per tick.
+- **B5-07:** reopening an approved report sets REOPENED with a 7-day `reopen_deadline`. The teacher corrects the content (the attendance outcome is unchanged; attendance changes use B5-03). Re-approval never settles again (`settledAt`). Staff may close an unused reopening.
+- **B5-08:** the digest is planned only for teachers with a session in the report window; auto-MISSED sessions count as owing a report.
+- **B5-09:** the episode is tracked per student (`students.low_credit_notified_at`), not per package, because bookable lessons are counted across packages. Manual subscription adjustments do not trigger a re-check until the next booking or purchase.
+- **B5-10:** link expiry is our own `invoice_payment_links` row (7 days; a resend revokes older links). The signed-in invoice list still lets the payer pay an open invoice; the expiry applies to the shared link. A late valid payment is settled once and flagged `PAID_AFTER_LINK_EXPIRY`.
+- **B5-15:** Supervisor approve/reject/identity-review is limited to Student/Guardian applications; Teacher applications get a recommendation (HIRE / DO_NOT_HIRE + note) and the Admin decides.
+- **B5-16:** idle is tracked per browser with a signed cookie. Idle sign-outs are not written to the security log (the proxy does not use the database).
+- **B5-17:** the step-up list is limited to the operations the spec names (R29: manual payroll adjustments, reversals, disbursements). *Owner question:* which other operations need password confirmation?
+- **B5-18:** new actions are recorded at login, step-up and manual payroll entries; never secrets or amounts.
+- **B5-25:** link audit — staff destinations added for APPLICATION_NEW, COMPLAINT_OPEN, TEACHER_FLAG and session-less attendance/settlement flags. Trial notices for families keep the home page (the trial card lives there).
+
+### Implementation choices under this directive (for review, not new rules)
+
+- **Credit "carry" reuses the existing mechanism.** A student absence releases the reservation (no deduction); booking a makeup reserves a credit on the makeup. No `CARRIED` status or `makeup_session_id` column is needed.
+- **Makeup chain.** A makeup links to the session it replaces (`replacement_for_session_id`). Its window comes from the chain's root session, so attempts never extend it.
+- **Eligible for a makeup:** a MISSED or CANCELLED session, or a session where the student is `STUDENT_ABSENT`, with no outstanding (SCHEDULED) makeup for that student.
+- **Teacher attendance** is a nullable `sessions.teacher_attendance` (PRESENT/ABSENT), set by Admin/Supervisor. Marking ABSENT on an ended session without an approved report makes it MISSED (`missed_source = TEACHER_ABSENT`) and releases the reservations.
+- **Group pay timing.** A group session's teacher credit is created when the last roster report is approved and every student attended. If some attended and some did not, the Admin receives a `GROUP_PARTIAL_ATTENDANCE` item and uses the existing manual payroll entry.
+- **Report reopening** is a request table (`session_report_reopenings`), because an expired first submission has no report row to carry a `REOPENED` status.
+- **Automatic MISSED scope:** only sessions that ended within the last 24 hours, so the first run after release never rewrites older unreported sessions (forward only, Q16). Free Trial sessions and sessions with recorded teacher attendance are skipped (Free Trials keep their own outcome flow, B5-11). An auto-MISSED session stays reportable on the teacher's report page and home list; submitting reconciles it.
+- **Makeup window applies to every replacement**, including those created by approving an outage/absence request. Past the window only an Admin can continue, with a reason.
+- **Package approval** (A11) is offered whenever no bookable credit exists, not only for expired packages; the reason is recorded on the `MAKEUP_LINKED` event.
+- **Private pay** keeps the original rule for every non-group session (any session type other than GROUP).
+- **Corrections** are `ATTENDANCE_CORRECTED` session events (no new table). Credit is restored with an `ADMIN_ADJUSTMENT` of +1. It is re-deducted with a `SESSION_DEDUCTION`, or with a −1 adjustment when a deduction already exists. Removing a teacher credit, whether or not it was paid out, raises `PAYROLL_RECONCILIATION_REQUIRED` for the Admin. Corrections are refused while a makeup for that student is outstanding.
+
+## B5-02 reschedule window — implementation choices (2026-12-08)
+
+Applies Q5 / R07. Recorded for review; none is a new business rule.
+
+- **Academy time zone source (conflict resolved):** Q5, R07 and BUSINESS_RULES say "academy timezone"; an earlier HANDOFF line said "no academy-wide timezone setting". Q5 is the approved decision, so the zone is an Admin setting on the Sessions page, stored in `academy_settings` (`academy_timezone`, default `Africa/Cairo` — the existing user default). Supervisors cannot see or change it.
+- **"One calendar month from the original date":** counted in calendar days in the academy zone. The new start may fall on any time up to the end of the same day-of-month one month later; a missing day clamps to the month's last day (Jan 31 → Feb 28/29). Moving a session earlier than its original is not limited by the window.
+- **Anchor:** `sessions.original_scheduled_start` (new nullable column, migration `20261208120000_session_original_start`) is set on the first start change and never moved. For a session with no stored value, the anchor is the earliest B5-01 `RESCHEDULED` event's previous start, else the current start. Sessions moved before any history existed therefore count from their current start; no original is invented. **Owner confirmed (A12).**
+- **Scope:** only a change of start is checked; an end-only change is not a reschedule of the date. The rule applies to every session moved through `PATCH /api/sessions/[id]`, including trial sessions.
+- **Override:** Admin only, reason mandatory, recorded as the `RESCHEDULED` event's reason with `deadlineOverridden: true`. A Supervisor past the window gets 409 `RESCHEDULE_WINDOW_EXCEEDED`.
+- **Not in B5-02:** R11 (window expiry → follow-up queue) is implemented in B5-04 as the expired-makeup review queue (A10).
 
 ## Batch 5 owner decisions (approved 2026-12-08)
 

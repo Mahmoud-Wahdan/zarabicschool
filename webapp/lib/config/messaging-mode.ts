@@ -10,6 +10,6 @@ const NON_PRODUCTION_PROVIDERS = ["console", "fake"];
 export function assertMessagingProviderAllowed(env: Record<string, string | undefined> = process.env): void {
   const provider = env.MESSAGING_PROVIDER?.trim().toLowerCase();
   if (env.NODE_ENV === "production" && provider && NON_PRODUCTION_PROVIDERS.includes(provider)) {
-    throw new Error(`MESSAGING_PROVIDER=${provider} is not allowed in production. Remove it (production always uses OpenWA).`);
+    throw new Error(`MESSAGING_PROVIDER=${provider} is not allowed in production. Remove it (production always uses WAHA).`);
   }
 }

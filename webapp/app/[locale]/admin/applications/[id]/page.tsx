@@ -6,6 +6,7 @@ import DashboardShell from "../../../../_components/dashboard-shell";
 import { requireRoles } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 import { Link } from "../../../../../i18n/navigation";
+import RecommendationForm from "./recommendation-form";
 import ReviewActions from "./review-actions";
 import ApplicationAudioPlayer from "./audio-player";
 import { localeDateTimeFormat } from "../../../../../lib/schedules/display";
@@ -29,7 +30,8 @@ export default async function AdminApplicationDetailPage({
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  const user = await requireRoles(["ADMIN"]);
+  // Batch 5 B5-15 (Q11): Supervisors review applications; Teacher hiring stays with the Admin.
+  const user = await requireRoles(["ADMIN", "SUPERVISOR"]);
   const { locale, id } = await params;
   const t = await getTranslations({ locale, namespace: "adminApplications" });
   const application = await prisma.application.findFirst({
@@ -45,6 +47,10 @@ export default async function AdminApplicationDetailPage({
       reviewedAt: true,
       approvedAt: true,
       rejectionReason: true,
+      recommendation: true,
+      recommendationNote: true,
+      recommendedAt: true,
+      recommendedBy: { select: { displayName: true } },
       introVideoUrl: true,
       recitationAudioPath: true,
       recitationAudioFormat: true,
@@ -278,6 +284,26 @@ const identityCandidates =
         </dl>
       </section>
 
+      {type === "TEACHER" ? (
+        <section className="mt-4 z-card rounded-xl p-5">
+          <h2 className="font-semibold text-primary">{t("recommendation.title")}</h2>
+          <p className="mt-2 text-sm">
+            {application.recommendation && application.recommendedAt
+              ? t("recommendation.recorded", {
+                  value: t(`recommendation.options.${application.recommendation}`),
+                  name: application.recommendedBy?.displayName ?? "—",
+                  date: formatDate(application.recommendedAt),
+                })
+              : t("recommendation.none")}
+          </p>
+          {application.recommendationNote ? <p className="mt-1 text-sm text-on-surface-variant">{application.recommendationNote}</p> : null}
+        </section>
+      ) : null}
+      {user.role === "SUPERVISOR" && type === "TEACHER" ? (
+        application.status === "NEW" || application.status === "REVIEWED" ? (
+          <RecommendationForm applicationId={application.id} current={application.recommendation === "HIRE" || application.recommendation === "DO_NOT_HIRE" ? application.recommendation : null} />
+        ) : null
+      ) : (
       <ReviewActions
       identityCandidates={identityCandidates}
         applicationId={application.id}
@@ -289,6 +315,7 @@ const identityCandidates =
         childCount={children.length}
         subjectTeachersByEntry={subjectTeachersByEntry}
       />
+      )}
     </DashboardShell>
   );
 }

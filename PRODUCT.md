@@ -26,7 +26,7 @@ Built for one academy first and meant to become a SaaS for other academies later
 
 - Arabic is the default language (RTL); English is complete; report languages also include fr, de, tr.
 - Every time is shown in the viewer's own time zone; families live in many countries.
-- WhatsApp (OpenWA) is a second channel; every notice also exists in the platform. Messages carry platform links, never raw Zoom links.
+- WhatsApp (WAHA gateway) is a second channel; every notice also exists in the platform. Messages carry platform links, never raw Zoom links.
 - Staging runs through an ngrok tunnel on the owner's PC; production hosting is still open.
 
 ## Capabilities and Constraints

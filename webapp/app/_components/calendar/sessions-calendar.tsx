@@ -52,6 +52,7 @@ export default async function SessionsCalendar({
   scheduleHref,
   scheduleLabel,
   exportName,
+  sessionHref,
 }: {
   title: string;
   subtitle: string;
@@ -69,6 +70,8 @@ export default async function SessionsCalendar({
   basePath: string;
   /** What each entry names besides the subject. */
   show: "teacher" | "students" | "both";
+  /** Where a session entry opens (its detail or report page for this role); plain text when null. */
+  sessionHref?: (session: CalendarSession) => string | null;
   scheduleHref: string;
   scheduleLabel: string;
   /** Excel export in the table view; omit to hide it. */
@@ -180,7 +183,11 @@ export default async function SessionsCalendar({
                     {day.entries.map((entry) => (
                       <li key={entry.id} className={`rounded-md px-2 py-1.5 text-label-sm ${CHIP[entry.status] ?? CHIP.SCHEDULED}`}>
                         <p className="font-semibold tabular-nums">{time.format(entry.scheduledStart)} – {time.format(entry.scheduledEnd)}</p>
-                        <p className="font-semibold">{subject(entry)}</p>
+                        {sessionHref?.(entry) ? (
+                          <Link href={sessionHref(entry)!} className="font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">{subject(entry)}</Link>
+                        ) : (
+                          <p className="font-semibold">{subject(entry)}</p>
+                        )}
                         {show !== "students" ? <p className="truncate opacity-80" title={entry.teacher.user.displayName}>{entry.teacher.user.displayName}</p> : null}
                         {show !== "teacher" ? <p className="truncate opacity-80" title={studentsOf(entry)}>{studentsOf(entry)}</p> : null}
                         {entry.status !== "SCHEDULED" ? <p className="opacity-80">{tStatus(`statuses.${entry.status}`)}</p> : null}
@@ -221,7 +228,13 @@ export default async function SessionsCalendar({
                       <ul className="hidden flex-col gap-1 sm:flex">
                         {entries.slice(0, MONTH_CELL_LIMIT).map((entry) => (
                           <li key={entry.id} className={`truncate rounded px-1.5 py-0.5 text-label-sm ${CHIP[entry.status] ?? CHIP.SCHEDULED}`} title={`${subject(entry)} · ${who(entry)}`}>
-                            <span className="tabular-nums">{time.format(entry.scheduledStart)}</span> {subject(entry)}
+                            {sessionHref?.(entry) ? (
+                              <Link href={sessionHref(entry)!} className="hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                                <span className="tabular-nums">{time.format(entry.scheduledStart)}</span> {subject(entry)}
+                              </Link>
+                            ) : (
+                              <><span className="tabular-nums">{time.format(entry.scheduledStart)}</span> {subject(entry)}</>
+                            )}
                           </li>
                         ))}
                       </ul>

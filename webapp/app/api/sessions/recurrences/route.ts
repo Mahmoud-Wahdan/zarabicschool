@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { GROUP_SCHEDULING_DISABLED, groupSchedulingBlocked } from "../../../../lib/sessions/group-scheduling";
 import { requireApiRoles } from "../../../../lib/dal";
 import { runSerializable } from "../../../../lib/credits/reservation";
 import { SchedulingValidationError, resolveParticipants } from "../../../../lib/scheduling/checks";
@@ -28,6 +29,9 @@ export async function POST(request: Request) {
   const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
   if (durationMinutes <= 0 || durationMinutes > 720) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Session duration must be between 1 and 720 minutes." } }, { status: 400 });
+  }
+  if (await groupSchedulingBlocked(user.academyId, data.sessionType)) {
+    return NextResponse.json(GROUP_SCHEDULING_DISABLED, { status: 409 });
   }
   if (data.sessionType === "PRIVATE" && data.studentIds.length !== 1) {
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Private sessions require exactly one student." } }, { status: 400 });

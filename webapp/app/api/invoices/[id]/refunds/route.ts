@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requestRefund } from "../../../../../lib/billing/refunds";
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 import { errorResponse, isUuidParam, requireSameOrigin } from "../../../../../lib/request";
@@ -25,6 +26,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (originError) return originError;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: refund needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
   const key = z.uuid().safeParse(request.headers.get("idempotency-key")?.trim());

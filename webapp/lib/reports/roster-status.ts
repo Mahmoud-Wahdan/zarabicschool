@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "../prisma";
 
 export type RosterReportStatus = {
-  status: "SUBMITTED" | "REJECTED" | "APPROVED" | "ARCHIVED";
+  status: "SUBMITTED" | "REJECTED" | "APPROVED" | "ARCHIVED" | "REOPENED";
   rejectionReason: string | null;
 };
 

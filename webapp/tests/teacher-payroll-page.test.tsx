@@ -22,8 +22,11 @@ jest.mock("../lib/prisma", () => ({
   prisma: {
     teacher: { findUnique: jest.fn() },
     payrollLedger: { findMany: jest.fn() },
+    earningsInquiry: { findMany: jest.fn().mockResolvedValue([]) },
   },
 }));
+// Batch 5 B5-23 inquiry UI needs the app router and translations; covered separately.
+jest.mock("../app/_components/payroll/earnings-inquiries", () => ({ InquiryList: () => null, OpenInquiryButton: () => null }));
 
 test("balance card shows the summary balance, not the sum of the visible history rows", async () => {
   jest.mocked(prisma.teacher.findUnique).mockResolvedValue({ id: "teacher-1" } as never);

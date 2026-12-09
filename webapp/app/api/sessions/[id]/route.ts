@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 
+import { transferHold } from "../../../../lib/credits/makeup-hold";
 import { requireApiRoles } from "../../../../lib/dal";
 import { enqueueSessionJobs, regenerateSentSessionNotices } from "../../../../lib/notifications/session-jobs";
 import { prisma } from "../../../../lib/prisma";
 import { SchedulingValidationError, assertTeacherFree, resolveParticipants } from "../../../../lib/scheduling/checks";
+import { getAcademyTimeZone } from "../../../../lib/scheduling/academy-timezone";
 import { writeLinkAudit } from "../../../../lib/scheduling/link-audit";
+import { firstRecordedStart } from "../../../../lib/scheduling/makeup";
+import { evaluateRescheduleWindow, rescheduleWindowLastDay } from "../../../../lib/scheduling/reschedule-window";
 import { recordSessionEvent } from "../../../../lib/sessions/events";
 import { sessionUpdateEvents } from "../../../../lib/sessions/update-events";
 import { sessionUpdateSchema } from "../../../../lib/validation/management";
@@ -34,7 +38,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
   const parsed = sessionUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid session update.", fields: parsed.error.flatten().fieldErrors } }, { status: 400 });
-  const data = parsed.data;
+  // The override reason is not a session column: it goes to the history event only.
+  const { rescheduleOverrideReason, ...data } = parsed.data;
   if (data.zoomJoinUrl) {
     const zoomError = zoomUrlErrorResponse(data.zoomJoinUrl);
     if (zoomError) return zoomError;
@@ -43,7 +48,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const hostError = zoomUrlErrorResponse(data.zoomHostUrl);
     if (hostError) return hostError;
   }
-  const existing = await prisma.session.findFirst({ where: { id, academyId: user.academyId }, select: { id: true, teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true } });
+  const existing = await prisma.session.findFirst({ where: { id, academyId: user.academyId }, select: { id: true, teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true, replacementForSessionId: true } });
   if (!existing) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Session not found." } }, { status: 404 });
   if (existing.status === "COMPLETED" || existing.status === "MISSED") {
     return NextResponse.json({ error: { code: "CONFLICT", message: "Completed or missed sessions are immutable." } }, { status: 409 });
@@ -64,6 +69,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const nextSubjectId = data.subjectId ?? existing.subjectId;
   const isAssignmentChange = nextTeacherId !== existing.teacherId || nextSubjectId !== existing.subjectId;
   const isScheduleChange = !isCancellationTransition && (isTimeChange || isAssignmentChange);
+  const isStartChange = isTimeChange && start.getTime() !== existing.scheduledStart.getTime();
   // Phase 4: link changes through the general update get the same audit entry as the
   // dedicated link endpoint — computed before the transaction so it can be written atomically.
   const nextHostUrl = data.zoomHostUrl === "" ? null : data.zoomHostUrl ?? existing.zoomHostUrl;
@@ -77,7 +83,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // before this transaction. Lock the row and refuse if it changed since, so history never records a
     // stale "before" and two concurrent edits cannot both apply against the same original.
     await tx.$queryRaw`SELECT id FROM sessions WHERE id = ${id}::uuid FOR UPDATE`;
-    const locked = await tx.session.findUnique({ where: { id }, select: { teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true } });
+    const locked = await tx.session.findUnique({ where: { id }, select: { teacherId: true, subjectId: true, status: true, scheduledStart: true, scheduledEnd: true, zoomJoinUrl: true, zoomHostUrl: true, originalScheduledStart: true } });
     if (
       !locked ||
       locked.status !== existing.status ||
@@ -138,6 +144,31 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
       await assertTeacherFree(tx, user.academyId, nextTeacherId, start, end, { excludeSessionId: id });
     }
+    // Batch 5 B5-02 (Q5): a new start must stay within one calendar month of the ORIGINAL start, in the
+    // academy time zone. The anchor is stored on the first move, so repeats never extend the window.
+    let rescheduleWindow: { originalScheduledStart: Date; deadline: Date; overridden: boolean; overrideReason?: string } | undefined;
+    if (isStartChange) {
+      const originalScheduledStart = locked.originalScheduledStart ?? await firstRecordedStart(tx, id) ?? existing.scheduledStart;
+      const academyTimeZone = await getAcademyTimeZone(user.academyId, tx);
+      const decision = evaluateRescheduleWindow({
+        originalStart: originalScheduledStart,
+        newStart: start,
+        timeZone: academyTimeZone,
+        role: user.role,
+        overrideReason: rescheduleOverrideReason,
+      });
+      if (!decision.ok) {
+        throw new SessionStateConflict(
+          decision.code,
+          decision.code === "RESCHEDULE_WINDOW_EXCEEDED"
+            ? `The new start is past this session's reschedule window (${decision.deadline.toISOString()}). Only an Admin can override it.`
+            : `The new start is past this session's reschedule window (${decision.deadline.toISOString()}). Enter an override reason.`,
+          // The academy-local last allowed day, so every client can show a localized message.
+          { windowLastDay: rescheduleWindowLastDay(originalScheduledStart, academyTimeZone), timeZone: academyTimeZone },
+        );
+      }
+      rescheduleWindow = { originalScheduledStart, deadline: decision.deadline, overridden: decision.overridden, overrideReason: rescheduleOverrideReason };
+    }
     const next = await tx.session.update({
       where: { id },
       data: {
@@ -150,6 +181,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         assignmentOverrideReason: isAssignmentChange ? data.assignmentOverrideReason ?? null : undefined,
         scheduledStart: start,
         scheduledEnd: end,
+        originalScheduledStart: rescheduleWindow && !locked.originalScheduledStart ? rescheduleWindow.originalScheduledStart : undefined,
         durationMinutes: Math.round((end.getTime() - start.getTime()) / 60000),
         zoomHostUrl: data.zoomHostUrl === "" ? null : data.zoomHostUrl,
         cancellationReason: data.cancellationReason === "" ? null : data.cancellationReason,
@@ -177,12 +209,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       cancelled: isCancellationTransition,
       cancellationReason: data.cancellationReason,
       assignmentOverrideReason: data.assignmentOverrideReason,
+      rescheduleWindow,
       joinUrlChanged,
       hostUrlChanged,
     })) {
       await recordSessionEvent(tx, event);
     }
     if (isCancellationTransition) {
+      // Batch 5 E2: a cancelled makeup hands its held lesson back to the session it replaced, so the
+      // protected entitlement survives; any other cancellation releases as before.
+      if (existing.replacementForSessionId) {
+        const held = await tx.sessionReservation.findMany({ where: { sessionId: id, status: "RESERVED" }, select: { studentId: true } });
+        for (const { studentId } of held) {
+          await transferHold(tx, { academyId: user.academyId, fromSessionId: id, toSessionId: existing.replacementForSessionId, studentId });
+        }
+      }
       await tx.sessionReservation.updateMany({
         where: { sessionId: id, status: "RESERVED" },
         data: { status: "RELEASED", releasedAt: new Date() },
@@ -293,7 +334,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: { code: cause.code, message: cause.message } }, { status: 409 });
     }
     if (cause instanceof SessionStateConflict) {
-      return NextResponse.json({ error: { code: cause.code, message: cause.message } }, { status: 409 });
+      return NextResponse.json({ error: { code: cause.code, message: cause.message, ...cause.details } }, { status: 409 });
     }
     throw cause;
   }
@@ -301,7 +342,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 }
 
 class SessionStateConflict extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly details?: Record<string, string>) {
     super(message);
     this.name = "SessionStateConflict";
   }

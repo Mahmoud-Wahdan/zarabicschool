@@ -27,6 +27,7 @@ jest.mock("../lib/prisma", () => ({
     report: { findFirst: jest.fn(), count: jest.fn().mockResolvedValue(1) },
     teacher: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: "teacher-1" }) },
     notificationJob: { updateMany: jest.fn() },
+    sessionReportReopening: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(),
   },
 }));

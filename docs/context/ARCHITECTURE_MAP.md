@@ -6,7 +6,7 @@
 2. Server-rendered page data and API route handlers use the DAL in `webapp/lib/dal.ts` for role and academy checks. Mutations use existing request validation and same-origin helpers.
 3. Domain logic is grouped under `webapp/lib/` (scheduling, credits, reports, attendance, payroll, dashboards, payments, notifications).
 4. Prisma models and migrations are under `webapp/prisma/`. PostgreSQL is the source of truth; migrations use the project-approved process and must not be applied to production in this scope.
-5. `webapp/lib/worker/` and `webapp/scripts/worker.ts` handle database-polled background work and notification delivery. OpenWA is behind the existing messaging provider interface.
+5. `webapp/lib/worker/` and `webapp/scripts/worker.ts` handle database-polled background work and notification delivery. WhatsApp goes through WAHA (GOWS engine, one `primary` session) behind the existing messaging provider interface (Batch 6, 2026-12-09): the Railway worker reaches WAHA over Railway private networking, Vercel's direct sends (credentials, security notice) over authenticated public HTTPS, and WAHA calls back `POST /api/whatsapp/status` with HMAC-SHA512-signed `message.ack`/`session.status` webhooks. Gateway supervision state lives in `academy_settings` (`whatsapp_gateway_state`).
 6. `webapp/messages/ar.json` and `webapp/messages/en.json` supply UI strings through `next-intl`; keep their keys in parity.
 
 ## Relevant existing flows
@@ -38,5 +38,11 @@ No schema change should be made solely for this continuation unless a verified m
 - A Supervisor may perform operational actions but must not receive money fields.
 - Zoom links and student-identifying information are sensitive; do not expose them in unrelated views or logs.
 - Use the existing session audit and notification records where present; do not claim historical events that were never recorded.
+
+## Tenant isolation and academy policies (Batch 5, 2026-12-09)
+
+- **Application layer:** every route resolves the signed-in user's `academyId` and scopes reads and writes by it; workers run per academy; webhooks derive the academy from the HMAC-verified invoice; uploads are stored under `zarabicschool/{academyId}/…`; in-memory caches are keyed by academy id.
+- **Database layer:** `enforce_same_academy()` triggers (migration `20261209100000`) refuse any insert or update whose references point into another academy (SQLSTATE 23514), including join tables without their own `academy_id`. Teacher rate tables use composite `(academy_id, id)` foreign keys; `session_events` has its own trigger.
+- **Academy policies** live in `academy_settings` (key/value per academy): time zone, group scheduling switch, group payroll policy, join window, renewal grace, WhatsApp number, branding. The Admin edits them on `/admin/settings` (plus the existing pages for grace, WhatsApp and billing). Financial policies need a password confirmation.
 
 See `FILE_MAP.md` for concrete paths and the phase specs for full contracts.

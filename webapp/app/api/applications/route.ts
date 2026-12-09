@@ -34,7 +34,8 @@ const validTypes = new Set(["GUARDIAN", "STUDENT", "TEACHER"]);
 type ApplicationDetails = { full_name?: string };
 
 export async function GET(request: Request) {
-  const { user, error } = await requireApiRoles(["ADMIN"]);
+  // Batch 5 B5-15 (Q11): Supervisors review applications too.
+  const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
   if (error) return error;
 
   const url = new URL(request.url);

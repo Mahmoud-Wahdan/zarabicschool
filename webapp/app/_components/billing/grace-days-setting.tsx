@@ -5,9 +5,11 @@ import { useState } from "react";
 
 import { useRouter } from "../../../i18n/navigation";
 import { MAX_RENEWAL_GRACE_DAYS, MIN_RENEWAL_GRACE_DAYS } from "../../../lib/config/renewal-grace";
+import { useStepUp } from "../auth/step-up";
 
 /** Admin-only: days of grace after a failed renewal before new bookings are blocked (D96, default 3). */
 export default function GraceDaysSetting({ initialDays }: { initialDays: number }) {
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("renewal.graceSetting");
   const router = useRouter();
   const [days, setDays] = useState(String(initialDays));
@@ -19,7 +21,7 @@ export default function GraceDaysSetting({ initialDays }: { initialDays: number 
     setNote(null);
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/settings/renewal-grace-days", {
+      const response = await fetchWithStepUp("/api/admin/settings/renewal-grace-days", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ days: Number(days) }),
@@ -63,6 +65,7 @@ export default function GraceDaysSetting({ initialDays }: { initialDays: number 
           {note}
         </p>
       ) : null}
+      {stepUpDialog}
     </form>
   );
 }

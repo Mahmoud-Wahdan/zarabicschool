@@ -4,8 +4,8 @@ import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import EmptyState from "../../_components/ui/empty-state";
 import PageHeader from "../../_components/ui/page-header";
-import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
-import { getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
+import { ActionRow, LateSessionsAlert, TodayCard, TrialQueueCard, ExpiredReportsCard, MakeupFollowUpsCard, ReopeningRequestsCard, UnattendedSessionsCard } from "../../_components/dashboard/ops-sections";
+import { getExpiredReportFollowUps, getOperationsQueues, getStaffFollowUps } from "../../../lib/dashboard/operations-queues";
 import { TEACHER_LATE_REMINDER_MINUTES } from "../../../lib/config/lateness";
 import { Link } from "../../../i18n/navigation";
 import { prisma } from "../../../lib/prisma";
@@ -67,6 +67,8 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
   const sessionTime = localeDateTimeFormat(locale, { timeZone: viewerZone, weekday: "short", hour: "numeric", minute: "2-digit" });
   const actionTotal = actions.reports + actions.sessionRequests + actions.complaints + pendingSessionChanges;
 
+  // Batch 5 (R16, A6, A9): expired reports for staff.
+  const expiredReports = await getExpiredReportFollowUps(user.academyId, now);
   return (
     <DashboardShell
       role={user.role}
@@ -92,6 +94,9 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
 
       <LateSessionsAlert sessions={queues.lateUnstarted} minutes={TEACHER_LATE_REMINDER_MINUTES} timeZone={viewerZone} locale={locale} />
       <UnattendedSessionsCard sessions={staff.unattended} timeZone={viewerZone} locale={locale} />
+      <ReopeningRequestsCard items={staff.reopenings} timeZone={viewerZone} locale={locale} />
+      <MakeupFollowUpsCard items={staff.makeups} timeZone={viewerZone} locale={locale} />
+      <ExpiredReportsCard items={expiredReports} timeZone={viewerZone} locale={locale} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <TodayCard sessions={calendar.todaySessions} now={now} />
@@ -150,6 +155,7 @@ export default async function SupervisorDashboard({ searchParams }: { searchPara
         timeZone={viewerZone}
         locale={locale}
         basePath="/supervisor"
+        sessionHref={(session) => `/admin/sessions/${session.id}`}
         show="both"
         scheduleHref="/admin/sessions"
         scheduleLabel={tAdmin("dispatchViewAll")}

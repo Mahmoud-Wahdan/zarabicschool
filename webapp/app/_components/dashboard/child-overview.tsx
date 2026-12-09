@@ -17,6 +17,8 @@ type Overview = {
   package: { state: "ACTIVE" | "ENDED" | "NONE"; remaining: number };
   attendance: { attended: number; absent: number };
   pendingInvoices: number | null;
+  /** Batch 5: lessons held for makeups and the makeups already booked. */
+  makeups: { held: number; upcoming: { id: string; scheduledStart: Date; subject: { nameAr: string; nameEn: string } }[] };
 };
 
 const packageTone = { ACTIVE: "badge--success", ENDED: "badge--danger", NONE: "badge--neutral" } as const;
@@ -93,6 +95,18 @@ export default async function ChildOverview({
         </div> : null}
         <p className="text-on-surface-variant tabular-nums">{t("attendance", overview.attendance)}</p>
       </div>
+
+      {/* Batch 5 (E2, §8): makeup entitlements — the lessons held for makeups and the makeups already booked. */}
+      {(showPackage && overview.makeups.held > 0) || overview.makeups.upcoming.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-1 text-body-sm">
+          {showPackage && overview.makeups.held > 0 ? <p className="font-semibold text-on-surface">{t("makeupsHeld", { count: overview.makeups.held })}</p> : null}
+          {overview.makeups.upcoming.map((makeup) => (
+            <p key={makeup.id} className="text-on-surface-variant">
+              {t("makeupBooked")}: {locale === "ar" ? makeup.subject.nameAr : makeup.subject.nameEn} · <span className="tabular-nums">{when.format(makeup.scheduledStart)}</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
 
       {objectives ? (
         <div className="mt-3">

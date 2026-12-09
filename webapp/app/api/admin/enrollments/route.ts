@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { prisma } from "../../../../lib/prisma";
 
+import { groupSchedulingBlocked } from "../../../../lib/sessions/group-scheduling";
 import { requireApiRoles } from "../../../../lib/dal";
 import { reserveCredit, runSerializable } from "../../../../lib/credits/reservation";
 import { removeStudentFromSession } from "../../../../lib/scheduling/roster";
@@ -84,6 +85,10 @@ export async function POST(request: Request) {
         throw new Error("SESSION_ALREADY_ENDED");
       }
       // D18: students are added on GROUP sessions; a PRIVATE session has one student.
+      // Batch 5 D5: no new group enrollment while the academy has group scheduling turned off.
+      if (await groupSchedulingBlocked(user.academyId, session.sessionType)) {
+        throw new Error("GROUP_SCHEDULING_DISABLED");
+      }
       if (session.sessionType === "PRIVATE" && session._count.students >= 1) {
         throw new Error("PRIVATE_SESSION_FULL");
       }
@@ -111,6 +116,9 @@ export async function POST(request: Request) {
     }
     if (cause instanceof Error && cause.message === "SESSION_ALREADY_ENDED") {
       return NextResponse.json({ error: { code: "SESSION_ALREADY_ENDED", message: "Students cannot be added to a session that has already ended." } }, { status: 409 });
+    }
+    if (cause instanceof Error && cause.message === "GROUP_SCHEDULING_DISABLED") {
+      return NextResponse.json({ error: { code: "GROUP_SCHEDULING_DISABLED", message: "Group scheduling is turned off for this academy." } }, { status: 409 });
     }
     if (cause instanceof Error && cause.message === "PRIVATE_SESSION_FULL") {
       return NextResponse.json({ error: { code: "PRIVATE_SESSION_FULL", message: "A private session already has its student." } }, { status: 409 });

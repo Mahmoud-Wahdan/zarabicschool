@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import WhatsAppPhoneLink from "../../_components/ui/whatsapp-phone-link";
 import { rangeFromInputs, rangeToInputs } from "../../../lib/schedules/form-times";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useApiError } from "../../_components/ui/use-api-error";
 
 type TrialReport = {
   id: string;
@@ -101,6 +102,7 @@ export default function TrialManagementPanel({
   timeZone,
   now,
 }: Props) {
+  const apiError = useApiError();
   const t = useTranslations("trialManagementUI");
   const locale = useLocale();
   const router = useRouter();
@@ -131,7 +133,9 @@ useEffect(() => {
     });
   }
 }, [scheduleTarget]);
-  const [scheduleValues, setScheduleValues] = useState({ teacherId: "", subjectId: "", start: "", end: "", zoomJoinUrl: "", zoomHostUrl: "", assignmentOverrideReason: "" });
+  const [scheduleValues, setScheduleValues] = useState({ teacherId: "", subjectId: "", start: "", end: "", zoomJoinUrl: "", zoomHostUrl: "", assignmentOverrideReason: "", rescheduleOverrideReason: "" });
+  // B5-02: shown once the server says an Admin override reason is needed (that code is only ever sent to an Admin).
+  const [rescheduleOverrideNeeded, setRescheduleOverrideNeeded] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [revisionTarget, setRevisionTarget] = useState<string | null>(null);
@@ -208,8 +212,10 @@ useEffect(() => {
       zoomJoinUrl: session?.zoomJoinUrl ?? "",
       zoomHostUrl: session?.zoomHostUrl ?? "",
       assignmentOverrideReason: "",
+      rescheduleOverrideReason: "",
     });
     setError("");
+    setRescheduleOverrideNeeded(false);
     setFeedback("");
   }
 
@@ -245,6 +251,9 @@ useEffect(() => {
           ...(scheduleValues.assignmentOverrideReason.trim()
             ? { assignmentOverrideReason: scheduleValues.assignmentOverrideReason.trim() }
             : {}),
+          ...(scheduleValues.rescheduleOverrideReason.trim()
+            ? { rescheduleOverrideReason: scheduleValues.rescheduleOverrideReason.trim() }
+            : {}),
         };
       } else {
         url = scheduleTarget.requestId
@@ -273,13 +282,20 @@ useEffect(() => {
       const payload = await response.json();
      if (!response.ok) {
   const code = payload?.error?.code;
+  // B5-02: the reschedule window's last day is an academy-local calendar date (no clock time).
+  const windowDate = typeof payload?.error?.windowLastDay === "string"
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${payload.error.windowLastDay}T00:00:00Z`))
+    : "";
+  if (code === "RESCHEDULE_OVERRIDE_REASON_REQUIRED") setRescheduleOverrideNeeded(true);
 
   setError(
     code === "STUDENT_NOT_ASSIGNED_TO_TEACHER_SUBJECT"
       ? t("assignmentOverrideRequired")
       : code === "TEACHER_TIME_CONFLICT"
         ? t("errors.TEACHER_TIME_CONFLICT")
-        : payload?.error?.message || t("requestFailed")
+        : code === "RESCHEDULE_WINDOW_EXCEEDED" || code === "RESCHEDULE_OVERRIDE_REASON_REQUIRED"
+          ? t(`errors.${code}`, { date: windowDate, timeZone: payload?.error?.timeZone ?? "" })
+          : apiError(payload, t("requestFailed"))
   );
 
   return;
@@ -479,6 +495,11 @@ useEffect(() => {
       <label className="grid gap-1 text-label-sm text-on-surface-variant sm:col-span-2 lg:col-span-3">{t("assignmentOverrideReason")}
         <textarea maxLength={1000} value={scheduleValues.assignmentOverrideReason} onChange={(event) => setScheduleValues((current) => ({ ...current, assignmentOverrideReason: event.target.value }))} className="z-input min-h-20" />
       </label>
+      {rescheduleOverrideNeeded ? (
+        <label className="grid gap-1 text-label-sm text-on-surface-variant sm:col-span-2 lg:col-span-3">{t("rescheduleOverrideReason")}
+          <textarea required maxLength={1000} value={scheduleValues.rescheduleOverrideReason} onChange={(event) => setScheduleValues((current) => ({ ...current, rescheduleOverrideReason: event.target.value }))} className="z-input min-h-20" />
+        </label>
+      ) : null}
       <p className="text-label-sm text-on-surface-variant sm:col-span-2 lg:col-span-3">{t("timeZone", { zone: timeZone })}</p>
       <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
         <button type="submit" disabled={saving || !teachers.length} className="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60">{saving ? t("saving") : t("saveSchedule")}</button>

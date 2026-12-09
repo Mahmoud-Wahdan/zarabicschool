@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { formatMoney } from "../../../lib/payments/format";
+import { useStepUp } from "../auth/step-up";
+import { useApiError } from "../ui/use-api-error";
 
 /**
  * S-12 / D14 (Admin): every deduction and bonus, filtered by category; an entry is
@@ -13,8 +15,11 @@ type Entry = { id: string; teacherName: string; amountMinor: number; currency: s
 const CATEGORIES = ["BONUS", "FINE", "OVERTIME", "OTHER", "UNCATEGORIZED"] as const;
 
 export default function AdjustmentsLedger({ timeZone, refreshKey }: { timeZone: string; refreshKey: number }) {
+  const apiError = useApiError();
   const t = useTranslations("payroll");
   const locale = useLocale();
+  // Batch 5 B5-17: a reversal is a manual payroll entry and asks for a recent password confirmation.
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const [category, setCategory] = useState("");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [reversing, setReversing] = useState<string | null>(null);
@@ -40,10 +45,10 @@ export default function AdjustmentsLedger({ timeZone, refreshKey }: { timeZone: 
 
   async function reverse(id: string) {
     setMessage("");
-    const response = await fetch(`/api/payroll/adjustments/${id}/reverse`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+    const response = await fetchWithStepUp(`/api/payroll/adjustments/${id}/reverse`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(payload.error?.code === "ALREADY_REVERSED" ? t("alreadyReversed") : payload.error?.message ?? t("reverseFailed"));
+      setMessage(payload.error?.code === "ALREADY_REVERSED" ? t("alreadyReversed") : apiError(payload, t("reverseFailed")));
       return;
     }
     setReversing(null);
@@ -54,6 +59,7 @@ export default function AdjustmentsLedger({ timeZone, refreshKey }: { timeZone: 
 
   return (
     <section className="z-card rounded-xl p-5">
+      {stepUpDialog}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-semibold text-primary">{t("adjustmentsLedgerTitle")}</h2>
         <label className="grid gap-1 text-xs">

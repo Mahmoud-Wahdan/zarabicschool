@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../lib/dal";
 import { isPhase7FollowupReady } from "../../../../../lib/phase7/readiness";
 import { runSerializable } from "../../../../../lib/credits/reservation";
@@ -19,6 +20,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");
   const parsed = profileUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid profile data.", fields: parsed.error.flatten().fieldErrors } }, { status: 400 });
+  // Batch 5 D2: disabling an account needs a password confirmed in the last 5 minutes.
+  if (parsed.data.isActive === false) {
+    const stepUp = await requireSensitiveStepUp(request, user);
+    if (stepUp) return stepUp;
+  }
   const selectingOptOut = parsed.data.announcementsOptOut !== undefined && user.role === "ADMIN" && await isPhase7FollowupReady();
   // The report_language column arrives with the Session 1 migration (owner applies).
   // Before it lands the selector self-hides and this write is skipped (self-healing).

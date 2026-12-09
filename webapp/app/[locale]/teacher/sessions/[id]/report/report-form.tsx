@@ -25,6 +25,7 @@ const KNOWN_ERROR_CODES = new Set([
   "REPORT_WINDOW_CLOSED",
   "ALREADY_SUBMITTED",
   "REPORT_IMMUTABLE",
+  "REOPEN_EXPIRED",
   "NOT_FOUND",
   "VALIDATION_ERROR",
   "ATTACHMENT_TOO_LARGE",
@@ -38,7 +39,7 @@ const KNOWN_ERROR_CODES = new Set([
 
 export type ExistingReport = {
   id: string;
-  status: "SUBMITTED" | "REJECTED" | "APPROVED" | "ARCHIVED";
+  status: "SUBMITTED" | "REJECTED" | "APPROVED" | "ARCHIVED" | "REOPENED";
   attendanceOutcome: "ATTENDED" | "STUDENT_ABSENT";
   classRemark: string;
   summary: string;
@@ -46,6 +47,9 @@ export type ExistingReport = {
   notes: string;
   operationalEvents: string;
   rejectionReason: string | null;
+  /** Batch 5 B5-07: why staff reopened an approved report, and until when it can be corrected. */
+  reopenReason?: string | null;
+  reopenDeadline?: string | null;
   language?: ReportLanguageCode;
 };
 
@@ -106,8 +110,8 @@ export default function ReportForm({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [attachmentRetry, setAttachmentRetry] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // Editable only while missing or REJECTED (the server enforces the same rule).
-  const editable = status === null || status === "REJECTED";
+  // Editable only while missing, REJECTED or REOPENED by staff (the server enforces the same rule).
+  const editable = status === null || status === "REJECTED" || status === "REOPENED";
   // Remark labels: the report language when active, else the UI locale (never the raw slug).
   const remarkLanguage: ReportLanguageCode = language ?? (uiLocale === "en" ? "en" : "ar");
 
@@ -231,6 +235,13 @@ export default function ReportForm({
       ) : null}
       {status === "SUBMITTED" ? (
         <p className="rounded-lg bg-surface-container-high px-4 py-3 text-body-md text-on-surface-variant">{t("awaitingReview")}</p>
+      ) : null}
+      {status === "REOPENED" && initial?.status === "REOPENED" ? (
+        <div className="flex flex-col gap-1 rounded-lg bg-tertiary-fixed px-4 py-3 text-on-tertiary-fixed">
+          <p className="text-body-md font-bold">{t("reopenedBanner")}</p>
+          {initial.reopenReason ? <p className="text-body-sm">{initial.reopenReason}</p> : null}
+          {initial.reopenDeadline ? <p className="text-label-sm">{t("reopenedUntil", { date: initial.reopenDeadline })}</p> : null}
+        </div>
       ) : null}
       {status === "REJECTED" && initial?.status === "REJECTED" ? (
         <div className="flex flex-col gap-1 rounded-lg bg-error-container px-4 py-3 text-on-error-container">
@@ -399,7 +410,7 @@ export default function ReportForm({
             ? content
               ? content.submittingLabel
               : t("submitting")
-            : initial?.status === "REJECTED"
+            : initial?.status === "REJECTED" || initial?.status === "REOPENED"
               ? content
                 ? content.resubmitLabel
                 : t("resubmit")

@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client";
 
+import { refreshLowCreditState } from "../credits/low-credit";
 import { isPhase6bReady } from "../billing/readiness";
 import { prisma } from "../prisma";
 import { addMonthsUtc } from "../credits/period";
@@ -363,6 +364,14 @@ export async function settlePaidInvoice(event: VerifiedPaymentEvent, correlation
         sessionsDelta: invoice.sessionsPurchased,
       },
     });
+    // Batch 5 B5-09: a top-up can end a low-credit episode (re-arm) or start one.
+    await refreshLowCreditState(tx, invoice.academyId, subscription.studentId, now);
+    // Batch 5 B5-10 (Q9): a valid payment is always settled once; when every link sent for this invoice had
+    // expired or been replaced when it arrived, the Admin is told (evidence stays in the payment audit).
+    const links = await tx.invoicePaymentLink.findMany({ where: { invoiceId: invoice.id }, select: { expiresAt: true, revokedAt: true } });
+    if (links.length > 0 && links.every((link) => link.revokedAt !== null || link.expiresAt.getTime() <= now.getTime())) {
+      await enqueuePaymentAnomaly(tx, invoice.academyId, event, "PAID_AFTER_LINK_EXPIRY", invoice.id);
+    }
     await tx.invoice.update({
       where: { id: invoice.id },
       data: {
@@ -483,6 +492,8 @@ export async function settleInvoiceConfirmedByAdmin(options: {
         sessionsDelta: invoice.sessionsPurchased,
       },
     });
+    // Batch 5 B5-09: a top-up can end a low-credit episode (re-arm) or start one.
+    await refreshLowCreditState(tx, invoice.academyId, subscription.studentId, now);
     await tx.invoice.update({
       where: { id: invoice.id },
       data: {

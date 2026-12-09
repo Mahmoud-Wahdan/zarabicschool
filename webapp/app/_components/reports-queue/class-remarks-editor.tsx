@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { REPORT_LANGUAGE_OPTIONS, type ReportLanguageCode } from "../../../lib/reports/report-language";
+import { useApiError } from "../ui/use-api-error";
 
 export type EditorRemarkOption = {
   slug: string;
@@ -28,6 +29,7 @@ function slugFromEnglishLabel(label: string, index: number): string {
  * the slug is derived from the English label and stored on reports.
  */
 export default function ClassRemarksEditor({ initialItems }: { initialItems: EditorRemarkOption[] }) {
+  const apiError = useApiError();
   const t = useTranslations("reportsQueue");
   const router = useRouter();
   const [items, setItems] = useState<EditorRemarkOption[]>(initialItems);
@@ -80,7 +82,7 @@ export default function ClassRemarksEditor({ initialItems }: { initialItems: Edi
     setSaving(false);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("remarksError"));
+      setError(apiError(payload, t("remarksError")));
       return;
     }
     setItems(payload.data.items);

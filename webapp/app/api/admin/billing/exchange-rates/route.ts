@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "../../../../../generated/prisma/client";
 
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../lib/dal";
 import { isPhase6bReady } from "../../../../../lib/billing/readiness";
 import { prisma } from "../../../../../lib/prisma";
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: exchange rates needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
 
   if (!(await isPhase6bReady())) {
     return NextResponse.json(

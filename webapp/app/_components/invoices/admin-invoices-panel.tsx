@@ -7,6 +7,8 @@ import DataTable, { type DataRow } from "../ui/data-table";
 import { type BadgeTone } from "../ui/status-badge";
 import RefundForm from "./refund-form";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useApiError } from "../ui/use-api-error";
+import { useStepUp } from "../auth/step-up";
 
 type InvoiceRow = {
   id: string;
@@ -28,6 +30,9 @@ type MonthlyPlan = { name: string; amountMinor: string; sessions: number };
 const STATUS_TONE: Record<InvoiceRow["status"], BadgeTone> = { PENDING: "pending", PAID: "success", FAILED: "danger", CANCELLED: "neutral" };
 
 export default function AdminInvoicesPanel({ initialInvoices, students, timeZone, monthlyPlan }: { initialInvoices: InvoiceRow[]; students: StudentOption[]; timeZone: string; monthlyPlan?: MonthlyPlan | null }) {
+  const apiError = useApiError();
+  // Batch 5 D2: creating an invoice (a package sale) asks for a recent password confirmation.
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("invoices");
   const locale = useLocale();
   const [invoices, setInvoices] = useState(initialInvoices);
@@ -67,7 +72,7 @@ export default function AdminInvoicesPanel({ initialInvoices, students, timeZone
     setMessage("");
     setBusy(true);
     try {
-      const response = await fetch("/api/invoices", {
+      const response = await fetchWithStepUp("/api/invoices", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -81,7 +86,7 @@ export default function AdminInvoicesPanel({ initialInvoices, students, timeZone
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("actionFailed"));
+        setMessage(apiError(payload, t("actionFailed")));
         return;
       }
       const studentName = students.find((student) => student.id === create.studentId)?.displayName ?? "";
@@ -230,6 +235,7 @@ export default function AdminInvoicesPanel({ initialInvoices, students, timeZone
         />
       </section>
       {message ? <p role="status" className="rounded-lg bg-surface-container-low px-3 py-2 text-body-sm text-on-surface">{message}</p> : null}
+      {stepUpDialog}
     </div>
   );
 }

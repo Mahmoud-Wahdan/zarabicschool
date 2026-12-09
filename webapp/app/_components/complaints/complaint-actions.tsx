@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useApiError } from "../ui/use-api-error";
 
 /**
  * Admin/Supervisor workflow buttons: NEW → IN_PROGRESS → RESOLVED (+ required
  * resolution note). The concerned party is informed manually — nothing is sent.
  */
 export default function ComplaintActions({ complaintId, status }: { complaintId: string; status: "NEW" | "IN_PROGRESS" | "RESOLVED" }) {
+  const apiError = useApiError();
   const t = useTranslations("complaintsAdmin");
   const router = useRouter();
   const [note, setNote] = useState("");
@@ -26,7 +28,7 @@ export default function ComplaintActions({ complaintId, status }: { complaintId:
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("actionError"));
+        setMessage(apiError(payload, t("actionError")));
         return;
       }
       router.refresh();

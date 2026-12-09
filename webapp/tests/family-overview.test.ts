@@ -12,7 +12,8 @@ jest.mock("../lib/prisma", () => ({
   prisma: {
     monthlyReport: { findFirst: jest.fn() },
     subscription: { findMany: jest.fn() },
-    session: { findFirst: jest.fn() },
+    session: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    sessionReservation: { count: jest.fn().mockResolvedValue(0) },
     sessionStudent: { groupBy: jest.fn() },
     invoice: { count: jest.fn() },
   },

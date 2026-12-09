@@ -13,8 +13,11 @@ jest.mock("../lib/prisma", () => ({
   prisma: {
     session: { findMany: jest.fn() },
     report: { count: jest.fn() },
+    sessionReportReopening: { findMany: jest.fn().mockResolvedValue([]) },
   },
 }));
+// Batch 5: the makeup queue has its own query module; its rules are covered by the makeup tests.
+jest.mock("../lib/scheduling/makeup", () => ({ getMakeupFollowUps: jest.fn().mockResolvedValue([]) }));
 
 const now = new Date("2026-12-06T15:00:00Z");
 
@@ -29,6 +32,8 @@ test("lists ended sessions with no platform join and no report, and counts overd
   expect(result).toEqual({
     unattended: [{ id: "s1", scheduledStart: new Date("2026-12-06T12:00:00Z"), teacherName: "Hemmat", subject: { nameAr: "قرآن", nameEn: "Quran" } }],
     reviewsOverdue: 4,
+    makeups: [],
+    reopenings: [],
   });
   expect(jest.mocked(prisma.session.findMany).mock.calls[0][0]!.where).toEqual({
     academyId: "academy-1",

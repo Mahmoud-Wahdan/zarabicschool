@@ -4,21 +4,29 @@ import type { Prisma } from "../../generated/prisma/client";
 
 import { prisma } from "../prisma";
 import { SESSION_REPORT_WINDOW_MS } from "../reports/deadlines";
+import { getAcademyTimeZone } from "../scheduling/academy-timezone";
 import { formatDateTime } from "../schedules/display";
-import { zonedDayRangeUtc, zonedYmd } from "../schedules/recurrence";
+import { wallClockInputToUtc, zonedYmd } from "../schedules/recurrence";
 
 /**
- * Consolidated teacher report reminder (owner directive 2026-12-06 §2):
- * - one job per teacher per local date, due REPORT_DIGEST_DELAY_MS after that day's final
- *   non-cancelled session ends (after the per-session nudge chain: end, +15 min, +30 min);
- * - payload `{ localDate }` only — the text is composed at send time, so a retry or a
- *   late tick never sends stale data;
- * - if the day's final session moved later, the job is deferred to the new time; if the
- *   day has no session any more, or no report is missing, nothing is sent;
- * - lists every missing session report still inside the 7-day submission window.
+ * Consolidated missing-report reminder (Batch 5 B5-08, owner Q7 — replaces the digest 30 minutes after
+ * the teacher's last session, owner directive 2026-12-06 §2):
+ * - one job per teacher per academy-local date, due at REPORT_DIGEST_LOCAL_TIME (11:00 PM) in the academy's
+ *   configured time zone (owner final directive D6, 2026-12-09 — supersedes the teacher's zone; session
+ *   times inside the message are still shown in the teacher's own zone);
+ * - planned only for teachers with a session in the report window; payload `{ localDate }` only — the
+ *   text is composed at send time, so a retry or a late tick never sends stale data;
+ * - sent only when obligations remain: every missing session report still inside the 7-day window
+ *   (including automatic-MISSED sessions, which stay reportable, Q3); nothing is sent otherwise.
+ * The per-session report reminders, T−120, T+3, T+10 and the daily schedule are separate and unchanged.
  */
 export const TEACHER_REPORT_DIGEST_KIND = "TEACHER_REPORT_DIGEST";
-export const REPORT_DIGEST_DELAY_MS = 30 * 60 * 1000;
+export const REPORT_DIGEST_LOCAL_TIME = "23:00";
+
+/** 11:00 PM of `localDate` in the academy's zone, as an instant. */
+export function digestDueAt(localDate: string, timeZone: string): Date {
+  return wallClockInputToUtc(`${localDate}T${REPORT_DIGEST_LOCAL_TIME}`, timeZone);
+}
 const MAX_LISTED = 10;
 
 export type MissingSessionReport = {
@@ -75,24 +83,13 @@ export function composeReportDigest(input: {
   ].join("\n");
 }
 
-/** The end of the teacher's final non-cancelled session on `localDate`, or null. */
-async function finalSessionEnd(teacherId: string, academyId: string, localDate: string, timeZone: string) {
-  const range = zonedDayRangeUtc(localDate, timeZone);
-  const last = await prisma.session.findFirst({
-    where: { academyId, teacherId, status: { notIn: ["CANCELLED", "MISSED"] }, scheduledStart: { gte: range.start, lt: range.end } },
-    orderBy: { scheduledEnd: "desc" },
-    select: { scheduledEnd: true },
-  });
-  return last?.scheduledEnd ?? null;
-}
-
 /** Ended sessions inside the submission window whose roster students have no session report yet. */
 async function findMissingSessionReports(teacherId: string, academyId: string, now: Date): Promise<MissingSessionReport[]> {
   const sessions = await prisma.session.findMany({
     where: {
       academyId,
       teacherId,
-      status: { in: ["SCHEDULED", "COMPLETED"] },
+      OR: [{ status: { in: ["SCHEDULED", "COMPLETED"] } }, { status: "MISSED", missedSource: "AUTO" }],
       scheduledEnd: { gte: new Date(now.getTime() - SESSION_REPORT_WINDOW_MS), lte: now },
     },
     orderBy: { scheduledStart: "asc" },
@@ -137,9 +134,8 @@ export async function buildTeacherReportDigest(
   });
   if (!teacher || !teacher.user.isActive) return { kind: "skip", reason: "Teacher not active." };
   const timeZone = teacher.user.timezone || "Africa/Cairo";
-  const lastEnd = await finalSessionEnd(teacher.id, academyId, localDate, timeZone);
-  if (!lastEnd) return { kind: "skip", reason: "No sessions left for that day." };
-  const due = new Date(lastEnd.getTime() + REPORT_DIGEST_DELAY_MS);
+  // The academy's zone may have changed since planning: never send before 11:00 PM academy time.
+  const due = digestDueAt(localDate, await getAcademyTimeZone(academyId));
   if (due.getTime() > now.getTime()) return { kind: "defer", until: due };
   const items = await findMissingSessionReports(teacher.id, academyId, now);
   if (!items.length) return { kind: "skip", reason: "No missing session reports." };
@@ -150,25 +146,30 @@ export async function buildTeacherReportDigest(
   };
 }
 
-/** Worker step: plan today's digest (teacher's local date) for every active teacher with a session today. */
+/** Worker step: plan today's 11:00 PM digest (academy's local date) for active teachers with sessions in the window. */
 export async function planTeacherReportDigests(now = new Date(), academyId?: string) {
   const teachers = await prisma.teacher.findMany({
-    where: { user: { isActive: true }, ...(academyId ? { academyId } : {}) },
-    select: { id: true, academyId: true, user: { select: { id: true, timezone: true } } },
+    where: {
+      user: { isActive: true },
+      ...(academyId ? { academyId } : {}),
+      // Only teachers who can owe a report: a session ended (or ending) within the report window.
+      sessions: { some: { status: { not: "CANCELLED" }, scheduledEnd: { gte: new Date(now.getTime() - SESSION_REPORT_WINDOW_MS) } } },
+    },
+    select: { id: true, academyId: true, user: { select: { id: true } } },
   });
+  const zones = new Map<string, string>();
+  for (const academy of new Set(teachers.map((teacher) => teacher.academyId))) zones.set(academy, await getAcademyTimeZone(academy));
   const jobs: Prisma.NotificationJobCreateManyInput[] = [];
   for (const teacher of teachers) {
-    const timeZone = teacher.user.timezone || "Africa/Cairo";
+    const timeZone = zones.get(teacher.academyId)!;
     const localDate = zonedYmd(now, timeZone);
-    const lastEnd = await finalSessionEnd(teacher.id, teacher.academyId, localDate, timeZone);
-    if (!lastEnd) continue;
     jobs.push({
       academyId: teacher.academyId,
       sessionId: null,
       recipientUserId: teacher.user.id,
       kind: TEACHER_REPORT_DIGEST_KIND,
       dedupKey: `${TEACHER_REPORT_DIGEST_KIND}:${teacher.id}:${localDate}`,
-      scheduledFor: new Date(lastEnd.getTime() + REPORT_DIGEST_DELAY_MS),
+      scheduledFor: digestDueAt(localDate, timeZone),
       payload: { localDate },
     });
   }

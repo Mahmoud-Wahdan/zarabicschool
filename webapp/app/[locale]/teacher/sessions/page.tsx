@@ -3,7 +3,10 @@ import { getLocale, getTranslations } from "next-intl/server";
 import DashboardShell from "../../../_components/dashboard-shell";
 import RosterReportAction from "../../../_components/reports/roster-report-action";
 import SessionJoinLink from "../../../_components/session-join-link";
+import StatusBadge from "../../../_components/ui/status-badge";
 import SessionRequestForm from "../../../_components/session-request-form";
+import ChangeRequestForm from "../../../_components/sessions/change-request-form";
+import TeacherRequests from "../../../_components/sessions/teacher-requests";
 import Icon from "../../../_components/ui/icon";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
@@ -37,6 +40,17 @@ export default async function TeacherSessionsPage() {
       students: { select: { student: { select: { id: true, user: { select: { displayName: true } } } }, trialSession: { select: { id: true } } } },
     },
   });
+  const teacherProfile = await prisma.teacher.findFirst({ where: { academyId: user.academyId, userId: user.id }, select: { id: true } });
+  const tLifecycle = await getTranslations("sessionLifecycle");
+  // Batch 5 (§8): why a missed session was missed, from stored states (no new state).
+  const missedBadge = (session: { status: string; missedSource: string | null }) =>
+    session.status !== "MISSED"
+      ? null
+      : session.missedSource === "TEACHER_ABSENT"
+        ? "TEACHER_ABSENT"
+        : session.missedSource === "AUTO"
+          ? "BOTH_ABSENT"
+          : "MISSED";
   const reportStatuses = await getTeacherRosterReportStatuses(
     user.id,
     user.academyId,
@@ -120,15 +134,20 @@ export default async function TeacherSessionsPage() {
               <strong className="text-primary">{subjectName(session.subject)}</strong>
               <span className="text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, user.timezone, locale)}</span>
             </div>
-            <p className="mt-2 text-body-sm text-on-surface-variant">
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-on-surface-variant">
               {statusLabel(session)} · {t(`types.${session.sessionType}`)}
+              {missedBadge(session) ? <StatusBadge tone="danger">{tLifecycle(`state.${missedBadge(session)}`)}</StatusBadge> : null}
             </p>
             {roster(session, true)}
             {session.status === "SCHEDULED" || session.status === "COMPLETED" ? <SessionRequestForm sessionId={session.id} /> : null}
+            {/* Batch 5 B5-22: ask staff to change a future scheduled session. */}
+            {session.status === "SCHEDULED" && session.scheduledStart.getTime() > now.getTime() ? <ChangeRequestForm sessionId={session.id} /> : null}
           </article>
         ))}
         {!sessions.length ? <p className="z-card rounded-xl p-5 text-body-sm text-on-surface-variant">{t("empty")}</p> : null}
       </section>
+
+      {teacherProfile ? <TeacherRequests teacherId={teacherProfile.id} userId={user.id} academyId={user.academyId} timeZone={user.timezone} locale={locale} /> : null}
     </DashboardShell>
   );
 }

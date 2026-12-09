@@ -7,7 +7,7 @@ import { getTeacherReportsToWrite, getTeacherSessionsMissingZoom } from "../lib/
 import { prisma } from "../lib/prisma";
 
 jest.mock("server-only", () => ({}));
-jest.mock("../lib/prisma", () => ({ prisma: { session: { findMany: jest.fn() } } }));
+jest.mock("../lib/prisma", () => ({ prisma: { session: { findMany: jest.fn() }, sessionReportReopening: { findMany: jest.fn().mockResolvedValue([]) } } }));
 
 const minute = 60 * 1000;
 

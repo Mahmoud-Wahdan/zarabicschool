@@ -79,8 +79,8 @@ export default function TimeZoneForm({ current, source }: { current: string; sou
   return (
     <div className="space-y-4">
       <label className="grid max-w-md gap-1 text-sm">
-        <span className="font-medium text-[var(--navy)]">{t("timeZone")}</span>
-        <select value={zone} onChange={(event) => setZone(event.target.value)} className="rounded-lg border border-[var(--line)] bg-surface-container-lowest px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy)]">
+        <span className="font-medium text-primary">{t("timeZone")}</span>
+        <select value={zone} onChange={(event) => setZone(event.target.value)} className="rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           {groups.length === 1 && groups[0].zones.length === 1 ? (
             <option value={current}>{current.replaceAll("_", " ")}</option>
           ) : (
@@ -94,7 +94,7 @@ export default function TimeZoneForm({ current, source }: { current: string; sou
       </label>
       <p className="min-h-5 text-sm tabular-nums">{clock ? t("localTime", { time: clock }) : null}</p>
       <p className="max-w-prose text-xs opacity-70">{sourceNote}</p>
-      <button type="button" disabled={busy || zone === current} onClick={() => void save()} aria-busy={busy} className="cta-primary rounded-xl px-4 py-2 text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy)]">
+      <button type="button" disabled={busy || zone === current} onClick={() => void save()} aria-busy={busy} className="cta-primary rounded-xl px-4 py-2 text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         {t("save")}
       </button>
       {message ? <p role="status" className="text-sm opacity-80">{message}</p> : null}

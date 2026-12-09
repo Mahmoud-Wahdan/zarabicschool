@@ -22,6 +22,12 @@ Decisions Q1–Q20: `docs/context/DECISIONS.md` → "Batch 5 owner decisions (ap
 | R37–R40 | Idle 30/60 min; step-up password confirmation valid **5 minutes**, scoped to user + session, invalidated on logout/revocation/security change; security events (Q13). | NEW |
 | **R70** (revised) | Preserve the existing group schema and records. Admin can show group scheduling options for the academy in Accounts. The flag hides new group scheduling and group enrollment actions in the UI when off. Booked groups retain join, reporting and recovery workflows. | SCOPE REVISED |
 | **R71** (new) | **Forward-only financial cutover**: new rules never recalculate settled pay or consumed credits; old unsettled cases are categorized for the owner first (Q16). | NEW |
+| **R02** (revised 2026-12-08 evening) | Student absent, teacher present: no deduction, no teacher pay; pay only when a makeup completes and is approved, once across the original and its attempts; another-teacher makeup pays only the makeup teacher (DECISIONS A1, A2). Supersedes the Q1/Q2 pair pay. | REVISED |
+| **R03** (revised) | Teacher absent: MISSED, no deduction, no pay, entitlement kept (A3). | REVISED |
+| **R05, R06** (revised) | Attendance corrections by Admin and Supervisor, also after approval, with full history; extra pay to the next payroll; overpayment → Admin reconciliation (A9). | REVISED |
+| **R11** (revised) | Makeup window expiry → Admin/Supervisor review queue; nothing automatic (A10). Package expired → Admin or Supervisor approval with reason (A11). | REVISED |
+| **R16, R17** (revised) | Expired report + both attended: staff confirm attendance (Supervisor without the 7-day limit) → deduction; teacher requests reopening; Admin or Supervisor approves 7 more days (A8). | REVISED |
+| **R72** (new) | Group sessions: per-student attendance and deduction; automatic teacher pay only when all attended; partial → Admin manual compensation; group makeup pays normally (A6, A7). | NEW |
 
 **Removed scope (not unfinished work):** report drafts, draft endpoints, cross-device sync, autosave timers and dashboard draft indicators.
 Date: 2026-12-08. Source directive: "ZarabicSchool — Batch 5 Master Implementation Directive" (owner, 2026-12-08).
@@ -231,3 +237,7 @@ Enum additions on PostgreSQL cannot be used in the same transaction they are add
 | Branding editor / multi-tenant SaaS settings | not approved |
 | OTP layer | TD-02 |
 | Graphify graph build, Gitleaks install | owner approval (writes files / new tool) |
+
+## Final status (2026-12-09)
+
+Closed under the owner's "FINAL DIRECTIVE — Complete and Close Batch 5": B5-01 … B5-35 implemented; decisions D1–D7 in `docs/context/DECISIONS.md`; per-task status and evidence in `.superpowers/sdd/2026-12-08-batch-5/progress.md`. The historical group-removal items (B5-P2 … B5-P4, removal migrations) are superseded: group sessions are a per-academy feature (D5). Migration list for release: seven Batch 5 feature migrations + `20261209100000_tenant_isolation_triggers` + `20261209110000_batch5_query_indexes`.

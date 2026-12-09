@@ -14,8 +14,9 @@ import {
   useSmartSessionForm,
   useTeacherOptions,
 } from "./use-smart-session-form";
+import { useApiError } from "../../../_components/ui/use-api-error";
 
-type Session = { id: string; scheduledStart: string; scheduledEnd: string; status: string; sessionType: string; timezone: string; hasHostLink?: boolean; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } }; students: { student: { user: { displayName: string } } }[]; reportCount?: number };
+type Session = { id: string; scheduledStart: string; scheduledEnd: string; status: string; sessionType: string; timezone: string; hasHostLink?: boolean; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } }; students: { student: { user: { displayName: string } } }[]; reportCount?: number; originalDay?: string; rescheduleLastDay?: string };
 type Series = { id: string; status: string; timezone: string; totalWeeks: number; generatedThroughWeek: number; sessionType: string; subject: { nameEn: string; nameAr: string }; teacher: { user: { displayName: string } } };
 type ChangeRequest = { id: string; reason: string; proposedChange: string; createdAt: string; teacher: { user: { displayName: string } }; session: { id: string; scheduledStart: string; subject: { nameEn: string; nameAr: string } } };
 
@@ -24,7 +25,8 @@ const TIMEZONES = ["Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Europe/London",
 
 const inputClass = "z-input mt-1";
 
-export default function SessionManagementPanel({ viewerTimezone, showGroupScheduling, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; showGroupScheduling: boolean; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
+export default function SessionManagementPanel({ viewerTimezone, viewerRole, academyTimeZone, showGroupScheduling, locale, sessions: initialSessions, series, changeRequests, linkOverlap }: { viewerTimezone: string; viewerRole: string; academyTimeZone: string; showGroupScheduling: boolean; locale: string; sessions: Session[]; series: Series[]; changeRequests: ChangeRequest[]; linkOverlap: string[] }) {
+  const apiError = useApiError();
   const t = useTranslations("sessionsAdmin");
   const tSessions = useTranslations("sessions");
   // Render-stable clock for the display-only "ended" check (captured once on mount).
@@ -32,13 +34,15 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
   const [sessions, setSessions] = useState(initialSessions);
   const [students, setStudents] = useState<{ id: string; displayName: string }[]>([]);
   const [filters, setFilters] = useState({ status: "", from: "", to: "", teacherId: "", studentId: "" });
-  const [reschedule, setReschedule] = useState<{ id: string; start: string; end: string } | null>(null);
+  const [reschedule, setReschedule] = useState<{ id: string; start: string; end: string; overrideReason?: string } | null>(null);
   const [linkEdit, setLinkEdit] = useState<{ id: string; joinUrl: string; hostUrl: string } | null>(null);
   const [seriesLinkEdit, setSeriesLinkEdit] = useState<{ id: string; joinUrl: string; hostUrl: string } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   const subjectLabel = (subject: { nameEn: string; nameAr: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
+  // B5-02: academy-local calendar days (YYYY-MM-DD) shown as dates; no clock time, so no zone shift.
+  const dayLabel = (ymd: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
   const typeLabel = (sessionType: string) => (sessionType === "PRIVATE" ? t("labels.private") : t("labels.group"));
 
   const { teachers, teachersState } = useTeacherOptions();
@@ -78,7 +82,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
       setSessions(payload.data ?? []);
       setMessage("");
     } else {
-      setMessage(payload.error?.message ?? t("errors.load"));
+      setMessage(apiError(payload, t("errors.load")));
     }
   }
 
@@ -111,7 +115,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(payload.error?.message ?? t("errors.submit"));
+      setMessage(apiError(payload, t("errors.submit")));
       setBusy(false);
       return;
     }
@@ -126,7 +130,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     setBusy(true);
     const response = await fetch(`/api/sessions/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "CANCELLED", cancellationReason: t("cancelReason") }) });
     const payload = await response.json().catch(() => ({}));
-    setMessage(response.ok ? t("messages.cancelled") : payload.error?.message ?? t("errors.submit"));
+    setMessage(response.ok ? t("messages.cancelled") : apiError(payload, t("errors.submit")));
     if (response.ok) setSessions((current) => current.map((session) => session.id === id ? { ...session, status: "CANCELLED" } : session));
     setBusy(false);
   }
@@ -143,9 +147,18 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     // Pre-filled and parsed in the VIEWER's zone (the zone the list shows and the label
     // names) — never the session's stored zone (time-zone audit, 2026-10-27).
     const range = rangeFromInputs(reschedule.start, reschedule.end, viewerTimezone, { start: target.scheduledStart, end: target.scheduledEnd });
-    const response = await fetch(`/api/sessions/${reschedule.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduledStart: range.start, scheduledEnd: range.end }) });
+    const overrideReason = viewerRole === "ADMIN" ? reschedule.overrideReason?.trim() : undefined;
+    const response = await fetch(`/api/sessions/${reschedule.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduledStart: range.start, scheduledEnd: range.end, ...(overrideReason ? { rescheduleOverrideReason: overrideReason } : {}) }) });
     const payload = await response.json().catch(() => ({}));
-    setMessage(response.ok ? t("messages.rescheduled") : payload.error?.message ?? t("errors.submit"));
+    const windowDate = target.rescheduleLastDay ? dayLabel(target.rescheduleLastDay) : "";
+    const code = payload.error?.code;
+    setMessage(response.ok
+      ? t("messages.rescheduled")
+      : code === "RESCHEDULE_WINDOW_EXCEEDED"
+        ? t("reschedule.windowExceeded", { date: windowDate })
+        : code === "RESCHEDULE_OVERRIDE_REASON_REQUIRED"
+          ? t("reschedule.overrideRequired", { date: windowDate })
+          : apiError(payload, t("errors.submit")));
     if (response.ok) {
       setSessions((current) => current.map((session) => session.id === reschedule.id ? { ...session, scheduledStart: range.start, scheduledEnd: range.end } : session));
       setReschedule(null);
@@ -157,7 +170,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     setBusy(true);
     const response = await fetch(`/api/session-change-requests/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status }) });
     const payload = await response.json().catch(() => ({}));
-    setMessage(response.ok ? t("messages.requestReviewed", { status: status === "APPROVED" ? t("words.approved") : t("words.rejected") }) : payload.error?.message ?? t("errors.submit"));
+    setMessage(response.ok ? t("messages.requestReviewed", { status: status === "APPROVED" ? t("words.approved") : t("words.rejected") }) : apiError(payload, t("errors.submit")));
     setBusy(false);
   }
 
@@ -170,7 +183,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     const response = await fetch(`/api/sessions/${sessionId}/link`, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(payload.error?.message ?? t("errors.submit"));
+      setMessage(apiError(payload, t("errors.submit")));
       return;
     }
     setLinkEdit({ id: sessionId, joinUrl: payload.data?.zoomJoinUrl ?? "", hostUrl: payload.data?.zoomHostUrl ?? "" });
@@ -187,7 +200,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(payload.error?.message ?? t("errors.submit"));
+      setMessage(apiError(payload, t("errors.submit")));
     } else {
       const hasOverlapWarning = (payload.data?.warnings ?? []).length > 0;
       setMessage(hasOverlapWarning ? t("overlap.savedWithWarning") : t("messages.linkUpdated"));
@@ -210,7 +223,7 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(payload.error?.message ?? t("errors.submit"));
+      setMessage(apiError(payload, t("errors.submit")));
     } else {
       const hasOverlapWarning = (payload.data?.warnings ?? []).length > 0;
       setMessage(hasOverlapWarning
@@ -369,10 +382,10 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
           <article id={`session-${session.id}`} key={session.id} className="z-card lift-card rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="font-bold text-primary">{subjectLabel(session.subject)} · {session.teacher.user.displayName}</p>
+                <Link href={`/admin/sessions/${session.id}`} className="font-bold text-primary underline-offset-4 hover:underline">{subjectLabel(session.subject)} · {session.teacher.user.displayName}</Link>
                 <p className="mt-1 text-body-sm text-on-surface-variant">{formatSessionDateTime(session.scheduledStart, viewerTimezone, locale)} · {typeLabel(session.sessionType)} · {session.students.map((item) => item.student.user.displayName).join(", ")}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-3 py-1 text-label-sm ${
                   session.status === "SCHEDULED"
                     ? "bg-secondary-container/60 text-secondary"
@@ -400,6 +413,8 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
                     <button disabled={busy} onClick={() => void cancelSession(session.id)} className="btn btn-outline">{t("actions.cancel")}</button>
                   </>
                 ) : null}
+                {/* Every session (any status) opens its detail page: attendance, reports, corrections, makeups, history. */}
+                <Link href={`/admin/sessions/${session.id}`} className="btn btn-primary">{t("actions.details")}</Link>
               </div>
             </div>
             {linkOverlap.includes(session.id) ? (
@@ -413,6 +428,14 @@ export default function SessionManagementPanel({ viewerTimezone, showGroupSchedu
                 <label className="text-sm">{t("reschedule.newStart")} ({viewerTimezone})<input required type="datetime-local" value={reschedule.start} onChange={(event) => setReschedule({ ...reschedule, start: event.target.value })} className={inputClass} /></label>
                 <label className="text-sm">{t("reschedule.newEnd")} ({viewerTimezone})<input required type="datetime-local" value={reschedule.end} onChange={(event) => setReschedule({ ...reschedule, end: event.target.value })} className={inputClass} /></label>
                 <button disabled={busy} className="btn btn-primary mt-6">{t("reschedule.save")}</button>
+                {session.rescheduleLastDay && session.originalDay ? (
+                  <p className="text-body-sm text-on-surface-variant sm:col-span-3">
+                    {t("reschedule.windowHint", { date: dayLabel(session.rescheduleLastDay), timeZone: academyTimeZone, original: dayLabel(session.originalDay) })}
+                  </p>
+                ) : null}
+                {viewerRole === "ADMIN" ? (
+                  <label className="text-sm sm:col-span-3">{t("reschedule.overrideLabel")}<input type="text" maxLength={1000} value={reschedule.overrideReason ?? ""} onChange={(event) => setReschedule({ ...reschedule, overrideReason: event.target.value })} className={inputClass} /></label>
+                ) : null}
               </form>
             ) : null}
             {linkEdit?.id === session.id ? (

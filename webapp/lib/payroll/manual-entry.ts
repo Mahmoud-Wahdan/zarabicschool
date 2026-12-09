@@ -1,5 +1,7 @@
 import "server-only";
 
+import { requireStepUp } from "../auth/step-up";
+import { recordSecurityEvent } from "../security/events";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -37,6 +39,9 @@ export async function createManualPayrollEntry(
   /** A server-chosen key (e.g. the one reversal of an entry) instead of the header. */
   fixedIdempotencyKey?: string,
 ) {
+  // Batch 5 B5-17 (Q13, R29): a manual financial entry needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireStepUp(request, admin.id);
+  if (stepUp) return stepUp;
   const rawKey = fixedIdempotencyKey ?? request.headers.get("idempotency-key");
   let idempotencyKey: string | null = null;
   if (rawKey !== null) {
@@ -105,6 +110,8 @@ export async function createManualPayrollEntry(
         skipDuplicates: true,
       });
     }
+    // Batch 5 B5-18: a manual financial entry is a sensitive operation (ids only in the log).
+    await recordSecurityEvent({ academyId: admin.academyId, userId: admin.id, actorId: admin.id, action: "FINANCIAL_OPERATION" });
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (cause) {
     // Two concurrent requests with the same key: the loser reads the winner's row.

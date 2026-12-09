@@ -17,7 +17,9 @@ test.each([
   ["SUPERVISOR", "/ar/admin/trials", 200],
   ["ADMIN", "/en/admin/users", 200],
   ["TEACHER", "/en/admin/users", 307],
-  ["SUPERVISOR", "/ar/admin/applications", 307],
+  // Batch 5 B5-15 (Q11): Supervisors review applications; Teacher hiring stays Admin-only inside the page.
+  ["SUPERVISOR", "/ar/admin/applications", 200],
+  ["TEACHER", "/ar/admin/applications", 307],
 ])("%s requesting %s receives %i", async (role, path, status) => {
   jest.mocked(getToken).mockResolvedValue({ role } as never);
   expect((await proxy(new NextRequest("http://localhost" + path))).status).toBe(status);

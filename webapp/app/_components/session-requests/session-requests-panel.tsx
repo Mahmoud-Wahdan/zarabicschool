@@ -9,6 +9,7 @@ import { utcToWallClockInput, wallClockInputToUtc } from "../../../lib/schedules
 import Icon from "../ui/icon";
 import DataTable, { type DataRow } from "../ui/data-table";
 import StatusBadge from "../ui/status-badge";
+import { useApiError } from "../ui/use-api-error";
 
 export type QueueSessionRequest = {
   id: string;
@@ -53,6 +54,7 @@ export default function SessionRequestsPanel({
   /** The reviewer's stored zone: the replacement time is pre-filled, typed and labelled in it. */
   viewerTimezone: string;
 }) {
+  const apiError = useApiError();
   const t = useTranslations("sessionRequests");
   const router = useRouter();
   const [items, setItems] = useState(requests);
@@ -121,7 +123,7 @@ export default function SessionRequestsPanel({
     const payload = await response.json().catch(() => null);
     setBusy(false);
     if (!response.ok) {
-      setError(payload?.error?.message ?? t("actionError"));
+      setError(apiError(payload, t("actionError")));
       return;
     }
     setItems((current) => current.map((request) => (request.id === selected.id ? { ...request, status: (payload?.data?.status ?? request.status) } : request)));

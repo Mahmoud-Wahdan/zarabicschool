@@ -1,5 +1,137 @@
 # Handoff
 
+## Resume point (2026-12-09 — Batch 6 WAHA GOWS implemented locally, awaiting owner cutover)
+
+Authority: DECISIONS "Batch 6". Spec/plan: `docs/superpowers/specs/2026-12-09-batch-6-waha-design.md`,
+`docs/superpowers/plans/2026-12-09-batch-6-waha.md`. **Owner runbook (env matrix, interim gate, cutover, failed-job
+recovery, cleanup inventory): [`docs/specs/batch-6-waha-cutover.md`](../specs/batch-6-waha-cutover.md).** Nothing
+committed, pushed, migrated or deployed. No migration in Batch 6.
+
+- **Done (B6-01…B6-10):** WAHA adapter (`lib/messaging/waha-provider.ts`, `waha-config.ts`, `errors.ts`); gateway
+  supervision policy/monitor/store (`gateway-state.ts`, `gateway-monitor.ts`, `gateway-store.ts`; state in
+  `academy_settings` key `whatsapp_gateway_state`); worker gate + mid-tick stop + restriction pause
+  (`lib/worker/notifications.ts`); HMAC-SHA512 webhook with forward-only ack mapping and ordered session status
+  (`app/api/whatsapp/status/route.ts`); Admin health probe + "Resume sending" route; WhatsApp page status panel and
+  Admin dashboard banner (AR/EN); failed-job audit/recovery (`lib/messaging/failed-recovery.ts`,
+  `scripts/whatsapp-failed-audit.ts`); OpenWA adapter/sessions/url files, env names, backup-session UI, Playwright
+  OpenWA server removed. Business rules, schedules, throttles, retry delays and copy of messages unchanged.
+- **Verification (2026-12-09):** `tsc` clean; ESLint on every touched file 0 problems; Jest 65 suites / 428 tests
+  (8 new suites, 83 tests; mocked HTTP/Prisma); `next build` passes. Release-prep follow-up (same day): acceptance no
+  longer writes `delivery_status` (history "Accepted by gateway"); one new suite; only the affected suites were re-run. Not verified: a real WAHA instance (no Railway
+  access from here), the GOWS send-id ↔ ack-id match, Railway private networking, the rendered UI in a browser.
+- **Interim hold gate:** only for a worker build containing `18911a8` (every commit on
+  `origin/remove_overTime_addsomeFetueres` since 2026-11-29 does; `origin/main` `43b2eb3` does not). Check the deployed
+  SHA first (runbook Phase A); Railway variable changes apply only through a redeploy.
+- **Commit separation:** exact, dry-run-verified plan in `.superpowers/sdd/2026-12-09-batch-6/split/STAGING-PLAN.md`
+  (Batch 5 versions of the mixed files go to the index only). Files carrying both batches (13, including the new
+  Batch 5 file `webapp/lib/sessions/history.ts`): `webapp/lib/worker/notifications.ts`, `webapp/messages/en.json`, `webapp/messages/ar.json`,
+  `webapp/app/[locale]/admin/page.tsx`, `webapp/app/_components/whatsapp/whatsapp-admin-panel.tsx`, `webapp/.gitignore`,
+  `webapp/prisma/schema.prisma` (comment only), `docs/context/DECISIONS.md`, `HANDOFF.md`, `ARCHITECTURE_MAP.md`,
+  `CURRENT_STATE.md`, `docs/specs/openwa-event-bridge-recovery.md`. Everything else in the runbook/plan file lists is
+  Batch 6 only.
+- **Open owner question:** "daily reminders at 12:00 PM" vs the implemented midnight plan/08:00 cut-off (DECISIONS).
+- **Cleanup** (local clones, patches, OpenWA Railway service, local `OPENWA_*` secret lines) waits for a verified
+  cutover and explicit approval — inventory in the runbook §7.
+
+## Resume point (2026-12-09 — Batch 5 closed in the working tree, awaiting owner approval)
+
+Authority: DECISIONS "FINAL DIRECTIVE — Complete and Close Batch 5" (D1–D7) plus the earlier Batch 5 decisions it does not
+supersede. Nothing is committed, pushed, migrated on the shared database or deployed. Ledger:
+`.superpowers/sdd/2026-12-08-batch-5/progress.md` (final table B5-01 … B5-35).
+
+- **Pending migrations (verified with `prisma migrate status` against the shared DB on 2026-12-09: 60 found, 7 pending before
+  today's two were added).** Apply in this order (Prisma enforces it):
+  1. `20261208120000_session_original_start`
+  2. `20261208130000_attendance_makeup_reopening`
+  3. `20261208140000_batch5_enum_values` (enum values only; cannot be removed later — harmless)
+  4. `20261208150000_report_history`
+  5. `20261208160000_low_credit_payment_links`
+  6. `20261208170000_application_recommendation`
+  7. `20261208180000_earnings_inquiries`
+  8. `20261209100000_tenant_isolation_triggers` (49 same-academy triggers; no data change)
+  9. `20261209110000_batch5_query_indexes` (7 plain indexes; brief write lock per table while building)
+
+  All additive: no DROP, no data rewrite, no NOT NULL on existing columns. The new code reads the new columns, so apply all
+  nine before deploying the build.
+- **Before migrating:** take a Supabase backup/snapshot (or `pg_dump --format=custom` with the direct URL) and note its time;
+  run `docs/specs/tenant-isolation-audit.sql` (read-only) and confirm every count is 0 (a non-zero count means existing
+  cross-academy rows; send the counts, not the rows).
+- **Release steps (owner):** stop the worker → `npx prisma migrate deploy` (direct URL) → `npx prisma migrate status` (no
+  pending) → `npm run db:verify` (read-only, expect 31/31) → deploy the build → start the worker. Auto-MISSED records its
+  activation time per academy on its first run; earlier sessions are never touched. The group switch defaults to OFF; the
+  group payroll policy defaults to ALL_ATTENDED (= current behavior).
+- **Rollback:** a failed migration changes nothing (one transaction per migration) → fix, then
+  `npx prisma migrate resolve --rolled-back <name>` and deploy again. After success, roll back the application by redeploying
+  the previous build and keep the schema (old code ignores the new columns and tables). Caveat: once rows use new enum values
+  (`REOPENED` reports, new trial events, new security actions) the previous Prisma Client may fail to read those rows — roll
+  forward instead, or restore the backup to a new database. Never edit applied migrations.
+- **Verification (2026-12-09):** `tsc` clean; full-project ESLint 0 problems (the earlier native crash is gone after the
+  dependency updates); Jest 57 suites / 345 tests (mocked); `next build` on Next 16.4.6; disposable PostgreSQL 17.12:
+  all 62 migrations from empty, upgrade on a populated pre-Batch-5 database, 25/25 real-DB invariant/concurrency/tenant
+  checks, `db:verify` 31/31, no schema drift (only the 19 known cosmetic renames).
+- **Not verified:** browser/E2E (deferred by the owner); behavior against the real shared data (migrations not applied by the
+  agent); I-9/I-10 under real concurrency.
+- **Dependencies:** audit went from 32 findings (1 critical) to 21 (0 critical). Remaining: `effect` (high) through the
+  Prisma CLI only and the Jest tooling chain (moderate); fixes would need a Prisma or Jest downgrade (refused). Recheck when
+  Prisma ships a patched 7.x.
+- **Local tooling:** the disposable PostgreSQL lives in the session scratchpad (port 55432); it is not part of the project.
+- **Next after approval:** commit (Batch 5 features and the dependency update as separate commits), owner migration and
+  deploy, then the OpenWA task.
+
+## OpenWA incident (2026-12-09) — deferred, separate task
+
+Recorded in `docs/specs/openwa-event-bridge-recovery.md` ("Incident 2026-12-09"): WhatsApp Web connected, the
+event bridge failed to attach (`ready_reconcile_bridge_dead`), engine error with `engineLoaded: false`, the
+session was marked failed and the owner recreated and paired it manually. Investigate only after Batch 5 is
+finalized and approved; keep OpenWA changes out of the Batch 5 commit.
+
+## Resume point (2026-12-09 — "Complete Batch 5", all phases A–F)
+
+Authority: DECISIONS "Owner decisions E1–E3" plus A1–A12 and Q1–Q20 where they were not superseded. Nothing is committed, pushed, migrated or deployed. Ledger: `.superpowers/sdd/2026-12-08-batch-5/progress.md` (phase boundaries A–F).
+
+- **Migrations prepared, NOT applied. Apply in this order before deploying:**
+  1. `20261208120000_session_original_start`
+  2. `20261208130000_attendance_makeup_reopening`
+  3. `20261208140000_batch5_enum_values` (enum values only)
+  4. `20261208150000_report_history`
+  5. `20261208160000_low_credit_payment_links`
+  6. `20261208170000_application_recommendation`
+  7. `20261208180000_earnings_inquiries`
+
+  All are additive. The code reads every new column and table, so deploy only after all seven are applied.
+- **Verification (2026-12-09):** `tsc` clean; ESLint clean on all changed files; 33 focused suites / 210 tests (Prisma mocked: logic only, no database constraint exercised); `next build` passes after the one-time Next.js security notice; `git diff --check` clean.
+- **Not verified:** applying the migrations to a real database, the schema-vs-migration diff, and real concurrency (PostgreSQL binaries missing; install needs approval). No browser or E2E check.
+- **Release steps:** stop the worker → apply migrations 1–7 → `prisma generate` → deploy the app → start the worker. On its first run, auto-MISSED records its activation time per academy; sessions that ended before that time are never touched.
+- **Next.js (B5-19), proposal only:** installed 16.4.3 is affected by 7 moderate advisories, all fixed after 16.4.4. Recommended: `next@16.4.6` + `eslint-config-next@16.4.6` (same minor; React 19.2.8 within its peer range; Node ≥ 20.9 satisfied). npm suggests 16.5.1, a minor upgrade that is not needed. Awaiting approval.
+- **Other audit findings (not Batch 5):** critical `cross-spawn` and high `ws` (transitive, fixable without a major bump); high `prisma`/`@prisma/config`/`effect`, where npm's proposed fix is a major downgrade to 6.12.0 — do not apply. Needs an owner decision.
+- **Problems met:** the shell failed to parse long inline scripts (edits ran from script files instead); `prisma format` realigned the whole schema (rebuilt from `HEAD` with additive lines only); one Python edit converted many working files to LF (content unchanged; `core.autocrlf=true` normalizes them).
+
+## Resume point (2026-12-08, late evening — attendance, makeup and expiry)
+
+Authority: DECISIONS "Attendance, makeup and expiry directive" (A1–A12, supersedes Q1/Q2 pay) and BUSINESS_RULES "Batch 5 rules → Outcomes". Everything below is **uncommitted**.
+
+- **Done in code (locally verified):**
+  - B5-02 follow-ups: trial panel shows localized window errors with the last allowed day, and an Admin override field.
+  - B5-03: student attendance correction after settlement and teacher attendance (`lib/attendance/correction.ts`, routes `…/attendance-correction`, `…/teacher-attendance`). A Supervisor may confirm attendance after an expired report (A8).
+  - B5-04/B5-05: makeup rules in the shared replacement service (chain-root window, one outstanding makeup, Admin override, package approval), student-absent sources, the group pay rule (A6), and the makeup queue with expired windows (R11).
+  - B5-06: automatic MISSED worker step (`lib/worker/auto-missed.ts`) and the report-time reconciliation.
+  - B5-07: report reopening (`lib/reports/reopening.ts`, `/api/reports/reopen`), teacher request on the report page, staff decision on the session page.
+  - UI: lifecycle state badges (`lib/sessions/lifecycle-state.ts`) and actions on `/admin/sessions/[id]` (Admin and Supervisor), plus makeup and reopening cards on both homes. AR/EN copy.
+  - Five new notification kinds with worker text and inbox links.
+- **Migrations prepared, NOT applied — apply in this order before deploying this code:** `20261208120000_session_original_start`, then `20261208130000_attendance_makeup_reopening`. Both are additive. The code reads the new columns and table, so deploying without them fails.
+- **Verification:** 17 focused suites / 120 tests (Prisma mocked, dummy localhost URL), `tsc`, ESLint on all changed files, `next build`, `git diff --check`. **Not done:** applying the migrations to a disposable database and the schema-vs-migration diff. The packaged PostgreSQL binaries in `webapp/e2e/.run/package/native` are gone. No E2E or browser check.
+- **Partial / next:** teacher, guardian and student surfaces show only the report-page states; dashboard-wide lifecycle badges for those roles (B5-26) remain. The 11:00 PM digest (B5-08), low credit (B5-09), payment links (B5-10), security (B5-16…18), report history (B5-21), inquiries (B5-23) and the Next.js upgrade (B5-19, deferred to the end of Batch 5) are pending.
+- **Problems met:** `prisma format` realigned the whole schema; it was rebuilt from `HEAD` with only additive lines. Bash heredocs failed on some long scripts, so edits ran from Python files. The git-ignored `tests/trial-session-reassignment.test.ts` is missing from disk.
+
+## Resume point (2026-12-08, evening)
+
+- Environment recovered: Node 26.14.0, npm 12.2.3, dependencies reinstalled by the owner, Prisma Client 7.10.1 generated into `webapp/generated/prisma`, `tsc` and `next build` pass. `next build` stops once with the Next.js security notice (16.4.3) and passes on retry; the upgrade (Q12) is still pending owner approval.
+- Group sessions: kept, behind the Admin Accounts toggle (committed in `a60c3b1`). The removal migrations and G1/G2 are historical.
+- Owner reports `20261208100000_session_events` applied and migration status clean (not re-checked by the agent: `.env` points to remote Supabase).
+- **B5-02 implemented, uncommitted:** reschedule window (Q5) — see DECISIONS "B5-02 reschedule window". New migration `20261208120000_session_original_start` (one nullable column) is **prepared, not applied**; apply it before deploying this code (the PATCH route and Sessions page read the column).
+- Lost local file: the git-ignored `tests/trial-session-reassignment.test.ts` listed in the Batch 5 ledger is no longer on disk.
+- **Next:** B5-03 attendance model and correction, then B5-04 makeup settlement (independent review and disposable DB per Q17/Q20).
+
 ## Current release direction - group scheduling visibility (2026-12-08)
 
 The owner replaced destructive group removal with an academy-scoped UI setting managed by Admin under Accounts. `docs/batch5-group-scheduling.patch` restores the previous group schema and logic, retains B5-01, excludes both group-removal migrations and adds the toggle. Apply the patch from the repository root, then regenerate Prisma Client and verify the resulting app before using the release. See [DECISIONS.md](DECISIONS.md#group-sessions-as-an-academy-ui-setting-owner-2026-12-08). The Claude implementation status below describes the mixed working copy before this release split.
@@ -15,7 +147,7 @@ The owner replaced destructive group removal with an academy-scoped UI setting m
 - **Open owner decisions:** G1 schema shape (keep one-row `session_students` junction — recommended — or move `student_id` onto `sessions`); G2 reconciliation only if the inventory finds group sessions tied to money (recommended: detach links, keep amounts; needs approval of a one-off append-only bypass). Run runbook §1 inventory (read-only) to know whether G2 applies.
 - **Known limitations:** E2E fixtures `free-trial.spec.ts` and `notification-links.spec.ts` insert sessions in autocommit and will be refused after migration 3 (E2E deferred). Several edited tests are git-ignored (`tests/*` allow-list). 19 pre-existing cosmetic schema-name drifts (not Batch 5) left alone.
 - **Graphify:** `webapp/graphify-out/` (local, untracked). It predates the removal; refresh before relying on it for B5-26.
-- **Next action:** Phase 3 — B5-02 one-calendar-month reschedule window anchored to each session's own original start and timezone (no academy-wide timezone setting), then B5-03 attendance, B5-04 makeup settlement (independent review + disposable DB).
+- **Next action (superseded by the resume point above):** Phase 3 — B5-02 one-calendar-month reschedule window, then B5-03 attendance, B5-04 makeup settlement. The B5-02 time zone follows Q5 (academy time zone), not the session's own zone.
 
 ## Notification links and sign-in continuation (2026-12-03)
 

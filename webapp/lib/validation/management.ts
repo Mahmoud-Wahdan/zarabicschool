@@ -158,6 +158,8 @@ export const sessionUpdateSchema = z.object({
   teacherId: z.guid().optional(),
   subjectId: z.guid().optional(),
   assignmentOverrideReason: z.string().trim().min(1).max(1000).optional(),
+  /** B5-02 (Q5): Admin-only reason for moving a session past its one-month reschedule window. */
+  rescheduleOverrideReason: z.string().trim().min(1).max(1000).optional(),
   zoomJoinUrl: zoomUrlField.optional(),
   zoomHostUrl: optionalZoomUrlField,
   status: z.enum(["SCHEDULED", "CANCELLED"]).optional(),
@@ -172,7 +174,12 @@ export const sessionLinkUpdateSchema = z.object({
   zoomHostUrl: optionalZoomUrlField,
 });
 
-export const replacementSessionSchema = sessionCreateSchema;
+export const replacementSessionSchema = sessionCreateSchema.extend({
+  /** B5-04 (Q5, A5): Admin-only reason for a makeup past the chain's one-month window. */
+  windowOverrideReason: z.string().trim().min(1).max(1000).optional(),
+  /** B5-04 (A11): Admin or Supervisor approval for a makeup when the student has no bookable credit (e.g. an expired package). */
+  packageApprovalReason: z.string().trim().min(2).max(1000).optional(),
+});
 
 export const sessionChangeRequestSchema = z.object({
   reason: z.string().trim().min(2).max(1000),

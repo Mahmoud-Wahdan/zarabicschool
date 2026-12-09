@@ -19,13 +19,17 @@ import { writePaymentAudit } from "../payments/audit";
 import { formatMoney } from "../payments/format";
 import { DEFAULT_JOIN_WINDOW_MINUTES, joinWindowState } from "../config/session-join";
 import { runSerializable } from "../credits/reservation";
+import { processAutoMissedSessions } from "./auto-missed";
 import { processMonthlyCreditExpiry } from "./credits";
 import { processRenewals } from "../billing/renewal";
 import { composeAccountSecurityNotice } from "../notifications/security-notices";
 import { getMessagingProvider } from "../messaging/provider";
+import { DELIVERY_UNCONFIRMED, LEGACY_OPENWA_UNCONFIRMED, WORKER_INTERRUPTED } from "../messaging/errors";
+import { markGatewayRestricted, superviseGateway } from "../messaging/gateway-monitor";
 import { replaceRawZoomLinks } from "../messaging/zoom-link-guard";
 import { isWhatsAppDeliveryReady } from "../messaging/readiness";
 import { prisma } from "../prisma";
+import { getAcademyMessageBrand } from "../branding";
 import { getJoinWindowMinutes } from "../sessions/join-window";
 import { monthKeyRangeUtc, previousMonthKey } from "../reports/month-key";
 import { resolveReportLanguage, type ReportLanguageCode } from "../reports/report-language";
@@ -57,9 +61,9 @@ const MONTHLY_REPORT_REMINDER_DAYS = [1, 3];
 const MONTHLY_REPORT_FLAG_FIRST_DAY = 4;
 const MONTHLY_REPORT_FLAG_LAST_DAY = 7;
 // Delivery hardening (WhatsApp slice, 2026-10-25). A TRANSIENT provider failure
-// (network, OpenWA busy/paced, engine not ready, 5xx) is retried with a growing
-// delay up to MAX_SEND_ATTEMPTS sends in total; a permanent failure (bad number,
-// auth, missing config) goes straight to FAILED. CREDENTIALS jobs are never
+// (gateway rate limit) is retried with a growing delay up to MAX_SEND_ATTEMPTS sends
+// in total; a gateway/session outage holds the job without using an attempt; a
+// permanent failure (bad number, auth) goes straight to FAILED. CREDENTIALS jobs are never
 // produced here (the approval route sends them directly), so the worker can
 // never re-send a password.
 const MAX_SEND_ATTEMPTS = 3;
@@ -67,7 +71,7 @@ const RETRY_DELAYS_MS = [2 * 60 * 1000, 10 * 60 * 1000];
 // A job left in PROCESSING this long means the process died mid-send. It is
 // marked FAILED, never re-sent automatically (the message may have gone out).
 const STALE_PROCESSING_MS = 10 * 60 * 1000;
-// Pause between two sends of one tick: OpenWA is unofficial and bursts raise
+// Pause between two sends of one tick: WhatsApp gateways are unofficial and bursts raise
 // the ban risk (CONTEXT §8).
 const SEND_SPACING_MS = 1_000;
 
@@ -666,7 +670,10 @@ if (job.kind === "SESSION_START") {
     // S-13 (a) / D6: the platform invoices page of the payer (a server-chosen path in
     // the payload), in the recipient's language — never a Paymob URL, never an amount.
     const path = (job.payload as { path?: unknown } | null)?.path;
-    const link = path === "/guardian/invoices" || path === "/student/invoices" ? platformUrl(`/${language}${path}`) : null;
+    // Batch 5 B5-10: the link names its 7-day payment-link row; the page reports it once expired or replaced.
+    const linkId = (job.payload as { linkId?: unknown } | null)?.linkId;
+    const linkQuery = typeof linkId === "string" && /^[0-9a-f-]{36}$/i.test(linkId) ? `?link=${linkId}` : "";
+    const link = path === "/guardian/invoices" || path === "/student/invoices" ? platformUrl(`/${language}${path}${linkQuery}`) : null;
     if ((job.payload as { copy?: boolean } | null)?.copy) {
       return language === "en"
         ? `The academy has issued an invoice for your classes. Your guardian handles payment.${link ? ` View your copy: ${link}` : ""}`
@@ -726,6 +733,63 @@ if (job.kind === "SESSION_START") {
       ? "Your session report was rejected. Please edit it and resubmit."
       : "تم رفض تقرير الحصة. يرجى تعديله وإعادة إرساله.";
   }
+  // Batch 5 (owner, 2026-12-08 evening). No amounts in any of these messages.
+  if (job.kind === "REPORT_REOPEN_REQUESTED") {
+    return language === "en"
+      ? "A teacher asked to submit a session report after its 7-day window. Review the request on the session page."
+      : "طلب معلم إرسال تقرير حصة بعد انتهاء مهلة الأيام السبعة. راجِع الطلب من صفحة الحصة.";
+  }
+  if (job.kind === "REPORT_REOPEN_APPROVED") {
+    return language === "en"
+      ? "Your request was approved: you can submit the session report for 7 more days."
+      : "تمت الموافقة على طلبك: يمكنك إرسال تقرير الحصة خلال 7 أيام إضافية.";
+  }
+  if (job.kind === "REPORT_REOPENED_FOR_CORRECTION") {
+    return language === "en"
+      ? "The academy reopened one of your approved session reports for correction. You can edit and resubmit it for 7 days."
+      : "أعادت الأكاديمية فتح أحد تقارير حصصك المعتمدة للتصحيح. يمكنك تعديله وإعادة إرساله خلال 7 أيام.";
+  }
+  if (job.kind === "REPORT_REOPEN_REJECTED") {
+    return language === "en"
+      ? "Your request to submit a late session report was declined. Contact the academy for details."
+      : "تم رفض طلب إرسال تقرير الحصة المتأخر. تواصل مع الأكاديمية لمعرفة التفاصيل.";
+  }
+  // Batch 5 B5-23 (Q15): ids only, never an amount.
+  if (job.kind === "EARNINGS_INQUIRY_OPENED") {
+    return language === "en"
+      ? "A teacher asked a question about an earnings entry. Review it on the payroll page."
+      : "أرسل معلم استفسارًا عن أحد قيود أجره. راجِعه من صفحة الرواتب.";
+  }
+  if (job.kind === "EARNINGS_INQUIRY_ANSWERED") {
+    return language === "en"
+      ? "The academy answered your earnings inquiry. Open your payroll page to read it."
+      : "ردّت الأكاديمية على استفسارك عن الأجر. افتح صفحة الأجور للاطلاع على الرد.";
+  }
+  if (job.kind === "EARNINGS_INQUIRY_CLOSED") {
+    return language === "en"
+      ? "Your earnings inquiry was closed. Its history stays on your payroll page."
+      : "تم إغلاق استفسارك عن الأجر. يبقى سجله في صفحة الأجور.";
+  }
+  if (job.kind === "LOW_CREDIT") {
+    // Batch 5 B5-09 (Q8): lessons left only, never an amount.
+    const payload = job.payload as { available?: unknown; path?: unknown } | null;
+    const available = typeof payload?.available === "number" ? payload.available : 0;
+    const path = payload?.path === "/guardian/invoices" || payload?.path === "/student/invoices" ? payload.path : null;
+    const link = path ? platformUrl(`/${language}${path}`) : null;
+    return language === "en"
+      ? `Only ${available} bookable ${available === 1 ? "lesson is" : "lessons are"} left in the package. Renew it to keep classes on schedule.${link ? ` ${link}` : ""}`
+      : `تبقّى ${available} ${available === 1 ? "حصة متاحة" : "حصص متاحة"} فقط في الباقة. جدّد الباقة للحفاظ على مواعيد الحصص.${link ? ` ${link}` : ""}`;
+  }
+  if (job.kind === "GROUP_PARTIAL_ATTENDANCE") {
+    return language === "en"
+      ? "A group session was only partly attended. Set the teacher's compensation for it manually in payroll."
+      : "حصة جماعية حضرها بعض الطلاب فقط. حدّد أجر المعلم عنها يدويًا من صفحة الرواتب.";
+  }
+  if (job.kind === "PAYROLL_RECONCILIATION_REQUIRED") {
+    return language === "en"
+      ? "An attendance correction means a teacher was credited for a session that is no longer payable. Nothing was deducted automatically; review it in payroll."
+      : "تصحيح حضور يعني أن معلمًا حصل على أجر حصة لم تعد مستحقة. لم يُخصم شيء تلقائيًا؛ راجِعها من صفحة الرواتب.";
+  }
   if (job.kind === "SERIES_PAUSED") {
     return language === "en"
       ? "A recurring schedule paused temporarily because a student ran out of credit; it resumes automatically when credit is available."
@@ -762,11 +826,16 @@ export async function recoverStaleProcessingJobs(now = new Date(), academyId?: s
       updatedAt: { lt: new Date(now.getTime() - STALE_PROCESSING_MS) },
       ...(academyId ? { academyId } : {}),
     },
-    data: { status: "FAILED", lastError: "Worker interrupted during send; not retried automatically." },
+    data: { status: "FAILED", lastError: WORKER_INTERRUPTED },
   });
 }
 
 export async function processDueNotificationJobs(now = new Date(), academyId?: string) {
+  // Batch 6: one gateway/session check per tick, before anything is claimed. While the
+  // gateway is not sendable, every job stays PENDING with its attempts untouched, and
+  // the send-time rules below apply unchanged once sending resumes.
+  const provider = getMessagingProvider();
+  if (!(await superviseGateway(provider, now)).sendable) return;
   // REPORT_SUBMITTED jobs (Session 1) carry a report link; the relation only exists
   // after the owner applies migration 20261018190000. Before that, no such jobs
   // exist (the enqueue gates on the same readiness check), so the include is
@@ -846,7 +915,6 @@ export async function processDueNotificationJobs(now = new Date(), academyId?: s
     ...(announcementBudget > 0 ? await findDue({ equals: "ANNOUNCEMENT" }, announcementBudget) : []),
   ];
   if (!due.length) return;
-  const provider = getMessagingProvider();
   const deliveryReady = await isWhatsAppDeliveryReady();
   let sendsThisTick = 0;
   // Join window per academy (D4), read once per tick: the reminder text and its
@@ -874,6 +942,10 @@ const isCompletedSessionNotice =
   job.kind === "REPORT_REJECTED" ||
   job.kind === "ATTENDANCE_RESOLVED" ||
   job.kind === "ATTENDANCE_RESOLUTION_MISMATCH" ||
+  job.kind === "REPORT_REOPEN_REQUESTED" ||
+  job.kind === "REPORT_REOPEN_APPROVED" ||
+  job.kind === "REPORT_REOPEN_REJECTED" ||
+  job.kind === "REPORT_REOPENED_FOR_CORRECTION" ||
   job.kind === "SETTLED_WITHOUT_SUBSCRIPTION" ||
   job.kind === "TRIAL_COMPLETED" ||
   job.kind === "TRIAL_CONVERSION_INVITATION" ||
@@ -1098,6 +1170,7 @@ const formattedMessage =
     language,
     destination,
     joinLink,
+    await getAcademyMessageBrand(job.academyId),
   );
 
 const result = await provider.sendText(
@@ -1115,7 +1188,8 @@ const result = await provider.sendText(
 );
     const attemptsSoFar = job.attempts + 1;
     const retryDelay = RETRY_DELAYS_MS[Math.min(attemptsSoFar - 1, RETRY_DELAYS_MS.length - 1)];
-    const waiting = result.waitingForSession === true;
+    // A restriction is held like a session outage: nothing was sent, no attempt is used.
+    const waiting = result.waitingForSession === true || result.restricted === true;
     const willRetry = !result.ok && (waiting || (result.transient === true && attemptsSoFar < MAX_SEND_ATTEMPTS));
     const update = {
       where: { id: job.id },
@@ -1124,8 +1198,10 @@ const result = await provider.sendText(
             status: "SENT",
             sentAt: new Date(),
             lastError: null,
+            // Gateway acceptance only: deliveryStatus stays empty until WhatsApp's own
+            // acknowledgement arrives through the signed webhook (SERVER → SENT, …).
             ...(job.kind !== "ACCOUNT_SECURITY_NOTICE" && deliveryReady && result.providerMessageId
-              ? { providerSessionId: result.providerSessionId, providerMessageId: result.providerMessageId, deliveryStatus: "SENT", deliveryUpdatedAt: new Date() }
+              ? { providerSessionId: result.providerSessionId, providerMessageId: result.providerMessageId }
               : {}),
           }
         : willRetry
@@ -1135,7 +1211,7 @@ const result = await provider.sendText(
               scheduledFor: new Date(Date.now() + (waiting ? 60_000 : retryDelay)),
               lastError: job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed.",
             }
-          : { status: "FAILED", lastError: result.uncertain ? "OpenWA acceptance unconfirmed." : job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
+          : { status: "FAILED", lastError: result.uncertain ? DELIVERY_UNCONFIRMED : job.kind === "ACCOUNT_SECURITY_NOTICE" ? "Account notice delivery failed." : result.error ?? "Messaging provider failed." },
       select: { id: true },
     } satisfies Prisma.NotificationJobUpdateArgs;
     const link = job.payload as { invoiceId?: string; requestedBy?: string } | null;
@@ -1156,6 +1232,9 @@ const result = await provider.sendText(
       if (result.ok) announcementTally.sent += 1;
       else if (!willRetry) announcementTally.failed += 1;
     }
+    if (result.restricted) await markGatewayRestricted(result.error ?? "WhatsApp account restricted.", new Date());
+    // The session dropped or the account is restricted: leave the rest of the batch PENDING.
+    if (waiting) break;
   }
   if (announcementTally.sent || announcementTally.failed) {
     // Redacted delivery summary: counts only — no text, no numbers, no names.
@@ -1174,7 +1253,7 @@ export async function processLateReportNotifications(now = new Date(), academyId
       kind: { in: ["REPORT_REMINDER", "REPORT_REMINDER_FOLLOWUP"] },
       status: "FAILED",
       attempts: { lt: 2 },
-      OR: [{ lastError: null }, { lastError: { notIn: ["OpenWA acceptance unconfirmed.", "Worker interrupted during send; not retried automatically."] } }],
+      OR: [{ lastError: null }, { lastError: { notIn: [DELIVERY_UNCONFIRMED, LEGACY_OPENWA_UNCONFIRMED, WORKER_INTERRUPTED] } }],
       ...(academyId ? { academyId } : {}),
     },
     data: { status: "PENDING", scheduledFor: now, lastError: null },
@@ -1511,6 +1590,8 @@ export async function runWorkerTick(now = new Date(), academyId?: string, correl
     ["stale job recovery", () => recoverStaleProcessingJobs(now, academyId)],
     ["late report processing", () => processLateReportNotifications(now, academyId)],
     ["late start processing", () => processLateStartAlerts(now, academyId)],
+    // Batch 5 B5-06 (Q3): ended sessions nobody opened and nobody reported become MISSED.
+    ["automatic missed sessions", () => processAutoMissedSessions(now, academyId)],
     ["monthly report reminder processing", () => processMonthlyReportReminders(now, academyId)],
     ["daily teacher schedule planning", () => planDailySchedules(now, academyId)],
     ["teacher report digest planning", () => planTeacherReportDigests(now, academyId)],

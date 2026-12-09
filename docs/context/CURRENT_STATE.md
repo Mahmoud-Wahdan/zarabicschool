@@ -2,6 +2,17 @@
 
 Snapshot: 2026-12-01, active Free Trial continuation on `remove_overTime_addsomeFetueres` at `9b7a455` (`DB`). This records source and documentation state, not fresh runtime verification.
 
+## Batch 6 state (2026-12-09)
+
+OpenWA is replaced by WAHA GOWS in the working tree (uncommitted, on top of uncommitted Batch 5; no migration). Jest 65
+suites / 428 tests, `tsc`, ESLint on touched files and `next build` pass; no real WAHA instance was exercised. Status,
+commit separation and owner steps: [HANDOFF.md](HANDOFF.md) "Resume point (2026-12-09 — Batch 6…)" and the
+[cutover runbook](../specs/batch-6-waha-cutover.md).
+
+## Batch 5 final state (2026-12-09)
+
+All Batch 5 tasks B5-01 … B5-35 are implemented in the working tree (uncommitted). Nine migrations are pending on the shared database (verified with `prisma migrate status`): the seven Batch 5 feature migrations plus `20261209100000_tenant_isolation_triggers` and `20261209110000_batch5_query_indexes`. Verification evidence, deployment and rollback steps: [HANDOFF.md](HANDOFF.md) "Resume point (2026-12-09 — Batch 5 closed)".
+
 ## Active Free Trial continuation (2026-12-01)
 
 - The owner authorized completing the existing Free Trial implementation in the original checkout and confirmed the recent production database issues are resolved. No production database access, production migration, deployment or remote push is authorized by that statement.

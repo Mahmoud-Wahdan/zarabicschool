@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client";
 
+import { refreshLowCreditState } from "./low-credit";
 import { studentsPastRenewalGrace } from "./renewal-grace";
 
 // Pure credit-booking helpers: they take a transaction/prisma client as a parameter
@@ -51,6 +52,8 @@ export async function reserveCredit(
       data: { academyId, sessionId, studentId, subscriptionId: subscription.id },
     });
   }
+  // Batch 5 B5-09: a booking can bring bookable lessons down to the low-credit threshold.
+  await refreshLowCreditState(tx, academyId, studentId);
   return true;
 }
 

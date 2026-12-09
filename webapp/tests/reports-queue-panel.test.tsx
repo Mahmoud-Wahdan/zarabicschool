@@ -4,6 +4,7 @@ import ReportsQueuePanel, { type QueueReport } from "../app/_components/reports-
 
 jest.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
+  useLocale: () => "en",
 }));
 jest.mock("next/navigation", () => ({
   usePathname: () => "/admin/reports",

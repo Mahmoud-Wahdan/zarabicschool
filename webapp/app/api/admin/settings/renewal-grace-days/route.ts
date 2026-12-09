@@ -7,6 +7,7 @@ import {
   MIN_RENEWAL_GRACE_DAYS,
   RENEWAL_GRACE_DAYS_KEY,
 } from "../../../../../lib/config/renewal-grace";
+import { requireSensitiveStepUp } from "../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../lib/dal";
 import { prisma } from "../../../../../lib/prisma";
 import { errorResponse, requireSameOrigin } from "../../../../../lib/request";
@@ -32,6 +33,9 @@ export async function PUT(request: Request) {
   if (crossOrigin) return crossOrigin;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: renewal grace period needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return errorResponse(400, "VALIDATION_ERROR", "Invalid grace days.", parsed.error.flatten().fieldErrors);
   await prisma.academySetting.upsert({

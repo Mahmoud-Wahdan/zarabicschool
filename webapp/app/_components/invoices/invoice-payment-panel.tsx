@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
+import { useApiError } from "../ui/use-api-error";
 
 /**
  * Payer actions on one PENDING invoice: Paymob hosted checkout (EGP; USD answers
@@ -17,6 +18,7 @@ import { Link } from "@/i18n/navigation";
  * The removed upload form lives in git history at this commit.
  */
 export default function InvoicePaymentPanel({ invoiceId, provider }: { invoiceId: string; provider: string }) {
+  const apiError = useApiError();
   const t = useTranslations("invoices");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -37,7 +39,7 @@ export default function InvoicePaymentPanel({ invoiceId, provider }: { invoiceId
         setMessage(
           payload.error?.code === "NOT_CONFIGURED"
             ? t("usdUnavailable")
-            : payload.error?.message ?? t("payFailed"),
+            : apiError(payload, t("payFailed")),
         );
         return;
       }

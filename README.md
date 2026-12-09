@@ -40,7 +40,7 @@ It works in Arabic (right-to-left) and English, and shows every time in each use
   - absence and outage requests that can trigger a replacement session.
 - **Communication:**
   - announcements to the whole academy and an in-app inbox;
-  - WhatsApp messages through a self-hosted OpenWA gateway, sent by a background worker with retries.
+  - WhatsApp messages through a self-hosted WAHA gateway (GOWS engine), sent by a background worker with retries and gateway supervision.
 - **Dashboards:**
   - a dashboard for each role;
   - an Analytics page with charts and a table view of every chart;
@@ -52,7 +52,7 @@ It works in Arabic (right-to-left) and English, and shows every time in each use
 - Roles are checked on every page (in `proxy.ts` and in each page) and on every API handler.
 - Every query is scoped to the user's academy (multi-tenant).
 - State-changing requests are refused unless they come from the app's own origin.
-- Signed webhooks for Paymob and OpenWA.
+- Signed webhooks for Paymob and WAHA.
 - Login lockout after 3 wrong passwords in 15 minutes, plus rate limits.
 - Passwords are hashed with bcrypt, and a first sign-in forces a password change.
 - Security headers: a nonce-based Content-Security-Policy on every page, HSTS and others.
@@ -69,7 +69,7 @@ It works in Arabic (right-to-left) and English, and shows every time in each use
 | i18n | next-intl (Arabic RTL and English) |
 | Styling | Tailwind CSS 4 with design tokens (light and dark) |
 | Payments | Paymob (EGP) |
-| WhatsApp | OpenWA (self-hosted gateway) |
+| WhatsApp | WAHA, GOWS engine (self-hosted gateway on Railway) |
 | Files | Cloudinary (private assets, signed uploads) |
 | Tests | Jest (unit and integration on a real Postgres), Playwright (end-to-end, accessibility with axe) |
 
@@ -89,12 +89,11 @@ zarabicschool/
 ├── docs/
 │   ├── specs/              decisions, plans, deploy checklist, staging runbook, deployment guide
 │   └── learn/              a beginner's guide to the code (Arabic)
-└── OpenWA/                 the WhatsApp gateway (a separate clone, not tracked here)
 ```
 
 ## Getting started (local)
 
-Requirements: Node.js 22+, PostgreSQL 16, and optionally OpenWA for WhatsApp.
+Requirements: Node.js 22+, PostgreSQL 16, and optionally a WAHA instance for WhatsApp.
 
 ```bash
 git clone https://github.com/Mahmoud-Wahdan/zarabicschool.git
@@ -131,7 +130,6 @@ Every variable is described in `.env.example`.
   - an accessibility scan (WCAG 2.1 A/AA) of every menu page;
   - a story that crosses all five roles;
   - payments against a Paymob test double;
-  - WhatsApp through OpenWA;
   - OWASP Top 10 checks.
 
 ## Deployment

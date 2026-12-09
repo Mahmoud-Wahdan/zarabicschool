@@ -27,6 +27,14 @@ const triggers = [
   "announcements_append_only",
   "attendance_resolutions_append_only",
   "subscription_ledger_deduction_source",
+  // Batch 5 tenant isolation (20261209100000): same-academy triggers on the money and session tables.
+  "sessions_same_academy",
+  "session_students_same_academy",
+  "session_reservations_same_academy",
+  "subscription_ledger_same_academy",
+  "payroll_ledger_same_academy",
+  "invoices_same_academy",
+  "reports_same_academy",
 ];
 const moneyIndexes = [
   "payroll_ledger_one_session_credit_key",
@@ -45,7 +53,10 @@ const checks: Check[] = [
   ...triggers.map((name): Check => ({ name: `trigger ${name}`, sql: `SELECT count(*) FROM pg_trigger WHERE tgname = '${name}' AND NOT tgisinternal`, expect: "atLeastOne" })),
   ...moneyIndexes.map((name): Check => ({ name: `unique index ${name}`, sql: `SELECT count(*) FROM pg_indexes WHERE indexname = '${name}'`, expect: "atLeastOne" })),
   { name: "approved/archived reports without settlement", sql: `SELECT count(*) FROM reports WHERE status IN ('APPROVED', 'ARCHIVED') AND settled_at IS NULL`, expect: "zero" },
-  { name: "settled ATTENDED reports whose session has no teacher credit", sql: `SELECT count(*) FROM reports r WHERE r.settled_at IS NOT NULL AND r.attendance_outcome = 'ATTENDED' AND NOT EXISTS (SELECT 1 FROM payroll_ledger p WHERE p.session_id = r.session_id AND p.entry_type = 'SESSION_CREDIT')`, expect: "zero" },
+  // Batch 5: only a PRIVATE session with a present teacher must carry its credit; a group session's pay follows
+  // the academy's group payroll policy (partial or manual review may leave it to the Admin), and an absent
+  // teacher is never paid.
+  { name: "settled ATTENDED private reports whose session has no teacher credit", sql: `SELECT count(*) FROM reports r JOIN sessions s ON s.id = r.session_id WHERE s.session_type = 'PRIVATE' AND s.teacher_attendance IS DISTINCT FROM 'ABSENT' AND r.settled_at IS NOT NULL AND r.attendance_outcome = 'ATTENDED' AND NOT EXISTS (SELECT 1 FROM payroll_ledger p WHERE p.session_id = r.session_id AND p.entry_type = 'SESSION_CREDIT')`, expect: "zero" },
   { name: "student deductions written for an ABSENT report", sql: `SELECT count(*) FROM subscription_ledger l JOIN reports r ON r.id = l.report_id WHERE l.entry_type = 'SESSION_DEDUCTION' AND r.attendance_outcome = 'STUDENT_ABSENT'`, expect: "zero" },
   { name: "teacher credits without a settled report", sql: `SELECT count(*) FROM payroll_ledger p WHERE p.entry_type = 'SESSION_CREDIT' AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.session_id = p.session_id AND r.settled_at IS NOT NULL)`, expect: "zero" },
   { name: "PAID invoices without their INITIAL_PURCHASE", sql: `SELECT count(*) FROM invoices i WHERE i.status = 'PAID' AND NOT EXISTS (SELECT 1 FROM subscription_ledger l WHERE l.invoice_id = i.id AND l.entry_type = 'INITIAL_PURCHASE')`, expect: "zero" },

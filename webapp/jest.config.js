@@ -16,7 +16,7 @@ const customJestConfig = {
   // serializable-transaction write conflicts, so suites run sequentially.
   maxWorkers: 1,
   setupFiles: ["<rootDir>/jest.setup.js"],
-  // Fake WhatsApp provider for every suite — tests never call OpenWA.
+  // Fake WhatsApp provider for every suite — tests never call the WhatsApp gateway.
   // Longer Prisma transaction limits for tests only (remote dev DB latency);
   // the app keeps Prisma's defaults.
   setupFilesAfterEnv: [

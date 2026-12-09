@@ -5,12 +5,15 @@ import { studentsPastRenewalGrace } from "../credits/renewal-grace";
 export class SchedulingValidationError extends Error {
   code: string;
   studentIds?: string[];
+  /** Plain values a client needs to localize the error (e.g. the makeup window's last day). */
+  details?: Record<string, string>;
 
-  constructor(code: string, message: string, studentIds?: string[]) {
+  constructor(code: string, message: string, studentIds?: string[], details?: Record<string, string>) {
     super(message);
     this.name = "SchedulingValidationError";
     this.code = code;
     this.studentIds = studentIds;
+    this.details = details;
   }
 }
 

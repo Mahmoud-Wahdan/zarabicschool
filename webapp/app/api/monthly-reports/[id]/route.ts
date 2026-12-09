@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireApiRole, requireApiRoles } from "@/lib/dal";
+import { recordReportEvent, recordReportVersion } from "@/lib/reports/history";
 import { prisma } from "@/lib/prisma";
 import { getMonthlyReportByIdForViewer, isMonthlyReportEditable } from "@/lib/reports/monthly";
 import { isSession1ReportsReady } from "@/lib/reports/session1-ready";
@@ -88,7 +89,9 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.monthlyReport.update({
+  // Batch 5 B5-21 (Q14): the edit, its version and its event commit together.
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.monthlyReport.update({
     where: { id },
     data: parsed.data,
     select: {
@@ -107,6 +110,11 @@ export async function PATCH(
       supportAreas: true,
       nextMonthObjectives: true,
     },
+    });
+    const target = { monthlyReportId: id };
+    const version = await recordReportVersion(tx, { academyId: user.academyId, target, authorUserId: user.id, content: JSON.parse(JSON.stringify(parsed.data)) });
+    await recordReportEvent(tx, { academyId: user.academyId, target, eventType: "MONTHLY_EDITED", actor: { userId: user.id, role: user.role }, version });
+    return row;
   });
 
   return NextResponse.json({ data: updated });

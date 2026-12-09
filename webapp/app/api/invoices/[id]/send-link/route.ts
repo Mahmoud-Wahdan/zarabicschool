@@ -9,6 +9,8 @@ export const runtime = "nodejs";
 
 const MAX_LINKS_PER_INVOICE = 3;
 const LINK_INTERVAL_MS = 5 * 60 * 1000;
+/** Batch 5 B5-10 (owner Q9): a sent payment link is valid for 7 days; a newer link replaces older ones. */
+const PAYMENT_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const originError = requireSameOrigin(request);
@@ -50,6 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       where: scope,
       select: { recipientUserId: true, status: true, sentAt: true, deliveryStatus: true, providerMessageId: true },
     });
+    const linkId = randomUUID();
     let queued = 0;
     let pending = false;
     let coolingDown = false;
@@ -69,11 +72,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         data: {
           academyId: user.academyId, recipientUserId: recipient.userId, kind: "INVOICE_PAYMENT_LINK",
           dedupKey: `INVOICE_PAYMENT_LINK:${invoice.id}:${randomUUID()}`, scheduledFor: new Date(),
-          payload: { invoiceId: invoice.id, path: recipient.path, requestedBy: user.id, copy: recipient !== payer },
+          payload: { invoiceId: invoice.id, path: recipient.path, requestedBy: user.id, copy: recipient !== payer, linkId },
         },
       });
       queued++;
       remaining = Math.max(remaining, MAX_LINKS_PER_INVOICE - sent.length - 1);
+    }
+    if (queued) {
+      // The new link replaces every still-valid one for this invoice, atomically with the queued messages.
+      const now = new Date();
+      await tx.invoicePaymentLink.updateMany({ where: { invoiceId: invoice.id, revokedAt: null, expiresAt: { gt: now } }, data: { revokedAt: now } });
+      await tx.invoicePaymentLink.create({
+        data: { id: linkId, academyId: user.academyId, invoiceId: invoice.id, createdById: user.id, expiresAt: new Date(now.getTime() + PAYMENT_LINK_TTL_MS) },
+      });
     }
     if (!queued) {
       if (pending) return { code: "LINK_ALREADY_QUEUED", message: "A payment link is already queued.", status: 409 };

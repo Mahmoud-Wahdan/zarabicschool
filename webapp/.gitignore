@@ -18,11 +18,26 @@
 !/tests/trial-admin-management.test.tsx
 !/tests/session-events.test.ts
 !/tests/session-update-events.test.ts
+!/tests/reschedule-window.test.ts
+!/tests/session-reschedule-window-route.test.ts
+!/tests/batch5-attendance-settlement.test.ts
+!/tests/low-credit.test.ts
+!/tests/auth-idle-stepup.test.ts
 !/tests/trial-workflow-card.test.tsx
 !/tests/notification-links.test.ts
 !/tests/session-reminder-timing.test.ts
 !/tests/whatsapp-session-messages.test.ts
 !/tests/whatsapp-failures.test.ts
+# Batch 6 — WAHA GOWS migration
+!/tests/waha-provider.test.ts
+!/tests/whatsapp-admin-gateway-routes.test.ts
+!/tests/whatsapp-admin-panel.test.tsx
+!/tests/whatsapp-failed-recovery.test.ts
+!/tests/whatsapp-gateway-monitor.test.ts
+!/tests/whatsapp-gateway-state.test.ts
+!/tests/whatsapp-status-webhook.test.ts
+!/tests/whatsapp-worker-gate.test.ts
+!/tests/whatsapp-delivery-state.test.ts
 !/tests/teacher-earnings-summary.test.ts
 !/tests/teacher-dashboard-data.test.ts
 !/tests/teacher-payroll-page.test.tsx
@@ -56,6 +71,8 @@
 !/tests/reports-queue-panel.test.tsx
 !/tests/admin-teacher-default-rate.test.ts
 !/tests/admin-profiles-panel.test.tsx
+!/tests/batch5-final-directive.test.ts
+!/tests/use-api-error.test.tsx
 # next.js
 /.next/
 /out/

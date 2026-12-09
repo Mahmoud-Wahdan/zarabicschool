@@ -6,6 +6,7 @@ import { z } from "zod";
 import { billingSubscriptionScope } from "../../../../lib/billing/renewal-access";
 import { startRenewalSignup } from "../../../../lib/billing/renewal-signup";
 import { isAutoRenewalEnabled } from "../../../../lib/config/features";
+import { requireSensitiveStepUp } from "../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../lib/dal";
 import { requireStudentFinanceAccess } from "../../../../lib/guards/student-finance";
 import { prisma } from "../../../../lib/prisma";
@@ -74,6 +75,9 @@ export async function POST(request: Request) {
   if (originError) return originError;
   const { user, error } = await requireApiRoles(["GUARDIAN", "STUDENT"]);
   if (error) return error;
+  // Batch 5 D2: subscription creation needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   if (user.role === "STUDENT") {
     try {
       await requireStudentFinanceAccess(user.id);

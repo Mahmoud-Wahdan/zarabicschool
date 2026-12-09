@@ -1,5 +1,5 @@
 /**
- * Phone → WhatsApp addressing for the OpenWA adapter (owner, 2026-10-25).
+ * Phone → WhatsApp addressing for the WAHA adapter (owner, 2026-10-25).
  *
  * Students and guardians can live abroad, so a number that already carries a
  * country code (a leading "+" or "00") passes through unchanged. ONLY the
@@ -34,7 +34,7 @@ export function toInternationalDigits(raw: string | null | undefined): string | 
   return null;
 }
 
-/** OpenWA individual chat id ("<digits>@c.us"), or null when not addressable. */
+/** WhatsApp individual chat id ("<digits>@c.us"), or null when not addressable. */
 export function toWhatsAppChatId(raw: string | null | undefined): string | null {
   const digits = toInternationalDigits(raw);
   return digits ? `${digits}@c.us` : null;

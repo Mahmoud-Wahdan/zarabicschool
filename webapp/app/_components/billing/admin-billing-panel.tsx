@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useStepUp } from "../auth/step-up";
+import { useApiError } from "../ui/use-api-error";
 
 export type BillingPlanRow = {
   id: string;
@@ -36,6 +38,8 @@ export default function AdminBillingPanel({
   migrationPending: boolean;
   payPerSession: { minSessions: number; maxSessions: number };
 }) {
+  const apiError = useApiError();
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("billingAdmin");
   const tRenewal = useTranslations("renewal");
   const router = useRouter();
@@ -61,14 +65,14 @@ export default function AdminBillingPanel({
     setMessage("");
     setBusy(true);
     try {
-      const response = await fetch(url, {
+      const response = await fetchWithStepUp(url, {
         method,
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setMessage(payload.error?.message ?? t("actionFailed"));
+        setMessage(apiError(payload, t("actionFailed")));
         return false;
       }
       setMessage(t("created"));
@@ -399,6 +403,7 @@ export default function AdminBillingPanel({
           {message}
         </p>
       )}
+      {stepUpDialog}
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { formatMoney } from "../../../../lib/payments/format";
 import { localeDateTimeFormat } from "../../../../lib/schedules/display";
+import { InquiryList, type InquiryView } from "../../../_components/payroll/earnings-inquiries";
+import { listEarningsInquiries } from "../../../../lib/payroll/inquiries";
 
 export async function generateMetadata() {
   const t = await getTranslations("payroll");
@@ -23,6 +25,14 @@ export async function generateMetadata() {
 export default async function AdminPayrollPage() {
   const user = await requireRole("ADMIN");
   const [t, locale] = await Promise.all([getTranslations("payroll"), getLocale()]);
+  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "short", timeStyle: "short" });
+  const inquiries: InquiryView[] = (await listEarningsInquiries({ academyId: user.academyId })).map((row) => ({
+    id: row.id,
+    status: row.status as InquiryView["status"],
+    teacherName: row.teacher.user.displayName,
+    entryLabel: `${t(`entryType.${row.payrollLedger.entryType}`)} · ${formatMoney(row.payrollLedger.amountMinor, row.payrollLedger.currency, locale)} · ${inquiryTime.format(row.payrollLedger.createdAt)}`,
+    events: row.events.map((event) => ({ id: event.id, eventType: event.eventType, actorRole: event.actorRole, message: event.message, at: inquiryTime.format(event.createdAt) })),
+  }));
   const now = new Date();
 
   const teachers = await prisma.teacher.findMany({
@@ -171,6 +181,11 @@ export default async function AdminPayrollPage() {
 
       <div className="mt-6">
         <AdminPayrollPanel teachers={teachersForPanel} defaultRateHistory={defaultRateHistory} timeZone={user.timezone || "Africa/Cairo"} />
+      </div>
+
+      {/* Batch 5 B5-23 (Q15): teacher earnings inquiries — respond and close here; nothing changes pay. */}
+      <div className="mt-6">
+        <InquiryList inquiries={inquiries} viewer="ADMIN" />
       </div>
 
       <section className="mt-6 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">

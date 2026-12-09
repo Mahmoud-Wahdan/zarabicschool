@@ -90,9 +90,11 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { key: "payroll", icon: "payments", href: "/admin/payroll" },
     { key: "performance", icon: "insights", href: "/admin/performance" },
     { key: "accounts", icon: "manage_accounts", href: "/admin/users" },
+    { key: "academySettings", icon: "tune", href: "/admin/settings" },
   ],
   SUPERVISOR: [
     { key: "dashboard", icon: "grid_view", href: "/supervisor" },
+    { key: "applications", icon: "mark_email_unread", href: "/admin/applications", badgeKey: "applications" },
     { key: "trialManagement", icon: "event_available", href: "/admin/trials" },
     { key: "accounts", icon: "manage_accounts", href: "/admin/users" },
     { key: "students", icon: "school", href: "/admin/students" },

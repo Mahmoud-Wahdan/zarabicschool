@@ -73,6 +73,8 @@ export function formatNotificationMessage(
   language: MessageLanguage,
   destination: string | null,
   joinLink: string | null = null,
+  /** B5-31: the academy's message brand (lib/branding.ts); the platform default when omitted. */
+  brandName = "ZarabicSchool",
 ): string {
   const body = message.trim();
 
@@ -92,7 +94,7 @@ export function formatNotificationMessage(
       : "🔗 View details:";
 
   return [
-    "*ZarabicSchool*",
+    `*${brandName}*`,
     "",
     body,
     ...(!hasActionLink && destination

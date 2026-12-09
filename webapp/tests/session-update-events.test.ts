@@ -72,3 +72,43 @@ test("a link change records which links changed, never their values", () => {
 test("an update that changes nothing recorded produces no event", () => {
   expect(sessionUpdateEvents(base)).toEqual([]);
 });
+
+test("B5-02: a time change records the window anchor, deadline and an Admin override with its reason", () => {
+  const events = sessionUpdateEvents({
+    ...base,
+    next: { ...base.next, scheduledStart: new Date("2027-01-20T10:00:00Z"), scheduledEnd: new Date("2027-01-20T11:00:00Z") },
+    rescheduleWindow: {
+      originalScheduledStart: new Date("2026-12-10T10:00:00Z"),
+      deadline: new Date("2027-01-10T22:00:00Z"),
+      overridden: true,
+      overrideReason: "teacher illness",
+    },
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    eventType: "RESCHEDULED",
+    reason: "teacher illness",
+    after: {
+      scheduledStart: "2027-01-20T10:00:00.000Z",
+      originalScheduledStart: "2026-12-10T10:00:00.000Z",
+      rescheduleDeadline: "2027-01-10T22:00:00.000Z",
+      deadlineOverridden: true,
+    },
+  });
+  expect(events[0].before).not.toHaveProperty("originalScheduledStart");
+});
+
+test("B5-02: an override reason and an assignment override reason are both kept", () => {
+  const [event] = sessionUpdateEvents({
+    ...base,
+    next: { ...base.next, teacherId: "t2", scheduledStart: new Date("2027-01-20T10:00:00Z"), scheduledEnd: new Date("2027-01-20T11:00:00Z") },
+    assignmentOverrideReason: "only available teacher",
+    rescheduleWindow: {
+      originalScheduledStart: new Date("2026-12-10T10:00:00Z"),
+      deadline: new Date("2027-01-10T22:00:00Z"),
+      overridden: true,
+      overrideReason: "teacher illness",
+    },
+  });
+  expect(event.reason).toBe("teacher illness | only available teacher");
+});

@@ -7,6 +7,7 @@ import DataTable, { type DataRow } from "../ui/data-table";
 import StatusBadge, { type BadgeTone } from "../ui/status-badge";
 import ChargeDateRail from "./charge-date-rail";
 import { upcomingChargeDates } from "../../../lib/billing/renewal-dates";
+import { useStepUp } from "../auth/step-up";
 
 /**
  * Automatic monthly renewal for the payer (D52-D57). Sign-up: student + monthly plan,
@@ -47,6 +48,7 @@ function useDateFormat(timeZone: string) {
 }
 
 export function RenewalRow({ subscription, timeZone, showPayer = false }: { subscription: PanelSubscription; timeZone: string; showPayer?: boolean }) {
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("renewal");
   const date = useDateFormat(timeZone);
   const [state, setState] = useState<"idle" | "confirm" | "busy" | "done">("idle");
@@ -59,7 +61,7 @@ export function RenewalRow({ subscription, timeZone, showPayer = false }: { subs
     setState("busy");
     setMessage("");
     try {
-      const response = await fetch(`/api/billing/subscriptions/${subscription.id}/cancel`, { method: "POST" });
+      const response = await fetchWithStepUp(`/api/billing/subscriptions/${subscription.id}/cancel`, { method: "POST" });
       if (!response.ok) {
         setState("confirm");
         setMessage(t("cancelFailed"));
@@ -109,6 +111,7 @@ export function RenewalRow({ subscription, timeZone, showPayer = false }: { subs
         </div>
       ) : null}
       {message ? <p role="status" className="mt-3 text-body-sm text-on-surface-variant">{message}</p> : null}
+      {stepUpDialog}
     </article>
   );
 }
@@ -172,6 +175,7 @@ function AdminRenewalsTable({ subscriptions, timeZone }: { subscriptions: PanelS
 }
 
 export default function AutoRenewPanel({ students, plans, subscriptions, timeZone, now, mode = "payer" }: Props) {
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("renewal");
   const locale = useLocale();
   const live = new Set(subscriptions.filter((row) => row.status !== "CANCELED").map((row) => row.studentId));
@@ -188,7 +192,7 @@ export default function AutoRenewPanel({ students, plans, subscriptions, timeZon
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/billing/subscriptions", {
+      const response = await fetchWithStepUp("/api/billing/subscriptions", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ studentId, planId, consent: true }),
@@ -249,6 +253,7 @@ export default function AutoRenewPanel({ students, plans, subscriptions, timeZon
           {message ? <p role="status" className="mt-3 text-body-sm text-on-surface-variant">{message}</p> : null}
         </div>
       )}
+      {stepUpDialog}
     </section>
   );
 }

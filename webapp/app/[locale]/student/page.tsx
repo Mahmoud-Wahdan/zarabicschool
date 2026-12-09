@@ -131,6 +131,7 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
         timeZone={zone}
         locale={locale}
         basePath="/student"
+        sessionHref={(session) => (session.scheduledEnd.getTime() <= now.getTime() ? `/student/sessions/${session.id}/report` : null)}
         show="teacher"
         scheduleHref="/student/sessions"
         scheduleLabel={t("student.actions.schedule")}

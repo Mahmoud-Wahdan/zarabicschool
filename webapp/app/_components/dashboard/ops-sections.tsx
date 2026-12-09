@@ -88,6 +88,158 @@ export async function UnattendedSessionsCard({ sessions, timeZone, locale }: { s
   );
 }
 
+type MakeupItem = {
+  sessionId: string;
+  studentId: string;
+  studentName: string;
+  teacherName: string;
+  subject: { nameAr: string; nameEn: string };
+  scheduledStart: Date;
+  reason: "STUDENT_ABSENT" | "TEACHER_ABSENT" | "BOTH_ABSENT" | "MISSED";
+  lastDay: string;
+  expired: boolean;
+};
+
+/**
+ * Batch 5 (A1, A3, A10, R11): absences still waiting for a makeup. Expired windows come first and are
+ * marked: nothing was deducted, cancelled or paid; staff decide on the session page. Hidden when empty.
+ */
+export async function MakeupFollowUpsCard({ items, timeZone, locale }: { items: MakeupItem[]; timeZone: string; locale: string }) {
+  if (!items.length) return null;
+  const t = await getTranslations("adminDash");
+  const tLifecycle = await getTranslations("sessionLifecycle");
+  const when = localeDateTimeFormat(locale, { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const sorted = [...items].sort((a, b) => Number(b.expired) - Number(a.expired));
+  const expiredCount = items.filter((item) => item.expired).length;
+  return (
+    <section className="z-card mb-4 rounded-xl border border-outline p-4 sm:p-6" aria-labelledby="dash-makeups">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon name="edit_calendar" size={20} className="text-on-surface-variant" />
+        <h2 id="dash-makeups" className="text-title-md font-semibold text-on-surface">{t("makeupsTitle")}</h2>
+        <span className="badge badge--pending tabular-nums">{items.length}</span>
+        {expiredCount ? <span className="badge badge--danger tabular-nums">{t("makeupsExpired", { count: expiredCount })}</span> : null}
+      </div>
+      <p className="mt-1 text-body-sm text-on-surface-variant">{t("makeupsHint")}</p>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {sorted.map((item) => (
+          <li key={`${item.sessionId}:${item.studentId}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="flex flex-col gap-1">
+              <span className="text-body-md text-on-surface">
+                {item.studentName} · {locale === "ar" ? item.subject.nameAr : item.subject.nameEn} · {item.teacherName}
+              </span>
+              <span className="flex flex-wrap items-center gap-1.5 text-label-md text-on-surface-variant">
+                <span className="tabular-nums">{when.format(item.scheduledStart)}</span>
+                <span className={`badge ${item.reason === "STUDENT_ABSENT" ? "badge--pending" : "badge--danger"}`}>{tLifecycle(`state.${item.reason}`)}</span>
+                <span className={`badge ${item.expired ? "badge--danger" : "badge--neutral"}`}>
+                  {item.expired ? tLifecycle("state.MAKEUP_EXPIRED") : t("makeupsUntil", { date: day.format(new Date(`${item.lastDay}T00:00:00Z`)) })}
+                </span>
+              </span>
+            </span>
+            <Link className="btn btn-outline" href={`/admin/sessions/${item.sessionId}`}>{t("openSession")}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type ReopeningItem = { id: string; sessionId: string; createdAt: Date; studentName: string; teacherName: string };
+
+/** Batch 5 (A8): teacher requests to submit an expired report; decided on the session page. Hidden when empty. */
+export async function ReopeningRequestsCard({ items, timeZone, locale }: { items: ReopeningItem[]; timeZone: string; locale: string }) {
+  if (!items.length) return null;
+  const t = await getTranslations("adminDash");
+  const when = localeDateTimeFormat(locale, { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="z-card mb-4 rounded-xl border border-outline p-4 sm:p-6" aria-labelledby="dash-reopenings">
+      <div className="flex items-center gap-2">
+        <Icon name="lock_reset" size={20} className="text-on-surface-variant" />
+        <h2 id="dash-reopenings" className="text-title-md font-semibold text-on-surface">{t("reopeningsTitle")}</h2>
+        <span className="badge badge--pending tabular-nums">{items.length}</span>
+      </div>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {items.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-body-md text-on-surface">
+              {item.teacherName} · {item.studentName}
+              <span className="ms-2 text-label-md text-on-surface-variant tabular-nums">{when.format(item.createdAt)}</span>
+            </span>
+            <Link className="btn btn-outline" href={`/admin/sessions/${item.sessionId}`}>{t("reviewRequest")}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type ExpiredReportItem = { sessionId: string; studentId: string; studentName: string; teacherName: string; subject: { nameAr: string; nameEn: string }; scheduledStart: Date; attendanceConfirmed: boolean };
+
+/**
+ * Batch 5 (R16, A8): reports whose 7-day window closed with no report and no reopening request. Staff can
+ * confirm attendance (the lesson is then deducted; teacher pay stays pending) or wait for a reopening request.
+ */
+export async function ExpiredReportsCard({ items, timeZone, locale }: { items: ExpiredReportItem[]; timeZone: string; locale: string }) {
+  if (!items.length) return null;
+  const t = await getTranslations("adminDash");
+  const when = localeDateTimeFormat(locale, { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="z-card mb-4 rounded-xl border border-outline p-4 sm:p-6" aria-labelledby="dash-expired-reports">
+      <div className="flex items-center gap-2">
+        <Icon name="description" size={20} className="text-on-surface-variant" />
+        <h2 id="dash-expired-reports" className="text-title-md font-semibold text-on-surface">{t("expiredReportsTitle")}</h2>
+        <span className="badge badge--danger tabular-nums">{items.length}</span>
+      </div>
+      <p className="mt-1 text-body-sm text-on-surface-variant">{t("expiredReportsHint")}</p>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {items.map((item) => (
+          <li key={`${item.sessionId}:${item.studentId}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-body-md text-on-surface">
+              {item.teacherName} · {item.studentName} · {locale === "ar" ? item.subject.nameAr : item.subject.nameEn}
+              <span className="ms-2 text-label-md text-on-surface-variant tabular-nums">{when.format(item.scheduledStart)}</span>
+              {item.attendanceConfirmed ? <span className="badge badge--info ms-2">{t("attendanceConfirmed")}</span> : null}
+            </span>
+            <Link className="btn btn-outline" href={`/admin/sessions/${item.sessionId}`}>{t("openSession")}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type AdminPayItem = { id: string; kind: "GROUP_PARTIAL_ATTENDANCE" | "PAYROLL_RECONCILIATION_REQUIRED"; createdAt: Date; sessionId: string | null };
+
+/** Batch 5 (A6, A9): Admin-only pay decisions — partial group compensation and payroll reconciliation. */
+export async function AdminPayItemsCard({ items, timeZone, locale }: { items: AdminPayItem[]; timeZone: string; locale: string }) {
+  if (!items.length) return null;
+  const t = await getTranslations("adminDash");
+  const when = localeDateTimeFormat(locale, { timeZone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="z-card mb-4 rounded-xl border border-outline p-4 sm:p-6" aria-labelledby="dash-pay-items">
+      <div className="flex items-center gap-2">
+        <Icon name="payments" size={20} className="text-on-surface-variant" />
+        <h2 id="dash-pay-items" className="text-title-md font-semibold text-on-surface">{t("payItemsTitle")}</h2>
+        <span className="badge badge--pending tabular-nums">{items.length}</span>
+      </div>
+      <p className="mt-1 text-body-sm text-on-surface-variant">{t("payItemsHint")}</p>
+      <ul className="mt-2 flex flex-col divide-y divide-outline-variant">
+        {items.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-body-md text-on-surface">
+              {t(`payItems.${item.kind}`)}
+              <span className="ms-2 text-label-md text-on-surface-variant tabular-nums">{when.format(item.createdAt)}</span>
+            </span>
+            <span className="flex gap-2">
+              {item.sessionId ? <Link className="btn btn-outline" href={`/admin/sessions/${item.sessionId}`}>{t("openSession")}</Link> : null}
+              <Link className="btn btn-outline" href="/admin/payroll">{t("openPayroll")}</Link>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Free Trial queue for Admin and Supervisor; every row opens the trial management page. */
 export async function TrialQueueCard({ requests, upcoming, needDecision, children }: { requests: number; upcoming: number; needDecision: number; children?: React.ReactNode }) {
   const t = await getTranslations("adminDash");

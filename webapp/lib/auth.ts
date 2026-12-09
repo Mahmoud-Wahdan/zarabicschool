@@ -16,6 +16,7 @@ import {
 } from "./auth/login-throttle";
 import { getClientIp } from "./request";
 import { logEvent } from "./observability/logger";
+import { recordSecurityEvent } from "./security/events";
 import {
   loginSchema,
   normalizeUsername,
@@ -64,6 +65,8 @@ declare module "next-auth/jwt" {
     mustChangePassword?: boolean;
     rememberMe?: boolean;
     authSessionExpiresAt?: number;
+    /** Batch 5 B5-17: one id per sign-in, kept across token refreshes; step-up proofs are bound to it. */
+    sessionId?: string;
   }
 }
 
@@ -165,6 +168,7 @@ export const authOptions: NextAuthOptions = {
             isActive: true,
             mustChangePassword: true,
             sessionVersion: true,
+            academyId: true,
           },
         });
 
@@ -206,10 +210,13 @@ export const authOptions: NextAuthOptions = {
           });
 
           recordLoginFailure(user.username, ip);
+          // Batch 5 B5-18: a wrong password for an existing account (no secret is recorded).
+          await recordSecurityEvent({ academyId: user.academyId, userId: user.id, actorId: user.id, action: "LOGIN_FAILED" });
           return null;
         }
 
         recordLoginSuccess(user.username, ip);
+        await recordSecurityEvent({ academyId: user.academyId, userId: user.id, actorId: user.id, action: "LOGIN_SUCCEEDED" });
 
         logEvent({
           level: "INFO",
@@ -239,6 +246,7 @@ export const authOptions: NextAuthOptions = {
         token.mustChangePassword = user.mustChangePassword;
         token.sessionVersion = user.sessionVersion;
         token.rememberMe = user.rememberMe === true;
+        token.sessionId = randomUUID();
       }
 
       const maxAge = getSessionMaxAge(

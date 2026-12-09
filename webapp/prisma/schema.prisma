@@ -52,10 +52,19 @@ model Report {
   subscriptionDeductions SubscriptionLedger[] @relation("LedgerReport")
   payrollEntries         PayrollLedger[]      @relation("PayrollLedgerReport")
   notificationJobs       NotificationJob[]    @relation("NotificationJobReport")
+  /// Batch 5 B5-07 (Q6): staff reopening of an approved report for correction.
+  reopenedAt             DateTime?            @map("reopened_at") @db.Timestamptz(6)
+  reopenedById           String?              @map("reopened_by_id") @db.Uuid
+  reopenReason           String?              @map("reopen_reason")
+  reopenDeadline         DateTime?            @map("reopen_deadline") @db.Timestamptz(6)
+  reopenedBy             User?                @relation("ReportReopenedBy", fields: [reopenedById], references: [id], onDelete: Restrict)
+  versions               ReportVersion[]
+  events                 ReportEvent[]
 
   @@unique([sessionId, studentId, reportType])
   @@index([academyId, status, submittedAt])
   @@index([teacherId, status])
+  @@index([studentId])
   @@map("reports")
 }
 
@@ -108,6 +117,8 @@ model MonthlyReport {
   academy             Academy                 @relation(fields: [academyId], references: [id], onDelete: Restrict)
   teacher             Teacher                 @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   student             Student                 @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  versions            ReportVersion[]
+  events              ReportEvent[]
 
   @@unique([teacherId, studentId, monthKey])
   @@index([academyId, monthKey])
@@ -145,6 +156,7 @@ model SessionReservation {
   @@unique([sessionId, studentId])
   @@index([subscriptionId, status])
   @@index([academyId, status])
+  @@index([studentId, status])
   @@map("session_reservations")
 }
 
@@ -219,6 +231,8 @@ enum TrialEventType {
   NO_SHOW_CLOSED
   ADDITIONAL_OPPORTUNITY_GRANTED
   CONVERSION_CONFIRMED
+  /// Batch 5 E1: the worker marked the trial's session MISSED (both absent); the trial went to no-show review.
+  SESSION_AUTO_MISSED
 }
 
 enum GuardianRelationship {
@@ -325,6 +339,8 @@ enum ReportStatus {
   REJECTED
   APPROVED
   ARCHIVED
+  /// Batch 5 B5-07 (Q6): an approved report reopened by staff for correction; settlement is never repeated.
+  REOPENED
 }
 
 enum AttendanceOutcome {
@@ -440,10 +456,16 @@ model Academy {
   announcements             Announcement[]             @relation("AnnouncementAcademy")
   complaints                Complaint[]                @relation("ComplaintAcademy")
   attendanceResolutions     AttendanceResolution[]     @relation("AttendanceResolutionAcademy")
+  reportReopenings          SessionReportReopening[]
   invoiceRefunds            InvoiceRefund[]            @relation("InvoiceRefundAcademy")
   userSecurityEvents        UserSecurityEvent[]
   trialEntitlements         TrialEntitlement[]
   trialConversions          TrialConversion[]
+  reportVersions            ReportVersion[]
+  reportEvents              ReportEvent[]
+  invoicePaymentLinks       InvoicePaymentLink[]
+  earningsInquiries         EarningsInquiry[]
+  earningsInquiryEvents     EarningsInquiryEvent[]
 
   @@map("academies")
 }
@@ -524,12 +546,21 @@ model User {
   complaintsConcerning  Complaint[]            @relation("ComplaintConcerned")
   complaintsHandled     Complaint[]            @relation("ComplaintHandledBy")
   attendanceResolutions  AttendanceResolution[] @relation("AttendanceResolutionResolvedBy")
+  reportReopeningsRequested SessionReportReopening[] @relation("ReportReopeningRequestedBy")
+  reportReopeningsDecided   SessionReportReopening[] @relation("ReportReopeningDecidedBy")
   securityEventsAsActor  UserSecurityEvent[]    @relation("SecurityEventActor")
   securityEventsAsTarget UserSecurityEvent[]    @relation("SecurityEventTarget")
   grantedTrialEntitlements TrialEntitlement[]    @relation("TrialEntitlementGrantedBy")
   requestedTrialBookings   TrialBookingRequest[]  @relation("TrialBookingRequestedBy")
   reviewedTrialBookings    TrialBookingRequest[]  @relation("TrialBookingReviewedBy")
   trialEventsAsActor       TrialEvent[]           @relation("TrialEventActor")
+  reopenedReports        Report[]               @relation("ReportReopenedBy")
+  reportVersionsAuthored ReportVersion[]        @relation("ReportVersionAuthor")
+  reportEventsActed      ReportEvent[]          @relation("ReportEventActor")
+  invoicePaymentLinksCreated InvoicePaymentLink[]  @relation("InvoicePaymentLinkCreatedBy")
+  recommendedApplications Application[]     @relation("ApplicationRecommendedBy")
+  earningsInquiriesClosed EarningsInquiry[]     @relation("EarningsInquiryClosedBy")
+  earningsInquiryEvents  EarningsInquiryEvent[] @relation("EarningsInquiryEventActor")
 
   @@unique([academyId, username])
   @@unique([academyId, id], map: "users_academy_id_id_key")
@@ -597,6 +628,12 @@ model Application {
   approvedUser    User?               @relation("ApplicationApprover", fields: [approvedUserId], references: [id], onDelete: Restrict)
   identityReviewedBy User?           @relation("ApplicationIdentityReviewer", fields: [identityReviewedById], references: [id], onDelete: Restrict)
   createdRecords  ApplicationRecord[]
+  /// Batch 5 B5-15 (Q11): recommendation on a Teacher application (HIRE | DO_NOT_HIRE); the Admin decides.
+  recommendation     String?             @db.VarChar(16)
+  recommendationNote String?             @map("recommendation_note")
+  recommendedById    String?             @map("recommended_by_id") @db.Uuid
+  recommendedAt      DateTime?           @map("recommended_at") @db.Timestamptz(6)
+  recommendedBy      User?               @relation("ApplicationRecommendedBy", fields: [recommendedById], references: [id], onDelete: Restrict)
 
   @@index([academyId, status, createdAt])
   @@index([contactPhone, applicationType, createdAt])
@@ -644,8 +681,11 @@ model Student {
   billingSubscriptions  BillingSubscription[]      @relation("BillingSubscriptionStudent")
   evaluations           SessionEvaluation[]
   attendanceResolutions AttendanceResolution[]     @relation("AttendanceResolutionStudent")
+  reportReopenings      SessionReportReopening[]
   trialEntitlements    TrialEntitlement[]
   trialConversions     TrialConversion[]
+  /// Batch 5 B5-09 (Q8): start of the current low-credit episode; NULL = armed.
+  lowCreditNotifiedAt   DateTime?                  @map("low_credit_notified_at") @db.Timestamptz(6)
 
   @@index([academyId])
   @@index([guardianId])
@@ -690,6 +730,12 @@ model Session {
   recurrenceGroupId          String?                @map("recurrence_group_id") @db.Uuid
   recurrenceWeekIndex        Int?                   @map("recurrence_week_index")
   replacementForSessionId    String?                @map("replacement_for_session_id") @db.Uuid
+  /// Batch 5 B5-02 (Q5): the start before the first reschedule; anchors the one-month window. NULL = never moved.
+  originalScheduledStart     DateTime?              @map("original_scheduled_start") @db.Timestamptz(6)
+  /// Batch 5 B5-03 (A3): set by Admin/Supervisor; NULL = not recorded. Student attendance stays per roster row.
+  teacherAttendance          TeacherAttendanceStatus? @map("teacher_attendance")
+  /// Batch 5 (A3, A4, Q3): why the session is MISSED; NULL for sessions missed before this column existed.
+  missedSource               MissedSource?          @map("missed_source")
   cancellationReason         String?                @map("cancellation_reason")
   assignmentOverriddenById   String?                @map("assignment_overridden_by_id") @db.Uuid
   assignmentOverrideReason   String?                @map("assignment_override_reason")
@@ -723,11 +769,14 @@ model Session {
   payrollEntries             PayrollLedger[]        @relation("PayrollLedgerSession")
   evaluations                SessionEvaluation[]
   attendanceResolutions      AttendanceResolution[] @relation("AttendanceResolutionSession")
+  reportReopenings           SessionReportReopening[]
 
   @@unique([recurrenceGroupId, recurrenceWeekIndex])
   @@index([academyId, scheduledStart, status])
   @@index([teacherId, scheduledStart])
   @@index([recurrenceGroupId])
+  @@index([replacementForSessionId])
+  @@index([status, scheduledEnd])
   @@map("sessions")
 }
 
@@ -847,6 +896,7 @@ model Invoice {
   refunds               InvoiceRefund[]         @relation("InvoiceRefundInvoice")
   trialEvents           TrialEvent[]
   trialConversions      TrialConversion[]
+  paymentLinks          InvoicePaymentLink[]
 
   @@index([academyId, status, createdAt])
   @@index([provider, providerReference])
@@ -948,7 +998,7 @@ model NotificationJob {
   // bell click), never by the worker. Operator queue badges (applications/reports/
   // requests) are team queues and do not use it.
   readAt            DateTime?             @map("read_at") @db.Timestamptz(6)
-  // WhatsApp slice (d) (2026-10-25): delivery tracking from the signed OpenWA
+  // WhatsApp slice (d) (2026-10-25): delivery tracking from the signed WAHA
   // status webhook. Ids and statuses only — never message content.
   providerSessionId String? @map("provider_session_id")
   providerMessageId String?               @map("provider_message_id") @db.VarChar(255)
@@ -964,6 +1014,7 @@ model NotificationJob {
   @@index([academyId, status, scheduledFor])
   @@index([reportId])
   @@index([providerMessageId], map: "notification_jobs_provider_message_id_idx")
+  @@index([sessionId])
   @@map("notification_jobs")
 }
 
@@ -1026,6 +1077,7 @@ model SessionChangeRequest {
   reviewedBy     User?                      @relation("SessionChangeRequestReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
 
   @@index([academyId, status, createdAt])
+  @@index([sessionId])
   @@map("session_change_requests")
 }
 
@@ -1042,6 +1094,7 @@ model Teacher {
   approvedBy       User?                      @relation("TeacherApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   user             User                       @relation("TeacherUser", fields: [userId], references: [id], onDelete: Restrict)
   academy          Academy                    @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  reportReopenings     SessionReportReopening[]
   subjects         TeacherSubject[]
   sessions         Session[]
   reports          Report[]                   @relation("ReportTeacher")
@@ -1053,6 +1106,7 @@ model Teacher {
   ratePolicyEvents TeacherRatePolicyEvent[]    @relation("TeacherRatePolicyTeacher")
   payrollEntries   PayrollLedger[]            @relation("PayrollLedgerTeacher")
   monthlyReports   MonthlyReport[]
+  earningsInquiries    EarningsInquiry[]
 
   @@index([academyId])
   @@unique([academyId, id], map: "teachers_academy_id_id_key")
@@ -1342,6 +1396,7 @@ model PayrollLedger {
   teacherRate             TeacherRate?           @relation(fields: [teacherRateId], references: [id], onDelete: Restrict, map: "payroll_ledger_teacher_rate_fkey")
   academyDefaultTeacherRate AcademyTeacherRate?  @relation("PayrollLedgerAcademyDefaultTeacherRate", fields: [academyId, academyDefaultTeacherRateId], references: [academyId, id], onDelete: Restrict, map: "payroll_ledger_academy_default_teacher_rate_fkey")
   createdBy               User?                  @relation("PayrollLedgerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  earningsInquiries     EarningsInquiry[]
 
   @@index([teacherId, currency, createdAt], map: "payroll_ledger_teacher_currency_idx")
   @@index([sessionId], map: "payroll_ledger_session_idx")
@@ -1703,6 +1758,12 @@ enum UserSecurityAction {
   SESSIONS_REVOKED
   ACCOUNT_DEACTIVATED
   ACCOUNT_ACTIVATED
+  /// Batch 5 B5-18 (Q13): sign-in, step-up and sensitive financial operations.
+  LOGIN_SUCCEEDED
+  LOGIN_FAILED
+  STEP_UP_CONFIRMED
+  STEP_UP_FAILED
+  FINANCIAL_OPERATION
 }
 
 /// Audit log for account and session security actions (actor/target/action/time only;
@@ -1721,4 +1782,151 @@ model UserSecurityEvent {
   @@index([targetUserId])
   @@index([academyId, createdAt])
   @@map("user_security_events")
+}
+
+enum TeacherAttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+enum MissedSource {
+  REQUEST
+  TEACHER_ABSENT
+  AUTO
+}
+
+enum ReportReopeningStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Batch 5 B5-07 (A8, Q6): a teacher asks to submit a session report after its 7-day window; Admin or
+/// Supervisor decides. An approval opens a new deadline for that (session, student) only.
+model SessionReportReopening {
+  id             String                @id @default(uuid()) @db.Uuid
+  academyId      String                @map("academy_id") @db.Uuid
+  sessionId      String                @map("session_id") @db.Uuid
+  studentId      String                @map("student_id") @db.Uuid
+  teacherId      String                @map("teacher_id") @db.Uuid
+  requestedById  String                @map("requested_by_id") @db.Uuid
+  reason         String
+  status         ReportReopeningStatus @default(PENDING)
+  decidedById    String?               @map("decided_by_id") @db.Uuid
+  decidedByRole  String?               @map("decided_by_role") @db.VarChar(16)
+  decisionReason String?               @map("decision_reason")
+  decidedAt      DateTime?             @map("decided_at") @db.Timestamptz(6)
+  deadline       DateTime?             @db.Timestamptz(6)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy        Academy               @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  session        Session               @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  student        Student               @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  teacher        Teacher               @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  requestedBy    User                  @relation("ReportReopeningRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy      User?                 @relation("ReportReopeningDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, studentId, createdAt])
+  @@index([academyId, status, createdAt])
+  @@index([teacherId, status])
+  @@map("session_report_reopenings")
+}
+
+/// Batch 5 B5-21 (Q14): one row per submitted content version of a session or monthly report. Append-only.
+model ReportVersion {
+  id              String         @id @default(uuid()) @db.Uuid
+  academyId       String         @map("academy_id") @db.Uuid
+  reportId        String?        @map("report_id") @db.Uuid
+  monthlyReportId String?        @map("monthly_report_id") @db.Uuid
+  version         Int
+  content         Json
+  authorUserId    String         @map("author_user_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy         Academy        @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  report          Report?        @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  monthlyReport   MonthlyReport? @relation(fields: [monthlyReportId], references: [id], onDelete: Restrict)
+  author          User           @relation("ReportVersionAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([academyId, createdAt])
+  @@map("report_versions")
+}
+
+/// Batch 5 B5-21 (Q14): report lifecycle events (submit, resubmit, reject, approve, reopen, re-approve). Append-only.
+model ReportEvent {
+  id              String         @id @default(uuid()) @db.Uuid
+  academyId       String         @map("academy_id") @db.Uuid
+  reportId        String?        @map("report_id") @db.Uuid
+  monthlyReportId String?        @map("monthly_report_id") @db.Uuid
+  eventType       String         @map("event_type") @db.VarChar(32)
+  actorUserId     String?        @map("actor_user_id") @db.Uuid
+  actorRole       String?        @map("actor_role") @db.VarChar(16)
+  reason          String?
+  version         Int?
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy         Academy        @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  report          Report?        @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  monthlyReport   MonthlyReport? @relation(fields: [monthlyReportId], references: [id], onDelete: Restrict)
+  actor           User?          @relation("ReportEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt])
+  @@index([monthlyReportId, createdAt])
+  @@index([academyId, createdAt])
+  @@map("report_events")
+}
+
+/// Batch 5 B5-10 (Q9): a payment link sent to the payer; valid for 7 days, revoked when replaced.
+model InvoicePaymentLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  academyId   String    @map("academy_id") @db.Uuid
+  invoiceId   String    @map("invoice_id") @db.Uuid
+  createdById String    @map("created_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy     Academy   @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  createdBy   User      @relation("InvoicePaymentLinkCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt])
+  @@index([academyId])
+  @@map("invoice_payment_links")
+}
+
+/// Batch 5 B5-23 (Q15): a teacher question about one earnings entry. Teacher and Admin only; never changes pay.
+model EarningsInquiry {
+  id              String                 @id @default(uuid()) @db.Uuid
+  academyId       String                 @map("academy_id") @db.Uuid
+  teacherId       String                 @map("teacher_id") @db.Uuid
+  payrollLedgerId String                 @map("payroll_ledger_id") @db.Uuid
+  status          String                 @default("OPEN") @db.VarChar(16)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  closedAt        DateTime?              @map("closed_at") @db.Timestamptz(6)
+  closedById      String?                @map("closed_by_id") @db.Uuid
+  academy         Academy                @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  teacher         Teacher                @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  payrollLedger   PayrollLedger          @relation(fields: [payrollLedgerId], references: [id], onDelete: Restrict)
+  closedBy        User?                  @relation("EarningsInquiryClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  events          EarningsInquiryEvent[]
+
+  @@index([academyId, status, updatedAt])
+  @@index([teacherId, createdAt])
+  @@map("earnings_inquiries")
+}
+
+/// Batch 5 B5-23 (Q15): the inquiry message history (opened, replies, Admin responses, closing). Append-only.
+model EarningsInquiryEvent {
+  id          String          @id @default(uuid()) @db.Uuid
+  academyId   String          @map("academy_id") @db.Uuid
+  inquiryId   String          @map("inquiry_id") @db.Uuid
+  eventType   String          @map("event_type") @db.VarChar(16)
+  actorUserId String          @map("actor_user_id") @db.Uuid
+  actorRole   String          @map("actor_role") @db.VarChar(16)
+  message     String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  academy     Academy         @relation(fields: [academyId], references: [id], onDelete: Restrict)
+  inquiry     EarningsInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  actor       User            @relation("EarningsInquiryEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([inquiryId, createdAt])
+  @@map("earnings_inquiry_events")
 }

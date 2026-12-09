@@ -14,6 +14,7 @@ import {
   rescheduledBandLabel,
   type ReportLanguageCode,
 } from "../../../../../lib/reports/report-language";
+import { useApiError } from "../../../../_components/ui/use-api-error";
 
 type ProgressKey = "EXCELLENT" | "VERY_GOOD" | "GOOD" | "VERY_SLOW_PROGRESS";
 type EngagementKey = "ALWAYS" | "OFTEN" | "SOMETIMES" | "RARELY";
@@ -51,6 +52,7 @@ export default function MonthlyReportForm({
   defaultLanguage: ReportLanguageCode;
   initial: ExistingMonthly;
 }) {
+  const apiError = useApiError();
   const t = useTranslations("teacherMonthly");
   const router = useRouter();
   const [language, setLanguage] = useState<ReportLanguageCode>(
@@ -100,7 +102,7 @@ export default function MonthlyReportForm({
     const payload = await response.json().catch(() => null);
     setSaving(false);
     if (!response.ok) {
-      setError(payload?.error?.code === "MONTHLY_REPORT_WINDOW_CLOSED" ? t("windowHint") : payload?.error?.message ?? t("errorGeneric"));
+      setError(payload?.error?.code === "MONTHLY_REPORT_WINDOW_CLOSED" ? t("windowHint") : apiError(payload, t("errorGeneric")));
       return;
     }
     setMessage(t("submittedMessage"));

@@ -164,8 +164,8 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
                       <span className="block truncate text-body-md text-on-surface">{item.studentName} · {subjectName(item.subject)}</span>
                       <span className="block text-label-sm text-on-surface-variant tabular-nums">{shortDay.format(item.scheduledStart)} · {timeFormat.format(item.scheduledStart)}</span>
                     </span>
-                    <span className={`badge ${item.state === "rejected" ? "badge--danger" : "badge--pending"} shrink-0`}>
-                      {item.state === "rejected" ? t("teacher.reportRejected") : t("teacher.reportMissing")}
+                    <span className={`badge ${item.state === "rejected" ? "badge--danger" : item.state === "reopened" ? "badge--info" : "badge--pending"} shrink-0`}>
+                      {item.state === "rejected" ? t("teacher.reportRejected") : item.state === "reopened" ? t("teacher.reportReopened") : t("teacher.reportMissing")}
                     </span>
                   </Link>
                 </li>
@@ -223,6 +223,7 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
         timeZone={zone}
         locale={currentLocale}
         basePath="/teacher"
+        sessionHref={(session) => (session.scheduledEnd.getTime() <= now.getTime() ? `/teacher/sessions/${session.id}/report` : null)}
         show="students"
         scheduleHref="/teacher/sessions"
         scheduleLabel={t("teacher.actions.schedule")}

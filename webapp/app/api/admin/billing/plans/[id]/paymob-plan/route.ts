@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { platformUrl } from "../../../../../../../lib/config/platform-url";
+import { requireSensitiveStepUp } from "../../../../../../../lib/auth/step-up";
 import { requireApiRole } from "../../../../../../../lib/dal";
 import { PaymobSubscriptionClient } from "../../../../../../../lib/payments/paymob-subscriptions";
 import { PaymentProviderError } from "../../../../../../../lib/payments/types";
@@ -19,6 +20,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (originError) return originError;
   const { user, error } = await requireApiRole("ADMIN");
   if (error) return error;
+  // Batch 5 D2: payment configuration needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user, { financial: true });
+  if (stepUp) return stepUp;
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid plan identifier.");
   const plan = await prisma.billingPlan.findFirst({ where: { id, academyId: user.academyId } });

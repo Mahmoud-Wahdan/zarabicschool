@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { changePasswordSchema } from "../../../lib/validation/auth";
 import Icon, { type IconName } from "../../_components/ui/icon";
+import { useApiError } from "../../_components/ui/use-api-error";
 
 type FieldErrors = Record<string, string[]>;
 
@@ -83,6 +84,7 @@ function PasswordField({
 }
 
 export default function ChangePasswordForm({ username, role, callbackPath }: { username: string; role: string; callbackPath?: string | null }) {
+  const localizedError = useApiError();
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations("changePassword");
@@ -140,7 +142,7 @@ export default function ChangePasswordForm({ username, role, callbackPath }: { u
       if (apiError.error?.fieldErrors) {
         setFieldErrors(apiError.error.fieldErrors);
       }
-      setFormError(apiError.error?.message ?? t("unexpectedError"));
+      setFormError(localizedError(apiError, t("unexpectedError")));
       return;
     }
 

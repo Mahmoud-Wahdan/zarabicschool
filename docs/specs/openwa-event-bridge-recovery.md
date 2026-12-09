@@ -1,5 +1,7 @@
 # OpenWA event-bridge recovery (P0, Batch 5 gate)
 
+> **Superseded (2026-12-09):** OpenWA is replaced by WAHA GOWS in Batch 6 ([design](../superpowers/specs/2026-12-09-batch-6-waha-design.md)). Kept as a historical record; do not resume this work.
+
 Status: **implemented locally and checked with targeted mock tests. Not committed, pushed, built or deployed. No real session was tested.**
 Date: 2026-12-08.
 
@@ -82,3 +84,13 @@ Not run (owner instruction: no extensive suites): the full Jest suite, e2e, the 
 ## Rollback
 
 Redeploy the previous image. In code, revert the 9 modified files and delete `src/modules/session/event-bridge-dead-recovery.spec.ts`. No database, credential or configuration migration is involved.
+
+## Incident 2026-12-09 (reported by the owner; deferred until Batch 5 is closed)
+
+- WhatsApp Web connected, but the event bridge failed to attach.
+- Reconcile action `ready_reconcile_bridge_dead`, followed by an engine error with `engineLoaded: false`.
+- The session was marked failed. The owner recreated and paired the session manually.
+
+Status: recorded only. Root-cause investigation and a permanent reliability fix are a separate task, after
+Batch 5 is finalized and approved, and must not be mixed into the Batch 5 commit. Check first whether the
+running deployment includes the uncommitted fix items a–d above; the incident may predate them.

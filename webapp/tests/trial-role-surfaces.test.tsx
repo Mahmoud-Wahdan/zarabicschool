@@ -26,6 +26,7 @@ jest.mock("../lib/prisma", () => ({
   prisma: {
     student: { findMany: jest.fn(), findFirst: jest.fn() },
     session: { findMany: jest.fn() },
+    teacher: { findFirst: jest.fn().mockResolvedValue(null) },
     trialEntitlement: { findFirst: jest.fn(), findMany: jest.fn() },
     report: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(),
@@ -65,6 +66,9 @@ jest.mock("../app/_components/session-join-link", () => ({
 jest.mock("../i18n/navigation", () => ({
   Link: (props: { children: React.ReactNode }) => props.children,
 }));
+// Batch 5 B5-22 client forms need the app router; they are not what this test checks.
+jest.mock("../app/_components/sessions/change-request-form", () => ({ __esModule: true, default: () => null }));
+jest.mock("../app/_components/sessions/teacher-requests", () => ({ __esModule: true, default: () => null }));
 
 test("trial request preserves the preferred wall-clock time in the selected timezone", async () => {
   const fetchMock = jest.fn().mockResolvedValue({

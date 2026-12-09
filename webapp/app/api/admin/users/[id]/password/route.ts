@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { NextResponse } from "next/server";
 
+import { requireSensitiveStepUp } from "../../../../../../lib/auth/step-up";
 import { requireApiRoles } from "../../../../../../lib/dal";
 import { prisma } from "../../../../../../lib/prisma";
 import { accountPasswordResetSchema } from "../../../../../../lib/validation/management";
@@ -16,6 +17,9 @@ export async function POST(
 
   const { user, error } = await requireApiRoles(["ADMIN", "SUPERVISOR"]);
   if (error) return error;
+  // Batch 5 D2: administrative password reset needs a password confirmed in the last 5 minutes.
+  const stepUp = await requireSensitiveStepUp(request, user);
+  if (stepUp) return stepUp;
 
   const { id } = await params;
   if (!isUuidParam(id)) return errorResponse(400, "VALIDATION_ERROR", "Invalid identifier.");

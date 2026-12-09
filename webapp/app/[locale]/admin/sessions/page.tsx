@@ -9,6 +9,10 @@ import { prisma } from "../../../../lib/prisma";
 import { findLinkOverlaps } from "../../../../lib/scheduling/link-overlap";
 import SessionManagementPanel from "./session-management-panel";
 import JoinWindowSetting from "../../../_components/sessions/join-window-setting";
+import AcademyTimeZoneSetting from "../../../_components/sessions/academy-timezone-setting";
+import { getAcademyTimeZone } from "../../../../lib/scheduling/academy-timezone";
+import { rescheduleWindowLastDay } from "../../../../lib/scheduling/reschedule-window";
+import { zonedYmd } from "../../../../lib/schedules/recurrence";
 import { getShowGroupScheduling } from "../../../../lib/sessions/group-scheduling";
 import { getJoinWindowMinutes } from "../../../../lib/sessions/join-window";
 
@@ -18,7 +22,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   const sessionId = typeof session === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session) ? session : undefined;
   const locale = await getLocale();
   const t = await getTranslations("sessionsAdmin");
-  const [sessions, seriesList, changeRequests, today, showGroupScheduling] = await Promise.all([
+  const [sessions, seriesList, changeRequests, today, showGroupScheduling, academyTimeZone] = await Promise.all([
     prisma.session.findMany({
       where: { academyId: user.academyId, id: sessionId },
       orderBy: { scheduledStart: "asc" },
@@ -30,6 +34,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
         status: true,
         sessionType: true,
         timezone: true,
+        originalScheduledStart: true,
         zoomJoinUrl: true,
         zoomHostUrl: true,
         subject: { select: { nameEn: true, nameAr: true } },
@@ -69,6 +74,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
     // S-14: the header tiles count the whole viewer-local day (same source as the Admin home).
     getTodaySessions(user.academyId, new Date(), user.timezone || "Africa/Cairo"),
     getShowGroupScheduling(user.academyId),
+    getAcademyTimeZone(user.academyId),
   ]);
   // Same-link overlap WARNING ids (never a block): shown in the admin list.
   const linkOverlap = findLinkOverlaps(sessions);
@@ -85,15 +91,22 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
         <MetricTile label={t("metrics.linkOverlaps")} icon="warning" iconTone="error" value={linkOverlap ? linkOverlap.sessionIds.length : 0} valueLabel={t("metrics.sessions")} />
       </section>
       {joinWindowMinutes !== null ? <JoinWindowSetting initialMinutes={joinWindowMinutes} /> : null}
+      {/* B5-02 (Q5): the zone of the reschedule window — Admin only, like the join window. */}
+      {user.role === "ADMIN" ? <AcademyTimeZoneSetting initialTimeZone={academyTimeZone} timeZones={Intl.supportedValuesOf("timeZone")} /> : null}
       <SessionManagementPanel key={sessionId ?? "all"}
         viewerTimezone={user.timezone}
+        viewerRole={user.role}
+        academyTimeZone={academyTimeZone}
         showGroupScheduling={showGroupScheduling}
         locale={locale}
         // The links stay on the server (overlap check above); the editor loads them on
         // demand from GET /api/sessions/:id/link (B5).
-        sessions={sessions.map(({ _count, ...row }) => ({
+        sessions={sessions.map(({ _count, originalScheduledStart, ...row }) => ({
           ...withoutZoomLinks(row),
           reportCount: _count.reports,
+          // B5-02: shown in the reschedule form; the server enforces the same window on save.
+          originalDay: zonedYmd(originalScheduledStart ?? row.scheduledStart, academyTimeZone),
+          rescheduleLastDay: rescheduleWindowLastDay(originalScheduledStart ?? row.scheduledStart, academyTimeZone),
           scheduledStart: row.scheduledStart.toISOString(),
           scheduledEnd: row.scheduledEnd.toISOString(),
         }))}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "../../../generated/prisma/client";
 
 import { requireApiRole, requireApiRoles } from "../../../lib/dal";
+import { recordReportEvent, recordReportVersion } from "../../../lib/reports/history";
 import { currentMonthKey, isValidMonthKey, monthlySubmissionOpen } from "../../../lib/reports/month-key";
 import {
   computeRescheduledSessions,
@@ -212,26 +213,31 @@ export async function POST(request: Request) {
 
   let report;
   try {
-    if (existing) {
-      // An edit inside the window keeps the original submittedAt (the window is
-      // measured from the FIRST submission).
-      report = await prisma.monthlyReport.update({
-        where: { id: existing.id },
-        data: writeData,
-        select: { id: true, monthKey: true, studentId: true, teacherId: true, submittedAt: true, language: true },
-      });
-    } else {
-      report = await prisma.monthlyReport.create({
-        data: {
-          academyId: user.academyId,
-          teacherId: teacher.id,
-          studentId: body.studentId,
-          monthKey: body.monthKey,
-          ...writeData,
-        },
-        select: { id: true, monthKey: true, studentId: true, teacherId: true, submittedAt: true, language: true },
-      });
-    }
+    // Batch 5 B5-21 (Q14): each submission or edit is stored as a version with its event, atomically.
+    report = await prisma.$transaction(async (tx) => {
+      const row = existing
+        ? // An edit inside the window keeps the original submittedAt (the window is
+          // measured from the FIRST submission).
+          await tx.monthlyReport.update({
+            where: { id: existing.id },
+            data: writeData,
+            select: { id: true, monthKey: true, studentId: true, teacherId: true, submittedAt: true, language: true },
+          })
+        : await tx.monthlyReport.create({
+            data: {
+              academyId: user.academyId,
+              teacherId: teacher.id,
+              studentId: body.studentId,
+              monthKey: body.monthKey,
+              ...writeData,
+            },
+            select: { id: true, monthKey: true, studentId: true, teacherId: true, submittedAt: true, language: true },
+          });
+      const target = { monthlyReportId: row.id };
+      const version = await recordReportVersion(tx, { academyId: user.academyId, target, authorUserId: user.id, content: JSON.parse(JSON.stringify(writeData)) });
+      await recordReportEvent(tx, { academyId: user.academyId, target, eventType: existing ? "MONTHLY_EDITED" : "MONTHLY_SUBMITTED", actor: { userId: user.id, role: user.role }, version });
+      return row;
+    });
   } catch (cause) {
     // A concurrent first submission hits the unique (teacher, student, month) index.
     if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === "P2002") {

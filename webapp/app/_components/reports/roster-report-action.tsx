@@ -56,12 +56,12 @@ export default async function RosterReportAction({
       </Link>
     );
   }
-  if (report.status === "REJECTED") {
+  if (report.status === "REJECTED" || report.status === "REOPENED") {
     return (
       <span className="flex flex-col items-end gap-1">
         <Link href={href} className="btn btn-primary px-3 py-1.5 text-xs">
           <Icon name="edit" size={16} />
-          {t("editRejected")}
+          {report.status === "REOPENED" ? t("editReopened") : t("editRejected")}
         </Link>
         {report.rejectionReason ? (
           <span className="max-w-xs text-label-sm text-error">

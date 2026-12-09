@@ -9,6 +9,8 @@ import TeacherFlagsCell, { type TeacherFlagForDisplay } from "./teacher-flags-ce
 import { parseMajorAmountToMinor } from "../../../lib/payroll/currency";
 import { dateInputToUtcStart, todayDateInput } from "../../../lib/schedules/form-times";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useStepUp } from "../../_components/auth/step-up";
+import { useApiError } from "../../_components/ui/use-api-error";
 
 type ProfileType = "student" | "guardian" | "teacher";
 type PaymentStatus = "PAID" | "PENDING" | "FAILED" | "CANCELLED";
@@ -57,6 +59,8 @@ function calculateAge(dateOfBirth: string | null | undefined): number | null {
 
 /** `canSetAnnouncements`: ADMIN only — the "no announcements" flag (owner, 2026-10-26). */
 export default function ProfilesPanel({ type, title, canSetAnnouncements = false, viewerRole = "ADMIN", timeZone = "Africa/Cairo" }: { type: ProfileType; title: string; canSetAnnouncements?: boolean; viewerRole?: "ADMIN" | "SUPERVISOR"; timeZone?: string }) {
+  const apiError = useApiError();
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("management.form");
   const locale = useLocale();
   const showFinance = type === "student";
@@ -100,14 +104,14 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
     setSaving(true);
     setEditError("");
     try {
-      const response = await fetch(`/api/admin/profiles/${selected.id}`, {
+      const response = await fetchWithStepUp(`/api/admin/profiles/${selected.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(changes),
       });
       const result = await response.json();
       if (!response.ok) {
-        setEditError(result.error?.message || t("loadFailed"));
+        setEditError(apiError(result, t("loadFailed")));
         return;
       }
       setRows(current => current.map(row => row.id === selected.id ? { ...row, ...result.data } : row));
@@ -146,13 +150,13 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
       .then(({ response, payload }) => {
         if (cancelled) return;
         if (response.ok) setRows(payload.data);
-        else setMessage(payload.error?.message ?? t("loadFailed"));
+        else setMessage(apiError(payload, t("loadFailed")));
       })
       .catch(() => {
         if (!cancelled) setMessage(t("loadFailed"));
       });
     return () => { cancelled = true; };
-  }, [type, t]);
+  }, [type, t, apiError]);
   useEffect(() => {
     if (type !== "student") return;
     fetch("/api/admin/profiles?type=guardian")
@@ -244,7 +248,7 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
         : { ...account, ...(isAdmin && hourlyRateMinor !== null ? { rate: rateBody(hourlyRateMinor, form.currency, form.effectiveFrom) } : {}) };
     const response = await fetch(`/api/admin/profiles?type=${type}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const payload = await response.json();
-    if (!response.ok) { setMessage(payload.error?.message ?? t("createFailed")); return; }
+    if (!response.ok) { setMessage(apiError(payload, t("createFailed"))); return; }
     setForm({ ...form, username: "", displayName: "", password: "", phone: "", guardianId: "", isAdult: false, rate: "" });    
     setMessage(type === "teacher" && !isAdmin ? t("teacherSentForApproval") : t("profileCreated"));
     const refreshed = await fetch(`/api/admin/profiles?type=${type}`);
@@ -264,21 +268,21 @@ const [form, setForm] = useState({ username: "", displayName: "", password: "", 
         : { rate: rateBody(hourlyRateMinor, approveCurrencies[row.id] ?? "EGP", todayDateInput(new Date(), timeZone)) }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) { setMessage(payload.error?.message ?? t("updateFailed")); return; }
+    if (!response.ok) { setMessage(apiError(payload, t("updateFailed"))); return; }
     setMessage(t("teacherApproved", { name: row.displayName }));
     setRows((current) => current.map((item) => item.id === row.id ? { ...item, isActive: true, teacherProfile: { ...item.teacherProfile, id: teacherId, approvalStatus: "APPROVED" } } : item));
   }
   async function toggle(row: Row) {
-    const response = await fetch(`/api/admin/profiles/${row.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ isActive: !row.isActive }) });
+    const response = await fetchWithStepUp(`/api/admin/profiles/${row.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ isActive: !row.isActive }) });
     const payload = await response.json();
-    if (!response.ok) { setMessage(payload.error?.message ?? t("updateFailed")); return; }
+    if (!response.ok) { setMessage(apiError(payload, t("updateFailed"))); return; }
     setRows((current) => current.map((item) => item.id === row.id ? { ...item, isActive: !row.isActive } : item));
   }
   async function toggleAnnouncements(row: Row) {
     const next = !row.announcementsOptOut;
-    const response = await fetch(`/api/admin/profiles/${row.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ announcementsOptOut: next }) });
+    const response = await fetchWithStepUp(`/api/admin/profiles/${row.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ announcementsOptOut: next }) });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) { setMessage(payload.error?.message ?? t("updateFailed")); return; }
+    if (!response.ok) { setMessage(apiError(payload, t("updateFailed"))); return; }
     setRows((current) => current.map((item) => item.id === row.id ? { ...item, announcementsOptOut: next } : item));
   }
   // Hidden until migration 20261026180000 is applied (the API then omits the field).
@@ -442,6 +446,7 @@ type="tel"
           })() : null}
         </section> : null}
       </div>
+      {stepUpDialog}
     </div>
   );
 }

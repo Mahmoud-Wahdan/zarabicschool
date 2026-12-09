@@ -1,49 +1,56 @@
-import { openWaSessions } from "../../../../../lib/messaging/openwa-sessions";
-import { getOpenWaBaseUrl } from "../../../../../lib/messaging/openwa-url";
 import { NextResponse } from "next/server";
 
 import { requireApiRole } from "../../../../../lib/dal";
+import { loadGatewayState } from "../../../../../lib/messaging/gateway-store";
+import { getWahaConfig, type WahaConfig } from "../../../../../lib/messaging/waha-config";
 
 /**
  * GET /api/admin/whatsapp/health — ADMIN only (Supervisor 403).
- * Server-side probe of OpenWA `GET /health` (liveness) and `GET /health/ready`
- * (dependencies). The API key never leaves the server and is never logged; the
- * response carries only reachability, HTTP status and the reported status word.
+ * Server-side probe of WAHA `GET /api/server/version` and `GET /api/sessions/{session}`,
+ * plus the persisted supervision state (reason, last working connection, outage and
+ * recovery times, restart attempts, worker heartbeat, restriction). The API key never
+ * leaves the server; the response carries reachability, HTTP status and status words only.
  */
 const PROBE_TIMEOUT_MS = 5000;
 
-async function probe(url: string, apiKey: string) {
+async function probe(url: string, config: WahaConfig) {
   try {
     const response = await fetch(url, {
-      headers: { "X-API-Key": apiKey },
+      headers: { "X-Api-Key": config.apiKey, accept: "application/json" },
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       cache: "no-store",
     });
-    const body = (await response.json().catch(() => null)) as { engineLoaded?: boolean; status?: unknown } | null;
-    return {
-      reachable: true,
-      httpStatus: response.status,
-      status: body?.engineLoaded === false && body.status === "ready" ? "starting" : typeof body?.status === "string" ? body.status.slice(0, 32) : null,
-    };
+    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    return { reachable: true, httpStatus: response.status, body: response.ok ? body : null };
   } catch {
-    return { reachable: false, httpStatus: null, status: null };
+    return { reachable: false, httpStatus: null, body: null };
   }
 }
+
+const word = (value: unknown) => (typeof value === "string" ? value.slice(0, 40) : null);
 
 export async function GET() {
   const { error } = await requireApiRole("ADMIN");
   if (error) return error;
 
-  const baseUrl = getOpenWaBaseUrl();
-  const apiKey = process.env.OPENWA_API_KEY;
-  const configured = Boolean(baseUrl && apiKey && process.env.OPENWA_SESSION_ID);
-  if (!baseUrl || !apiKey) {
-    return NextResponse.json({ data: { configured: false, health: null, ready: null } });
-  }
-  const root = `${baseUrl.replace(/\/$/, "")}/api`;
-  const [health, ready] = await Promise.all([probe(`${root}/health`, apiKey), probe(`${root}/health/ready`, apiKey)]);
-  const sessions = await Promise.all(openWaSessions().map(async ({ id, role }) => ({
-    role, probe: await probe(root + "/sessions/" + encodeURIComponent(id), apiKey),
-  })));
-  return NextResponse.json({ data: { configured, health, ready, sessions } });
+  const config = getWahaConfig();
+  const state = await loadGatewayState().catch(() => null);
+  if (!config) return NextResponse.json({ data: { configured: false, gateway: null, session: null, state } });
+
+  const version = await probe(`${config.baseUrl}/api/server/version`, config);
+  const session = await probe(`${config.baseUrl}/api/sessions/${encodeURIComponent(config.session)}`, config);
+  return NextResponse.json({
+    data: {
+      configured: true,
+      gateway: {
+        reachable: version.reachable,
+        httpStatus: version.httpStatus,
+        version: word(version.body?.version),
+        engine: word(version.body?.engine),
+        tier: word(version.body?.tier),
+      },
+      session: { name: config.session, reachable: session.reachable, httpStatus: session.httpStatus, status: word(session.body?.status) },
+      state,
+    },
+  });
 }

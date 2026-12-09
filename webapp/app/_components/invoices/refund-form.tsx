@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { useStepUp } from "../auth/step-up";
 
 /**
  * S-13 (c) / D42: Admin partial refund by sessions. The amount shown is the same
@@ -11,6 +12,7 @@ import { localeDateTimeFormat } from "../../../lib/schedules/display";
  * answered, so a retried click can never refund twice.
  */
 export default function RefundForm({ invoiceId, amountMinor, currency, sessionsPurchased, timeZone, refundRequestId, onDone, defaultOpen = false, onClose }: { invoiceId: string; amountMinor: string; currency: string; sessionsPurchased: number; timeZone: string; refundRequestId?: string; onDone?: () => void; /** Opened from a table row: no own toggle button; cancel calls onClose. */ defaultOpen?: boolean; onClose?: () => void }) {
+  const { dialog: stepUpDialog, fetchWithStepUp } = useStepUp();
   const t = useTranslations("invoices");
   const locale = useLocale();
   const [open, setOpen] = useState(defaultOpen);
@@ -32,7 +34,7 @@ export default function RefundForm({ invoiceId, amountMinor, currency, sessionsP
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/invoices/${invoiceId}/refunds`, {
+      const response = await fetchWithStepUp(`/api/invoices/${invoiceId}/refunds`, {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": attemptKey },
         // S-15: a refund answering a payer's request carries its id (the request becomes APPROVED).
@@ -111,6 +113,7 @@ export default function RefundForm({ invoiceId, amountMinor, currency, sessionsP
           </ul>
         </div>
       ) : null}
+      {stepUpDialog}
     </div>
   );
 }

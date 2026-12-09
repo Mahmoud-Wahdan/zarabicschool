@@ -2,7 +2,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { ensureAutomaticTrialEntitlement } from "./eligibility";
 import {
   enqueueTrialNotification,
-} from "../notifications/trial-jobs";createTrialRequest
+} from "../notifications/trial-jobs";
 export class TrialRequestError extends Error {
   constructor(
     public readonly code:
