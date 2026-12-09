@@ -9,6 +9,7 @@
  * writes the free text in this language, and every viewer sees the report in
  * the language it was written, with the correct dir).
  */
+import type { SessionIssueId } from "./session-issues";
 
 export const REPORT_LANGUAGES = ["ar", "en", "fr", "de", "tr"] as const;
 
@@ -104,9 +105,12 @@ export type SessionReportContent = {
   notesLabel: string;
   notesPlaceholder: string;
   optionalLabel: string;
-  operationalEventsLabel: string;
-  operationalEventsHint: string;
-  operationalEventsPlaceholder: string;
+  /** Session Issues (2026-12-09): label, helper, one label per stable id, optional details, older free-form entries. */
+  sessionIssuesLabel: string;
+  sessionIssuesHint: string;
+  sessionIssueOptions: Record<SessionIssueId, string>;
+  sessionIssuesDetailsLabel: string;
+  sessionIssuesLegacyLabel: string;
   attachmentsLabel: string;
   languageLabel: string;
   requiredMessage: string;
@@ -131,9 +135,19 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "ملاحظات",
     notesPlaceholder: "ملاحظات إضافية…",
     optionalLabel: "اختياري",
-    operationalEventsLabel: "أحداث تشغيلية",
-    operationalEventsHint: "حقائق للاطلاع فقط (دخول متأخر، انقطاع…) — لا تحدد الحضور تلقائيًا.",
-    operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+    sessionIssuesLabel: "مشاكل الحصة",
+    sessionIssuesHint: "حدد أي مشاكل حصلت أثناء الحصة. تُستخدم للمراجعة فقط ولا تؤثر على تسجيل الحضور.",
+    sessionIssueOptions: {
+      STUDENT_LATE: "دخول الطالب متأخرًا",
+      TEACHER_LATE: "دخول المعلم متأخرًا",
+      STUDENT_CONNECTION: "انقطاع الإنترنت عند الطالب",
+      TEACHER_CONNECTION: "انقطاع الإنترنت عند المعلم",
+      AUDIO_VIDEO: "مشكلة في الصوت أو الكاميرا",
+      SESSION_LINK: "مشكلة في رابط الحصة",
+      OTHER: "مشكلة أخرى",
+    },
+    sessionIssuesDetailsLabel: "تفاصيل إضافية",
+    sessionIssuesLegacyLabel: "مسجّل سابقًا",
     attachmentsLabel: "مرفقات (صور أو PDF أو صوت، بحد أقصى 10 ميجابايت للملف)",
     languageLabel: "لغة التقرير",
     requiredMessage: "هذا الحقل مطلوب.",
@@ -156,9 +170,19 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notes",
     notesPlaceholder: "Optional notes…",
     optionalLabel: "optional",
-    operationalEventsLabel: "Operational events",
-    operationalEventsHint: "Facts for review only (late entry, disconnection…) — never decides attendance automatically.",
-    operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+    sessionIssuesLabel: "Session Issues",
+    sessionIssuesHint: "Select any issues that occurred during the session. For review only; does not affect attendance.",
+    sessionIssueOptions: {
+      STUDENT_LATE: "Student joined late",
+      TEACHER_LATE: "Teacher joined late",
+      STUDENT_CONNECTION: "Student internet connection issue",
+      TEACHER_CONNECTION: "Teacher internet connection issue",
+      AUDIO_VIDEO: "Audio or camera issue",
+      SESSION_LINK: "Session link issue",
+      OTHER: "Other issue",
+    },
+    sessionIssuesDetailsLabel: "Additional details",
+    sessionIssuesLegacyLabel: "Recorded earlier",
     attachmentsLabel: "Attachments (images, PDF or audio, max 10 MB each)",
     languageLabel: "Report language",
     requiredMessage: "This field is required.",
@@ -181,9 +205,19 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Remarques",
     notesPlaceholder: "Remarques facultatives…",
     optionalLabel: "facultatif",
-    operationalEventsLabel: "Événements opérationnels",
-    operationalEventsHint: "Faits pour examen uniquement (retard, déconnexion…) — ne détermine jamais la présence automatiquement.",
-    operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+    sessionIssuesLabel: "Problèmes de la séance",
+    sessionIssuesHint: "Sélectionnez les problèmes survenus pendant la séance. Pour vérification uniquement ; n'affecte pas la présence.",
+    sessionIssueOptions: {
+      STUDENT_LATE: "L'élève est arrivé en retard",
+      TEACHER_LATE: "L'enseignant est arrivé en retard",
+      STUDENT_CONNECTION: "Problème de connexion Internet de l'élève",
+      TEACHER_CONNECTION: "Problème de connexion Internet de l'enseignant",
+      AUDIO_VIDEO: "Problème de son ou de caméra",
+      SESSION_LINK: "Problème avec le lien de la séance",
+      OTHER: "Autre problème",
+    },
+    sessionIssuesDetailsLabel: "Détails supplémentaires",
+    sessionIssuesLegacyLabel: "Enregistré précédemment",
     attachmentsLabel: "Pièces jointes (images, PDF ou audio, max 10 Mo chacune)",
     languageLabel: "Langue du rapport",
     requiredMessage: "Ce champ est obligatoire.",
@@ -206,9 +240,19 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notizen",
     notesPlaceholder: "Optionale Notizen…",
     optionalLabel: "optional",
-    operationalEventsLabel: "Betriebliche Ereignisse",
-    operationalEventsHint: "Nur Fakten zur Prüfung (Verspätung, Verbindungsabbruch…) — entscheidet nie automatisch über die Anwesenheit.",
-    operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+    sessionIssuesLabel: "Probleme in der Stunde",
+    sessionIssuesHint: "Wählen Sie alle Probleme aus, die während der Stunde aufgetreten sind. Nur zur Überprüfung; hat keinen Einfluss auf die Anwesenheit.",
+    sessionIssueOptions: {
+      STUDENT_LATE: "Schüler kam zu spät",
+      TEACHER_LATE: "Lehrkraft kam zu spät",
+      STUDENT_CONNECTION: "Internetproblem beim Schüler",
+      TEACHER_CONNECTION: "Internetproblem bei der Lehrkraft",
+      AUDIO_VIDEO: "Ton- oder Kameraproblem",
+      SESSION_LINK: "Problem mit dem Stundenlink",
+      OTHER: "Anderes Problem",
+    },
+    sessionIssuesDetailsLabel: "Weitere Details",
+    sessionIssuesLegacyLabel: "Früher erfasst",
     attachmentsLabel: "Anhänge (Bilder, PDF oder Audio, max 10 MB pro Datei)",
     languageLabel: "Berichtssprache",
     requiredMessage: "Dieses Feld ist erforderlich.",
@@ -231,9 +275,19 @@ export const SESSION_REPORT_CONTENT: Record<ReportLanguageCode, SessionReportCon
     notesLabel: "Notlar",
     notesPlaceholder: "İsteğe bağlı notlar…",
     optionalLabel: "isteğe bağlı",
-    operationalEventsLabel: "Operasyonel olaylar",
-    operationalEventsHint: "Yalnızca inceleme amaçlı bilgiler (geç giriş, bağlantı kesintisi…) — devamsızlığı otomatik belirlemez.",
-    operationalEventsPlaceholder: '{"late_entry_minutes": 5}',
+    sessionIssuesLabel: "Ders sorunları",
+    sessionIssuesHint: "Ders sırasında yaşanan sorunları seçin. Yalnızca inceleme içindir; yoklamayı etkilemez.",
+    sessionIssueOptions: {
+      STUDENT_LATE: "Öğrenci derse geç katıldı",
+      TEACHER_LATE: "Öğretmen derse geç katıldı",
+      STUDENT_CONNECTION: "Öğrencinin internet bağlantısı sorunu",
+      TEACHER_CONNECTION: "Öğretmenin internet bağlantısı sorunu",
+      AUDIO_VIDEO: "Ses veya kamera sorunu",
+      SESSION_LINK: "Ders bağlantısı sorunu",
+      OTHER: "Diğer sorun",
+    },
+    sessionIssuesDetailsLabel: "Ek ayrıntılar",
+    sessionIssuesLegacyLabel: "Daha önce kaydedildi",
     attachmentsLabel: "Ekler (görsel, PDF veya ses, dosya başına en fazla 10 MB)",
     languageLabel: "Rapor dili",
     requiredMessage: "Bu alan zorunludur.",

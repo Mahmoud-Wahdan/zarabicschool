@@ -209,7 +209,7 @@ export default async function TeacherReportPage({
                 summary: existing.summary,
                 homework: existing.homework,
                 notes: existing.notes ?? "",
-                operationalEvents: existing.operationalEvents === null ? "" : JSON.stringify(existing.operationalEvents, null, 2),
+                operationalEvents: existing.operationalEvents,
                 rejectionReason: existing.rejectionReason,
                 reopenReason: existing.reopenReason,
                 reopenDeadline: existing.reopenDeadline ? formatSessionDateTime(existing.reopenDeadline, user.timezone, locale) : null,

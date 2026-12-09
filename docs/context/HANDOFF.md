@@ -1,5 +1,24 @@
 # Handoff
 
+## Teacher My Schedule (2026-12-09)
+
+Implemented with Session Issues. Files: `webapp/lib/sessions/teacher-schedule.ts` (new),
+`webapp/app/_components/sessions/teacher-session-card.tsx` (new), `webapp/app/[locale]/teacher/sessions/page.tsx`,
+`webapp/app/[locale]/teacher/students/[studentId]/sessions/page.tsx` (new), `messages/{en,ar}.json`, tests
+`teacher-schedule.test.ts`, `teacher-schedule-pages.test.tsx` (new) and `trial-role-surfaces.test.tsx` (mock for the
+new student-list query). Verification before release: full Jest 71 suites / 488 tests (none skipped), ESLint whole
+project 0 problems, `tsc` clean, `next build` passes. Browser/E2E not run (by instruction).
+
+## Session Issues (2026-12-09)
+
+DECISIONS "Session Issues". Files: `webapp/lib/reports/session-issues.ts` (new: ids, read/normalize, API schema),
+`lib/reports/report-language.ts` (5 language packs), `lib/validation/management.ts`,
+`app/api/sessions/[id]/students/[studentId]/report/route.ts` (normalized write; empty clears),
+`app/[locale]/teacher/sessions/[id]/report/report-form.tsx` + `page.tsx` (checkboxes, details, read-only older entries),
+`app/_components/reports-queue/reports-queue-panel.tsx` (labels instead of raw keys), `messages/{en,ar}.json`, three new
+test suites (allow-listed). Verified: `tsc`, ESLint on touched files, 8 focused suites / 63 tests. Not verified: browser
+rendering (no E2E by instruction). No migration.
+
 ## Resume point (2026-12-09 — Batch 6 WAHA GOWS implemented locally, awaiting owner cutover)
 
 Authority: DECISIONS "Batch 6". Spec/plan: `docs/superpowers/specs/2026-12-09-batch-6-waha-design.md`,

@@ -10,9 +10,11 @@ import {
   remarkDisplayLanguage,
   REPORT_LANGUAGE_OPTIONS,
   reportDir,
+  SESSION_REPORT_CONTENT,
   type ClassRemarkOptionLike,
   type ReportLanguageCode,
 } from "../../../lib/reports/report-language";
+import { readSessionIssues } from "../../../lib/reports/session-issues";
 import Icon from "../ui/icon";
 import StatusBadge from "../ui/status-badge";
 
@@ -115,6 +117,10 @@ export default function ReportsQueuePanel({
   }, [items, filter, search]);
 
   const selected = items.find((report) => report.id === selectedId) ?? null;
+  // Session Issues: labels in the reviewer's language; older free-form entries listed as recorded.
+  const selectedIssues = readSessionIssues(selected?.operationalEvents ?? null);
+  const selectedLegacy = Object.entries(selectedIssues.legacy);
+  const issueLabels = SESSION_REPORT_CONTENT[locale === "ar" ? "ar" : "en"];
 
   // Server-side filters (Batch B): updating any of them reloads the page data.
   function applyServerFilters(next: QueueFilter) {
@@ -453,19 +459,32 @@ export default function ReportsQueuePanel({
                       <p className="text-body-md text-on-surface">{selected.notes}</p>
                     </div>
                   ) : null}
-                  {selected.operationalEvents && Object.keys(selected.operationalEvents).length > 0 ? (
+                  {selectedIssues.issues.length || selectedIssues.details || selectedLegacy.length ? (
                     <div>
                       <p className="text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">
                         {t("operationalEvents")}
                       </p>
-                      <ul className="flex flex-col gap-1 text-body-sm text-on-surface">
-                        {Object.entries(selected.operationalEvents).map(([key, value]) => (
-                          <li key={key} className="rounded bg-surface-container px-2 py-1">
-                            <span className="font-semibold">{key}</span>
-                            {value !== null && value !== undefined && value !== "" ? `: ${String(value)}` : ""}
-                          </li>
-                        ))}
-                      </ul>
+                      {selectedIssues.issues.length ? (
+                        <ul className="mt-1 flex flex-wrap gap-1.5 text-body-sm text-on-surface">
+                          {selectedIssues.issues.map((id) => (
+                            <li key={id} className="rounded bg-surface-container px-2 py-1">{issueLabels.sessionIssueOptions[id]}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {selectedIssues.details ? <p className="mt-1 text-body-md text-on-surface">{selectedIssues.details}</p> : null}
+                      {selectedLegacy.length ? (
+                        <div className="mt-1">
+                          <p className="text-label-sm text-on-surface-variant">{issueLabels.sessionIssuesLegacyLabel}</p>
+                          <ul dir="ltr" className="flex flex-col gap-1 text-body-sm text-on-surface">
+                            {selectedLegacy.map(([key, value]) => (
+                              <li key={key} className="rounded bg-surface-container px-2 py-1">
+                                <span className="font-semibold">{key}</span>
+                                {value !== null && value !== undefined && value !== "" ? `: ${typeof value === "object" ? JSON.stringify(value) : String(value)}` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                   {selected.clickTimeline ? (

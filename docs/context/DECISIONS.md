@@ -1,5 +1,26 @@
 # Takeover Decisions and Open Questions
 
+## Teacher My Schedule redesign (owner, 2026-12-09) — approved, final
+
+Spec: [2026-12-09-teacher-my-schedule-design.md](../superpowers/specs/2026-12-09-teacher-my-schedule-design.md).
+Supersedes earlier schedule-organization requirements where they conflict. My Schedule shows only Today's and
+Tomorrow's classes by default, with Date/Student filters and Reset; the all-sessions list is removed from the page (no
+data deleted). Each card's View opens the student's session history with this teacher (server-scoped: 404 otherwise;
+only that student's roster row). Display/navigation only — no attendance, payroll, credit, expiry, rescheduling or
+compensation change; group sessions not reintroduced; no migration.
+
+## Session Issues in the session report (owner, 2026-12-09) — approved
+
+- Rename "Operational events" / "أحداث تشغيلية" to **Session Issues / مشاكل الحصة**; the raw JSON input is removed. Teachers tick
+  checkboxes with stable ids (`STUDENT_LATE`, `TEACHER_LATE`, `STUDENT_CONNECTION`, `TEACHER_CONNECTION`, `AUDIO_VIDEO`,
+  `SESSION_LINK`, `OTHER`) and may add details (≤ 1000 characters).
+- Storage unchanged: the existing `reports.operational_events` JSON column holds `{ issues, details }`; no migration.
+  Older reports' free-form keys are shown read-only ("Recorded earlier") and preserved on resubmission. Unchecking
+  everything clears the stored value.
+- Labels follow the report language in the form (ar, en, fr, de, tr) and the reviewer's UI language in the review queue.
+  The fr/de/tr wording was translated by the agent — *owner review requested*.
+- Evidence only (BUSINESS_RULES); no attendance, credit, payroll or money code reads the field (verified by search).
+
 ## Batch 6 — Replace OpenWA with WAHA GOWS (owner, 2026-12-09) — approved
 
 Spec: [2026-12-09-batch-6-waha-design.md](../superpowers/specs/2026-12-09-batch-6-waha-design.md); plan:

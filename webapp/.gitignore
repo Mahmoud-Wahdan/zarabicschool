@@ -38,6 +38,13 @@
 !/tests/whatsapp-status-webhook.test.ts
 !/tests/whatsapp-worker-gate.test.ts
 !/tests/whatsapp-delivery-state.test.ts
+# Session Issues (2026-12-09)
+!/tests/session-issues.test.ts
+!/tests/session-issues-form.test.tsx
+!/tests/session-issues-queue.test.tsx
+# Teacher My Schedule (2026-12-09)
+!/tests/teacher-schedule.test.ts
+!/tests/teacher-schedule-pages.test.tsx
 !/tests/teacher-earnings-summary.test.ts
 !/tests/teacher-dashboard-data.test.ts
 !/tests/teacher-payroll-page.test.tsx

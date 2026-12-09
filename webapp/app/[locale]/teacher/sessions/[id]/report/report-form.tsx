@@ -10,7 +10,15 @@ import {
   SESSION_REPORT_CONTENT,
   type ClassRemarkOptionLike,
   type ReportLanguageCode,
+  type SessionReportContent,
 } from "../../../../../../lib/reports/report-language";
+import {
+  readSessionIssues,
+  SESSION_ISSUE_DETAILS_MAX,
+  SESSION_ISSUE_IDS,
+  toStoredSessionIssues,
+  type SessionIssueId,
+} from "../../../../../../lib/reports/session-issues";
 import ReportAttachments, { type AttachmentItem } from "./report-attachments";
 
 /** Client-side pre-check only — the server re-validates by content signature and size. */
@@ -18,6 +26,7 @@ const ALLOWED_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "applicat
 const isAllowedUpload = (file: File) => ALLOWED_UPLOAD_TYPES.includes(file.type) || file.type.startsWith("audio/");
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_FILES = 10;
+type TextKey = { [K in keyof SessionReportContent]: SessionReportContent[K] extends string ? K : never }[keyof SessionReportContent];
 const FIELD_ERROR_KEYS = ["classRemark", "summary", "homework", "notes", "operationalEvents", "language"] as const;
 const KNOWN_ERROR_CODES = new Set([
   "SESSION_NOT_FINISHED",
@@ -45,7 +54,8 @@ export type ExistingReport = {
   summary: string;
   homework: string;
   notes: string;
-  operationalEvents: string;
+  /** Stored Session Issues JSON as-is (structured, legacy free-form, or null). */
+  operationalEvents: unknown;
   rejectionReason: string | null;
   /** Batch 5 B5-07: why staff reopened an approved report, and until when it can be corrected. */
   reopenReason?: string | null;
@@ -98,8 +108,9 @@ export default function ReportForm({
     summary: initial?.summary ?? "",
     homework: initial?.homework ?? "",
     notes: initial?.notes ?? "",
-    operationalEvents: initial?.operationalEvents ?? "",
   });
+  // Session Issues: stable ids + optional details; an older report's free-form keys ride along unchanged.
+  const [sessionIssues, setSessionIssues] = useState(() => readSessionIssues(initial?.operationalEvents));
   const [status, setStatus] = useState(initial?.status ?? null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -142,8 +153,18 @@ export default function ReportForm({
 
   // Report-language content pack (null = pre-migration fallback to UI-locale labels).
   const content = language ? SESSION_REPORT_CONTENT[language] : null;
-  const label = (packKey: keyof NonNullable<typeof content>, uiKey: string) =>
+  const label = (packKey: TextKey, uiKey: string) =>
     content ? content[packKey] : t(uiKey);
+  // Issue option labels always come from a pack: the report language, else the UI locale.
+  const issuePack = content ?? SESSION_REPORT_CONTENT[uiLocale === "en" ? "en" : "ar"];
+  const legacyIssues = Object.entries(sessionIssues.legacy);
+
+  function toggleIssue(id: SessionIssueId) {
+    setSessionIssues((current) => ({
+      ...current,
+      issues: current.issues.includes(id) ? current.issues.filter((issue) => issue !== id) : [...current.issues, id],
+    }));
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,20 +184,8 @@ export default function ReportForm({
       setError(content ? content.requiredMessage : t("validationRequired"));
       return;
     }
-    let operationalEvents: Record<string, unknown> | undefined;
-    if (form.operationalEvents.trim()) {
-      try {
-        const parsed = JSON.parse(form.operationalEvents);
-        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-          setError(t("operationalEventsInvalid"));
-          return;
-        }
-        operationalEvents = parsed;
-      } catch {
-        setError(t("operationalEventsInvalid"));
-        return;
-      }
-    }
+    // Always sent: an empty object tells the server to clear issues the teacher unchecked.
+    const operationalEvents = toStoredSessionIssues(sessionIssues) ?? {};
     setSaving(true);
     let response: Response;
     try {
@@ -346,22 +355,56 @@ export default function ReportForm({
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">
-          {label("operationalEventsLabel", "operationalEvents")}{" "}
+      <fieldset disabled={!editable} aria-describedby="session-issues-hint" className="flex flex-col gap-2 text-body-sm">
+        <legend className="mb-1 font-semibold text-on-surface">
+          {label("sessionIssuesLabel", "operationalEvents")}{" "}
           <span className="font-normal text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
-        </span>
-        <textarea
-          disabled={!editable}
-          value={form.operationalEvents}
-          onChange={(event) => setForm({ ...form, operationalEvents: event.target.value })}
-          placeholder={content ? content.operationalEventsPlaceholder : '{"late_entry_minutes": 5}'}
-          className="z-textarea min-h-20 w-full font-mono text-xs"
-        />
-        <span className="text-label-sm text-on-surface-variant">
-          {content ? content.operationalEventsHint : t("operationalEventsHint")}
-        </span>
-      </label>
+        </legend>
+        <p id="session-issues-hint" className="text-label-sm text-on-surface-variant">
+          {label("sessionIssuesHint", "operationalEventsHint")}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {SESSION_ISSUE_IDS.map((id) => (
+            <label
+              key={id}
+              className="flex min-h-11 items-center gap-3 rounded-lg border border-outline-variant px-3 py-2 has-[:checked]:border-primary"
+            >
+              <input
+                type="checkbox"
+                checked={sessionIssues.issues.includes(id)}
+                onChange={() => toggleIssue(id)}
+                className="h-4 w-4 shrink-0 accent-secondary"
+              />
+              <span className="text-on-surface">{issuePack.sessionIssueOptions[id]}</span>
+            </label>
+          ))}
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-on-surface">
+            {issuePack.sessionIssuesDetailsLabel}{" "}
+            <span className="text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
+          </span>
+          <textarea
+            maxLength={SESSION_ISSUE_DETAILS_MAX}
+            value={sessionIssues.details}
+            onChange={(event) => setSessionIssues({ ...sessionIssues, details: event.target.value })}
+            className="z-textarea min-h-16 w-full"
+          />
+        </label>
+        {legacyIssues.length ? (
+          <div className="rounded-lg bg-surface-container px-3 py-2">
+            <p className="text-label-sm font-semibold text-on-surface-variant">{issuePack.sessionIssuesLegacyLabel}</p>
+            <ul dir="ltr" className="mt-1 flex flex-col gap-0.5 text-label-sm text-on-surface">
+              {legacyIssues.map(([key, value]) => (
+                <li key={key}>
+                  <span className="font-semibold">{key}</span>
+                  {value !== null && value !== undefined && value !== "" ? `: ${typeof value === "object" ? JSON.stringify(value) : String(value)}` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </fieldset>
 
       {currentId ? (
         <ReportAttachments

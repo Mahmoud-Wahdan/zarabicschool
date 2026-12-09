@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isValidTimeZone } from "./time-zone";
 import { isValidBirthDate } from "./birth-date";
 import { usernameSchema } from "./auth";
+import { sessionIssuesSchema } from "../reports/session-issues";
 
 const passwordSchema = z.string().min(12, "Password must be at least 12 characters")
   .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must be at most 72 UTF-8 bytes");
@@ -197,7 +198,8 @@ export const sessionReportSchema = z.object({
   // Homework is a required field (CONTEXT §6 teacher experience / §9); empty strings fail.
   homework: z.string().trim().min(1).max(5000),
   notes: z.string().trim().max(5000).optional().or(z.literal("")),
-  operationalEvents: z.record(z.string(), z.unknown()).optional(),
+  // Session Issues (2026-12-09): `{ issues: [stable ids], details }`; older reports' free-form keys pass through.
+  operationalEvents: sessionIssuesSchema.optional(),
   // Session 1 (owner, 2026-10-18): the language this report is written in
   // (default = the student's report_language; the teacher can change it per report).
   language: z.enum(["ar", "en", "fr", "de", "tr"]).default("ar"),

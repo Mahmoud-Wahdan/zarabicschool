@@ -14,6 +14,12 @@ import { completeSessionIfFullyReported, lockSessionForReport } from "../../../.
 import { getReportForViewer } from "../../../../../../../lib/reports/visibility";
 import { recordSessionEvent } from "../../../../../../../lib/sessions/events";
 import { sessionReportSchema } from "../../../../../../../lib/validation/management";
+import { sessionIssuesWriteValue } from "../../../../../../../lib/reports/session-issues";
+
+function sessionIssuesStorage(input: Record<string, unknown> | undefined) {
+  const value = sessionIssuesWriteValue(input);
+  return value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue | undefined);
+}
 import { requireSameOrigin } from "../../../../../../../lib/request";
 
 const REPORT_NUDGE_KINDS = ["REPORT_REMINDER", "REPORT_REMINDER_FOLLOWUP"] as const;
@@ -118,7 +124,8 @@ export async function POST(
     summary: parsed.data.summary,
     homework: parsed.data.homework,
     notes: parsed.data.notes || null,
-    operationalEvents: parsed.data.operationalEvents as Prisma.InputJsonValue | undefined,
+    // Session Issues: normalized; all unchecked clears the stored value (evidence only, never read for money).
+    operationalEvents: sessionIssuesStorage(parsed.data.operationalEvents),
     submittedAt: new Date(),
     status: "SUBMITTED" as const,
     ...(session1Ready ? { language: parsed.data.language } : {}),
