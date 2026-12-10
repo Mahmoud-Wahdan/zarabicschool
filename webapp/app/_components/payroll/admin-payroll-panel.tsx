@@ -61,7 +61,7 @@ export default function AdminPayrollPanel({
   const [disbursement, setDisbursement] = useState({ teacherId: "", amountMinor: "", currency: "EGP", reason: "" });
 
   function formatEffectiveDate(value: Date | string) {
-    return localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+    return localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
       timeZone,
       dateStyle: "medium",
       timeStyle: "short",

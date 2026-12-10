@@ -25,7 +25,7 @@ export default function AdjustmentsLedger({ timeZone, refreshKey }: { timeZone: 
   const [reversing, setReversing] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
-  const format = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium" });
+  const format = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, dateStyle: "medium" });
 
   const load = useCallback(async (filter: string) => {
     const response = await fetch(`/api/payroll/adjustments${filter ? `?category=${filter}` : ""}`);

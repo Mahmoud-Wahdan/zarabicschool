@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link, usePathname } from "../../i18n/navigation";
@@ -11,6 +11,7 @@ import ThemeSwitch from "./theme-switch";
 import SignOutButton from "./sign-out-button";
 import Icon, { type IconName } from "./ui/icon";
 import { localeDateTimeFormat } from "../../lib/schedules/display";
+import { zoneLabel } from "../../lib/schedules/zone-label";
 
 type NavItem = {
   key: string;
@@ -18,6 +19,12 @@ type NavItem = {
   href: string;
   badgeKey?: "applications" | "reports" | "requests";
   badgeTone?: "secondary" | "tertiary";
+  /** Other paths that belong to this destination (it stays highlighted there). */
+  match?: string[];
+  /** Shown in the quieter "More" group under the main destinations. */
+  secondary?: boolean;
+  /** Also a tab in the phone tab bar (teacher, audit T-020). */
+  tab?: boolean;
 };
 
 /**
@@ -113,16 +120,14 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { key: "evaluations", icon: "reviews", href: "/admin/evaluations" },
     { key: "announcements", icon: "campaign", href: "/admin/announcements" },
   ],
+  // Teacher audit 2026-12-09, owner 2026-12-10: five destinations instead of nine equal links.
   TEACHER: [
-    { key: "dashboard", icon: "dashboard", href: "/teacher" },
-    { key: "mySessions", icon: "calendar_month", href: "/teacher/sessions" },
-    { key: "calendar", icon: "date_range", href: "/teacher/calendar" },
-    { key: "monthlyReports", icon: "calendar_month", href: "/teacher/monthly-reports" },
-    { key: "attendance", icon: "fact_check", href: "/teacher/attendance" },
-    { key: "indicators", icon: "insights", href: "/teacher/indicators" },
-    { key: "payroll", icon: "payments", href: "/teacher/payroll" },
-    { key: "announcements", icon: "campaign", href: "/announcements" },
-    { key: "fileComplaint", icon: "feedback", href: "/complaints/new" },
+    { key: "teacherHome", icon: "home", href: "/teacher", tab: true },
+    { key: "mySchedule", icon: "calendar_month", href: "/teacher/sessions", match: ["/teacher/students", "/teacher/calendar"], tab: true },
+    { key: "teacherReports", icon: "description", href: "/teacher/reports", match: ["/teacher/monthly-reports", "/teacher/attendance", "/teacher/indicators"], tab: true },
+    { key: "myEarnings", icon: "payments", href: "/teacher/payroll", tab: true },
+    { key: "announcements", icon: "campaign", href: "/announcements", secondary: true },
+    { key: "contactAcademy", icon: "support_agent", href: "/complaints/new", secondary: true },
   ],
   GUARDIAN: [
     { key: "dashboard", icon: "dashboard", href: "/guardian" },
@@ -149,9 +154,10 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
   ],
 };
 
-/** A role home ("/admin", "/teacher", …) is active only on itself; any other item also on its sub-pages. */
-export function isActive(pathname: string, href: string) {
+/** A role home ("/admin", "/teacher", …) is active only on itself; any other item also on its sub-pages and `match` paths. */
+export function isActive(pathname: string, href: string, match: string[] = []) {
   if (pathname === href) return true;
+  if (match.some((path) => pathname === path || pathname.startsWith(`${path}/`))) return true;
   const isRoleHome = href.split("/").filter(Boolean).length === 1;
   return !isRoleHome && pathname.startsWith(`${href}/`);
 }
@@ -170,17 +176,21 @@ function SidebarNav({
 
   return (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2" aria-label={t("primaryNav")}>
-      {items.map((item) => {
-        const active = isActive(pathname, item.href);
+      {items.map((item, index) => {
+        const active = isActive(pathname, item.href, item.match);
+        const groupStart = item.secondary && !items[index - 1]?.secondary;
         const badgeValue = item.badgeKey ? badges?.[item.badgeKey] : undefined;
         const badgeClasses =
           item.badgeTone === "tertiary"
             ? "bg-tertiary-container text-on-tertiary-container"
             : "bg-secondary text-on-secondary";
         return (
+          <Fragment key={`${item.key}-${item.href}`}>
+          {groupStart ? (
+            <span className="mt-4 px-3 pb-1 text-label-sm font-semibold uppercase tracking-wider text-on-primary/70">{t("moreGroup")}</span>
+          ) : null}
           <Link
             prefetch={false}
-            key={`${item.key}-${item.href}`}
             href={item.href}
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
@@ -194,8 +204,46 @@ function SidebarNav({
               <span className={`rounded-full px-1.5 py-0.5 text-label-sm ${badgeClasses}`}>{badgeValue}</span>
             ) : null}
           </Link>
+          </Fragment>
         );
       })}
+    </nav>
+  );
+}
+
+/**
+ * Phone tab bar (teacher audit T-020, owner 2026-12-10): the main destinations within thumb
+ * reach, plus "More" opening the full menu. Hidden on desktop, where the sidebar shows them.
+ */
+function TabBar({ items, onMore, moreOpen }: { items: NavItem[]; onMore: () => void; moreOpen: boolean }) {
+  const pathname = usePathname();
+  const t = useTranslations("appShell");
+  const tabClass = "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-label-sm transition-colors";
+  return (
+    <nav
+      aria-label={t("tabBar")}
+      className="fixed inset-x-0 bottom-0 z-40 grid border-t border-outline-variant bg-surface-container-lowest/95 px-1 pt-1 backdrop-blur-xl lg:hidden"
+      style={{ gridTemplateColumns: `repeat(${items.length + 1}, minmax(0, 1fr))`, paddingBottom: "max(0.25rem, env(safe-area-inset-bottom, 0px))" }}
+    >
+      {items.map((item) => {
+        const active = isActive(pathname, item.href, item.match);
+        return (
+          <Link
+            prefetch={false}
+            key={item.key}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={`${tabClass} ${active ? "font-semibold text-secondary" : "text-on-surface-variant hover:text-on-surface"}`}
+          >
+            <Icon name={item.icon} size={22} />
+            <span className="max-w-full truncate">{t(`nav.${item.key}`)}</span>
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onMore} aria-expanded={moreOpen} className={`${tabClass} text-on-surface-variant hover:text-on-surface`}>
+        <Icon name="menu" size={22} />
+        <span>{t("moreMenu")}</span>
+      </button>
     </nav>
   );
 }
@@ -217,24 +265,17 @@ function ShellClock({ timezone }: { timezone?: string }) {
 
   if (!timezone || !now) return null;
 
-  const city = timezone.split("/").pop()?.replace(/_/g, " ") ?? timezone;
-  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: timezone,
   }).format(now);
-  const offset = new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
-    timeZoneName: "shortOffset",
-  })
-    .formatToParts(now)
-    .find((part) => part.type === "timeZoneName")?.value;
 
   return (
     <div className="hidden items-center gap-1.5 rounded-lg bg-surface-container-low px-2 py-1.5 xl:flex">
       <Icon name={"schedule"} size={16} className="text-secondary" />
       <span className="text-label-sm text-on-surface-variant">
-        {city} ({offset}):
+        <bdi>{zoneLabel(timezone, locale, now)}</bdi>
       </span>
       <span className="text-label-md font-semibold text-on-surface">{time}</span>
     </div>
@@ -328,6 +369,9 @@ export default function DashboardShell({
   const navItems = (NAV_BY_ROLE[role] ?? NAV_BY_ROLE.STUDENT).filter(
     (item) => !hideNavKeys?.includes(item.key),
   );
+  const tabItems = navItems.filter((item) => item.tab);
+  // A teacher has one role, so the "active scope" block says nothing to her (audit T-021).
+  const showScope = role !== "TEACHER";
   const roleLabel = role === "ADMIN" ? tDashboard("roles.SUPERADMIN") : tDashboard(`roles.${role}`);
   const brandInitial = tBrand("name").trim().slice(0, 1).toUpperCase();
 
@@ -368,7 +412,7 @@ export default function DashboardShell({
           <span className="sr-only">{t("closeMenu")}</span>
         </button>
       ) : (
-        <LocaleSwitcher className="rounded-lg bg-surface-container-highest/20 px-1.5 py-0.5 text-label-sm text-on-primary transition-colors hover:bg-surface-container-highest/30" />
+        <LocaleSwitcher className="inline-flex min-h-9 items-center rounded-lg border border-on-primary/50 px-2.5 text-label-md font-semibold text-on-primary transition-colors hover:bg-on-primary/10" />
       )}
     </div>
   );
@@ -399,7 +443,7 @@ export default function DashboardShell({
       {/* Desktop sidebar */}
       <aside className="app-nav fixed inset-y-0 start-0 z-50 hidden w-72 flex-col overflow-y-auto bg-primary-container text-on-primary shadow-[0_1px_8px_rgba(0,0,0,0.04)] lg:flex">
         {brandBar()}
-        {scopeChip}
+        {showScope ? scopeChip : null}
         <SidebarNav items={navItems} badges={navBadges} />
       </aside>
 
@@ -420,7 +464,7 @@ export default function DashboardShell({
             className="app-nav absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-primary-container text-on-primary shadow-[var(--elev-3)] outline-none"
           >
             {brandBar(() => setDrawerOpen(false))}
-            {scopeChip}
+            {showScope ? scopeChip : null}
             <SidebarNav items={navItems} badges={navBadges} onNavigate={() => setDrawerOpen(false)} />
           </div>
         </div>
@@ -434,13 +478,13 @@ export default function DashboardShell({
               onClick={() => setDrawerOpen(true)}
               aria-expanded={drawerOpen}
               aria-controls="app-drawer"
-              className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface lg:hidden"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface lg:hidden"
             >
               <Icon name={"menu"} size={20} />
               <span className="sr-only">{t("openMenu")}</span>
             </button>
             <div className="lg:hidden">
-              <LocaleSwitcher className="rounded-lg border border-outline-variant px-2 py-1 text-label-md text-on-surface-variant transition-colors hover:text-on-surface" />
+              <LocaleSwitcher className="inline-flex min-h-11 items-center rounded-lg border border-outline-variant px-3 text-label-md font-semibold text-on-surface-variant transition-colors hover:text-on-surface" />
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -450,9 +494,10 @@ export default function DashboardShell({
             <UserMenu userName={userName} roleLabel={roleLabel} />
           </div>
         </header>
-        <main id="main-content" className="relative min-h-screen bg-surface pt-16">
+        <main id="main-content" className={`relative min-h-screen bg-surface pt-16 ${tabItems.length ? "pb-20 lg:pb-0" : ""}`}>
           <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 p-4 lg:p-6 [&>*]:min-w-0">{children}</div>
         </main>
+        {tabItems.length ? <TabBar items={tabItems} onMore={() => setDrawerOpen(true)} moreOpen={drawerOpen} /> : null}
       </div>
     </div>
   );

@@ -17,7 +17,7 @@ function formatSessionDate(value: string, timeZone: string, locale: string): str
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   try {
-    return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG", {
+    return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG-u-nu-latn", {
       timeZone,
       dateStyle: "medium",
     }).format(date);
@@ -33,7 +33,7 @@ function formatMonth(monthKey: string | null, locale: string): string | null {
   const month = Number(match[2]);
   if (month < 1 || month > 12) return null;
   const date = new Date(Date.UTC(year, month - 1, 1));
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG", {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG-u-nu-latn", {
     timeZone: "UTC",
     month: "long",
     year: "numeric",

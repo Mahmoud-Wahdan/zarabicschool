@@ -28,13 +28,14 @@ export default async function TeacherStudentSessionsPage({
 }) {
   const user = await requireRole("TEACHER");
   const locale = await getLocale();
-  const [t, tSessions, tTrial, tLifecycle] = await Promise.all([
+  const [t, tSessions, tTrial, tLifecycle, tDashboard] = await Promise.all([
     getTranslations("sessions.studentHistory"),
     getTranslations("sessions"),
     getTranslations("trial"),
     getTranslations("sessionLifecycle"),
+    getTranslations("dashboard"),
   ]);
-  const copy: SessionCardCopy = { t: tSessions, tTrial, tLifecycle };
+  const copy: SessionCardCopy = { t: tSessions, tTrial, tLifecycle, tDashboard };
   const { studentId } = await params;
   const filters = parseHistoryFilters(await searchParams);
   const now = new Date();
@@ -56,7 +57,7 @@ export default async function TeacherStudentSessionsPage({
     const text = query.toString();
     return text ? `${base}?${text}` : base;
   };
-  const dayFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const dayFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const tab = (when: HistoryFilters["when"]) => {
     const active = !filters.date && filters.when === when;
     return (
@@ -130,6 +131,7 @@ export default async function TeacherStudentSessionsPage({
               reportStatuses={reportStatuses}
               copy={copy}
               showStudentLinks={false}
+              showDate
             />
           ))}
         </div>

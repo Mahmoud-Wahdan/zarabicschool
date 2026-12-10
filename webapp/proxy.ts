@@ -6,6 +6,7 @@ import { routing } from "./i18n/routing";
 import { authPagePath, REQUEST_PATH_HEADER } from "./lib/auth/callback-url";
 import { ACTIVITY_COOKIE, IDLE_LIMIT_MS, activityCookieValue, isIdleExpired, isPassiveRequest, readActivity } from "./lib/auth/idle";
 import { allowRequest } from "./lib/rate-limit";
+import { rateLimitedResponse } from "./lib/rate-limit-page";
 import { getClientIp } from "./lib/request";
 
 const handleI18nRouting = createMiddleware(routing);
@@ -160,10 +161,7 @@ export async function proxy(req: NextRequest) {
   }
   const clientIp = getClientIp(req.headers);
   if (!allowRequest(`request:${clientIp}`, 120, 60 * 1000)) {
-    return NextResponse.json(
-      { error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } },
-      { status: 429 },
-    );
+    return rateLimitedResponse(req);
   }
 
   const { pathname } = req.nextUrl;

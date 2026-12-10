@@ -55,7 +55,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     getOperationsQueues(user.academyId, now),
     getStaffFollowUps(user.academyId, now),
   ]);
-  const monthName = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: viewerZone, month: "long", year: "numeric" }).format(now);
+  const monthName = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: viewerZone, month: "long", year: "numeric" }).format(now);
   const actionTotal = actions.reports + actions.applications + actions.sessionRequests + actions.complaints;
 
   // Batch 5 (R16, A6, A9): expired reports for staff; Admin-only pay items.

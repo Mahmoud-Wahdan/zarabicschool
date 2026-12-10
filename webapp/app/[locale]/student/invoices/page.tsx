@@ -104,7 +104,7 @@ export default async function StudentInvoicesPage({ searchParams }: { searchPara
                   </p>
                   <p className="mt-1 text-label-sm text-on-surface-variant">
                     {providerLabel(invoice.provider)} ·{" "}
-                    {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(invoice.createdAt)}
+                    {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(invoice.createdAt)}
                   </p>
                 </div>
                 <StatusBadge tone={INVOICE_STATUS_TONE[invoice.status] ?? "neutral"}>{t(`status.${invoice.status}`)}</StatusBadge>

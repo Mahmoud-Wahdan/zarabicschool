@@ -39,7 +39,7 @@ export default async function WhatsAppAdminPage() {
     getRecentWhatsAppFailures(user.academyId, now),
     loadGatewayState().catch(() => null),
   ]);
-  const when = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
+  const when = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
 
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>

@@ -234,9 +234,17 @@
       "indicators": "My Indicators",
       "scheduleBoard": "Teacher Schedule Board",
       "analytics": "Analytics",
-      "academySettings": "Academy settings"
+      "academySettings": "Academy settings",
+      "teacherHome": "Home",
+      "mySchedule": "My schedule",
+      "teacherReports": "Reports",
+      "myEarnings": "My earnings",
+      "contactAcademy": "Contact the academy"
     },
-    "account": "Account"
+    "account": "Account",
+    "moreGroup": "More",
+    "moreMenu": "More",
+    "tabBar": "Quick navigation"
   },
   "whatsappAdmin": {
     "failuresTitle": "Messages that failed (last {days} days)",
@@ -456,9 +464,12 @@
   },
   "attendance": {
     "teacher": {
-      "title": "Attendance record",
-      "subtitle": "Past sessions with attendance written from approved reports — a missing report never changes the session status.",
-      "empty": "No past sessions yet."
+      "title": "History",
+      "subtitle": "Your past classes, with each student's attendance and report status.",
+      "empty": "No past sessions yet.",
+      "cancelledNoReport": "Cancelled — no report needed",
+      "writeReport": "Write report",
+      "missedNoReport": "Missed"
     },
     "student": {
       "title": "My sessions record",
@@ -474,23 +485,23 @@
     },
     "noStudents": "No students booked.",
     "sessionStatuses": {
-      "SCHEDULED": "Ended (awaiting completion)",
-      "COMPLETED": "Completed",
+      "SCHEDULED": "Ended · awaiting report",
+      "COMPLETED": "Done",
       "MISSED": "Missed",
       "CANCELLED": "Cancelled"
     },
     "attendanceStatuses": {
-      "PENDING": "Attendance pending",
+      "PENDING": "Attendance not recorded yet",
       "ATTENDED": "Attended",
       "STUDENT_ABSENT": "Absent"
     },
     "reportStatuses": {
-      "MISSING": "Report missing",
-      "SUBMITTED": "Report awaiting review",
-      "REJECTED": "Report returned for fixes",
-      "APPROVED": "Report approved",
+      "MISSING": "Report not written yet",
+      "SUBMITTED": "In review",
+      "REJECTED": "Needs changes",
+      "APPROVED": "Approved",
       "ARCHIVED": "Report archived",
-      "REOPENED": "Report reopened for correction"
+      "REOPENED": "Needs correction"
     }
   },
   "guardianReports": {
@@ -1498,8 +1509,8 @@
       "joinSession": "Join session",
       "noNext": "No upcoming session booked.",
       "reportsTitle": "Reports to write",
-      "reportMissing": "To write",
-      "reportRejected": "Needs a fix",
+      "reportMissing": "Report needed",
+      "reportRejected": "Needs changes",
       "reportsDone": "All your reports are in.",
       "reportsMore": "{count} more on your sessions page",
       "weekTitle": "My calendar",
@@ -1537,7 +1548,29 @@
       "todayEmpty": "No sessions today.",
       "zoomTitle": "Sessions without a Zoom link",
       "zoomHint": "The academy adds the link. If the class is soon, contact your supervisor.",
-      "reportReopened": "Reopened for correction"
+      "reportReopened": "Needs correction",
+      "home": {
+        "greetingMorning": "Good morning, {name}",
+        "greetingEvening": "Good evening, {name}",
+        "todayCount": "{count, plural, =0 {No classes} one {1 class} other {# classes}}",
+        "state": {
+          "upcoming": "Upcoming",
+          "joinable": "Join open",
+          "live": "Now",
+          "needsReport": "Report needed",
+          "submitted": "In review",
+          "done": "Done",
+          "missed": "Missed",
+          "cancelled": "Cancelled"
+        },
+        "join": "Join class",
+        "writeReport": "Write report",
+        "dueTitle": "Due to you now",
+        "dueLink": "Earnings details",
+        "weekTitle": "This week",
+        "weekAll": "Open week",
+        "weekDayLabel": "{day}: {count, plural, =0 {no classes} one {1 class} other {# classes}}"
+      }
     },
     "family": {
       "latestHomework": "Latest homework",
@@ -1786,7 +1819,7 @@
     "attachments": {
       "title": "Attachments",
       "empty": "No attachments.",
-      "uploadHint": "Images (JPEG/PNG/WebP), PDF or audio (MP3/M4A/OGG/WAV) — max 10 MB per file.",
+      "uploadHint": "Photos, PDF or a voice note, up to 10 MB each.",
       "uploading": "Uploading…",
       "open": "Open",
       "errorGeneric": "The operation failed. Please try again."
@@ -1829,7 +1862,15 @@
       "REOPEN_EXPIRED": "The correction period for this reopened report has ended. Contact the academy."
     },
     "reopenedBanner": "The academy reopened this approved report for correction. Edit it and submit again.",
-    "reopenedUntil": "You can correct it until {date}."
+    "reopenedUntil": "You can correct it until {date}.",
+    "chooseFiles": "Attach files",
+    "noFilesChosen": "No files chosen",
+    "issuesToggle": "Any problem during class?",
+    "nextReport": "Next report: {name}",
+    "backToToday": "Back to home",
+    "back": "Back",
+    "attendanceRequired": "Choose whether the student attended or was absent.",
+    "lockedAttendance": "Attendance is fixed from the first submission"
   },
   "studentReport": {
     "title": "Session report",
@@ -1845,12 +1886,12 @@
     "windowHint": "New monthly reports are submitted from the 1st to the 7th of the following month.",
     "windowClosed": "Submission for this month is closed. {count, plural, one {# report was} other {# reports were}} not submitted — contact the academy if one is still needed.",
     "title": "Monthly reports",
-    "subtitle": "One monthly report per student you taught this month. Written in the student's language; visible to the family immediately — no approval gate.",
+    "subtitle": "One monthly report per student you taught that month, in the student's language. It reaches the family as soon as you send it.",
     "formTitle": "Monthly report",
     "monthLabel": "Month",
     "filterMonth": "Show month",
     "missingTitle": "Missing reports ({count})",
-    "missingChip": "Missing report",
+    "missingChip": "Report needed",
     "listTitle": "Students this month",
     "submittedOn": "Submitted {time}",
     "writeReport": "Write report",
@@ -1860,12 +1901,19 @@
     "backToList": "Back to the list",
     "lockedNotice": "This monthly report is locked — the 7-day edit window after submission has passed.",
     "pendingTitle": "Monthly reports are arriving",
-    "pendingText": "The pending Session 1 migration adds monthly reports. Ask the owner to apply it, then reload this page.",
+    "pendingText": "Monthly reports are not available right now. Please try again later.",
     "languageHint": "The form labels follow the selected language.",
     "rescheduledComputedHint": "Computed automatically from replacement sessions — read-only.",
     "optionalChip": "optional",
     "submittedMessage": "Monthly report saved. The family can see it now.",
-    "errorGeneric": "The operation failed. Please try again."
+    "errorGeneric": "The operation failed. Please try again.",
+    "progress": "{sent} of {total} sent",
+    "listTitleMonth": "Students · {month}",
+    "closedRow": "Submission closed",
+    "contactAcademy": "Contact the academy",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "monthNav": "Change month"
   },
   "studentMonthly": {
     "title": "Monthly reports",
@@ -2118,7 +2166,7 @@
   "sessions": {
     "teacher": {
       "title": "My Schedule",
-      "subtitle": "Today's and tomorrow's classes. Use the filters for another day or one student.",
+      "subtitle": "Today's and tomorrow's classes, or any other day of the week.",
       "today": "Today's Classes",
       "todayEmpty": "No classes today.",
       "tomorrow": "Tomorrow's Classes",
@@ -2142,7 +2190,17 @@
         "TRIAL": "Trial",
         "MAKEUP": "Makeup",
         "REGULAR": "Regular"
-      }
+      },
+      "opensAt": "Join opens at {time}",
+      "studentHistory": "Student history",
+      "more": "More",
+      "join": "Join class",
+      "tabDays": "Today & tomorrow",
+      "tabWeek": "Week",
+      "otherDay": "Another day or student",
+      "weekTitle": "Your week",
+      "weekSubtitle": "Switch between week, month and table.",
+      "dateEmptyAction": "Open the week"
     },
     "studentHistory": {
       "title": "Sessions with {name}",
@@ -2899,13 +2957,13 @@
     }
   },
   "payroll": {
-    "teacherTitle": "My payroll",
-    "teacherSubtitle": "Approved session earnings and payout history, per currency.",
+    "teacherTitle": "My earnings",
+    "teacherSubtitle": "What is due to you, what was added and what was paid, per currency.",
     "earningsByCurrency": "Earnings by currency",
     "balanceLabel": "Balance",
     "pendingLabel": "Pending approval",
-    "pendingRateUnavailable": "Some submitted sessions do not yet have an applicable rate, so no estimate is shown for them. Ask an Admin to configure the rate.",
-    "ledgerTitle": "Payroll history",
+    "pendingRateUnavailable": "Some submitted sessions have no rate yet, so they are not in the estimate. The academy will add it.",
+    "ledgerTitle": "Earnings history",
     "colDate": "Date",
     "colType": "Type",
     "colAmount": "Amount",
@@ -2916,7 +2974,7 @@
     "colCreated": "Created by",
     "emptyLedger": "No payroll entries yet — earnings appear when session reports are approved.",
     "entryType": {
-      "SESSION_CREDIT": "Session credit",
+      "SESSION_CREDIT": "Session pay",
       "ADMIN_ADJUSTMENT": "Adjustment",
       "DISBURSEMENT": "Payout"
     },
@@ -2997,7 +3055,13 @@
     "currencyLabel": "Currency",
     "colInquiry": "Inquiry",
     "actionFailed": "The change could not be saved. Try again.",
-    "networkError": "No connection. Check your internet and try again; the same entry is safe to retry."
+    "networkError": "No connection. Check your internet and try again; the same entry is safe to retry.",
+    "dueNow": "Due to you now",
+    "addedThisMonth": "Added this month",
+    "paidToDate": "Paid to date",
+    "awaitingApproval": "Awaiting approval",
+    "entryDetails": "Details",
+    "minutesValue": "{count} min"
   },
   "studentReports": {
     "title": "Session reports",
@@ -3104,7 +3168,9 @@
       "OTHER": "Other"
     },
     "otherParticipant": "Another participant in this session",
-    "otherParticipantHint": "No name is needed: the administration will identify the person from the session."
+    "otherParticipantHint": "No name is needed: the administration will identify the person from the session.",
+    "requiredChoice": "Choose an option from the list.",
+    "requiredText": "Write at least two characters."
   },
   "announcementsAdmin": {
     "title": "Announcements",
@@ -3217,31 +3283,37 @@
   },
   "performance": {
     "teacherTitle": "My indicators",
-    "teacherSubtitle": "Your own indicators for the month, with the data behind each number. Indicators only — not a rating.",
+    "teacherSubtitle": "Your numbers for this month and the data behind each one. For follow-up only, not an evaluation.",
     "adminTitle": "Teacher performance",
     "adminSubtitle": "Indicators per teacher for the month. No combined score.",
     "rules": "Late start = your first platform click more than 5 minutes after the start. Report on time = first submission within 15 minutes after the end. Only held, ended sessions count.",
     "countedAfterEnd": "A session is counted here after its scheduled end; your join click is kept and counted then. Today's running and upcoming sessions are on your home page.",
     "indicator": "indicator",
-    "sessionsHeld": "Sessions held",
+    "sessionsHeld": "Classes held",
     "lateStarts": "Late starts",
     "noClickCount": "No platform click",
     "reportsOnTime": "Reports on time",
     "reportsLate": "Reports late",
-    "reportsMissing": "Reports missing",
+    "reportsMissing": "Reports not written",
     "monthlyReports": "Monthly reports submitted",
     "detailsTitle": "Sessions this month",
     "colStart": "Start",
-    "colFirstClick": "First platform click",
+    "colFirstClick": "Joined via platform at",
     "colReports": "Reports",
     "colTeacher": "Teacher",
-    "noClick": "No click",
+    "noClick": "No join recorded",
     "late": "late",
     "reportsCell": "{onTime} on time · {late} late · {missing} missing",
     "empty": "No held sessions this month.",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "monthNav": "Month navigation"
+    "monthNav": "Month navigation",
+    "groupClasses": "Classes",
+    "groupReports": "Session reports",
+    "groupMonthly": "Monthly reports",
+    "joinedViaPlatform": "Joined via the platform",
+    "ofCount": "{value} of {total}",
+    "howWeCount": "How we count"
   },
   "revenueChart": {
     "title": "Revenue (EGP)",
@@ -3922,7 +3994,7 @@
   "earningsInquiries": {
     "title": "Earnings inquiries",
     "empty": "No inquiries.",
-    "ask": "Ask about this entry",
+    "ask": "Ask about this amount",
     "question": "Your question about this entry",
     "send": "Send",
     "cancel": "Cancel",
@@ -4146,5 +4218,18 @@
     "WINDOW_OPEN": "This is not available while the window is still open.",
     "WRONG_CURRENT_PASSWORD": "The current password is incorrect.",
     "ZOOM_LINK_OVERLAP": "This meeting link is already used by another session at the same time."
+  },
+  "teacherReportsHub": {
+    "title": "Reports",
+    "subtitle": "The reports you owe, monthly reports, and your class history and indicators.",
+    "tabs": {
+      "toWrite": "To write",
+      "monthly": "Monthly",
+      "history": "History",
+      "indicators": "Indicators"
+    },
+    "navLabel": "Report sections",
+    "allDone": "All your reports are in. Well done.",
+    "toWriteCount": "{count, plural, =0 {No reports to write} one {1 report to write} other {# reports to write}}"
   }
 }

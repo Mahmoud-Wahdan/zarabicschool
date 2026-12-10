@@ -32,12 +32,12 @@ export default function TrialWorkflowCard({
       ? request.status
       : trialSession?.status === "CANCELLED" ? "CANCELLED" : "AVAILABLE"
     : entitlement?.status ?? "UNAVAILABLE";
-  const dateFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const dateFormat = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
   });
-  const formatDate = (value: string, zone = timeZone) => localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const formatDate = (value: string, zone = timeZone) => localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: zone,

@@ -40,6 +40,8 @@ export default function ComplaintForm({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
+  // Our own messages instead of the browser's English bubbles (teacher audit T-116).
+  const [errors, setErrors] = useState<Partial<Record<"sessionId" | "concernedUserId" | "category" | "title" | "body", string>>>({});
 
   async function loadParties(id: string) {
     setSessionId(id);
@@ -93,15 +95,28 @@ export default function ComplaintForm({
   return (
     <form
       className="z-card mt-4 flex flex-col gap-3 rounded-xl p-5"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
+        const problems: typeof errors = {};
+        if (!sessionId) problems.sessionId = t("requiredChoice");
+        if (!concernedUserId) problems.concernedUserId = t("requiredChoice");
+        if (!category) problems.category = t("requiredChoice");
+        if (title.trim().length < 2) problems.title = t("requiredText");
+        if (body.trim().length < 2) problems.body = t("requiredText");
+        setErrors(problems);
+        const first = (["sessionId", "concernedUserId", "category", "title", "body"] as const).find((key) => problems[key]);
+        if (first) {
+          document.getElementById(`complaint-${first}`)?.focus();
+          return;
+        }
         void submit();
       }}
     >
       <p className="text-body-sm text-on-surface-variant">{t("privacyHint")}</p>
       <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
         {t("sessionLabel")}
-        <select required value={sessionId} onChange={(event) => void loadParties(event.target.value)} className="z-input">
+        <select required id="complaint-sessionId" aria-invalid={errors.sessionId ? true : undefined} aria-describedby={errors.sessionId ? "complaint-sessionId-error" : undefined} value={sessionId} onChange={(event) => void loadParties(event.target.value)} className="z-input">
           <option value="">{t("choose")}</option>
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
@@ -109,10 +124,11 @@ export default function ComplaintForm({
             </option>
           ))}
         </select>
+        {errors.sessionId ? <span id="complaint-sessionId-error" className="text-body-sm font-semibold text-error">{errors.sessionId}</span> : null}
       </label>
       <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
         {t("concernedLabel")}
-        <select required value={concernedUserId} onChange={(event) => setConcernedUserId(event.target.value)} className="z-input" disabled={!parties.length && !otherParticipant}>
+        <select required id="complaint-concernedUserId" aria-invalid={errors.concernedUserId ? true : undefined} aria-describedby={errors.concernedUserId ? "complaint-concernedUserId-error" : undefined} value={concernedUserId} onChange={(event) => setConcernedUserId(event.target.value)} className="z-input" disabled={!parties.length && !otherParticipant}>
           <option value="">{t("choose")}</option>
           {parties.map((party) => (
             <option key={party.userId} value={party.userId}>
@@ -124,10 +140,11 @@ export default function ComplaintForm({
         {concernedUserId === OTHER_PARTICIPANT ? (
           <span className="text-label-sm font-normal text-on-surface-variant">{t("otherParticipantHint")}</span>
         ) : null}
+        {errors.concernedUserId ? <span id="complaint-concernedUserId-error" className="text-body-sm font-semibold text-error">{errors.concernedUserId}</span> : null}
       </label>
       <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
         {t("categoryLabel")}
-        <select required value={category} onChange={(event) => setCategory(event.target.value)} className="z-input">
+        <select required id="complaint-category" aria-invalid={errors.category ? true : undefined} aria-describedby={errors.category ? "complaint-category-error" : undefined} value={category} onChange={(event) => setCategory(event.target.value)} className="z-input">
           <option value="">{t("choose")}</option>
           {CATEGORIES.map((value) => (
             <option key={value} value={value}>
@@ -135,16 +152,19 @@ export default function ComplaintForm({
             </option>
           ))}
         </select>
+        {errors.category ? <span id="complaint-category-error" className="text-body-sm font-semibold text-error">{errors.category}</span> : null}
       </label>
       <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
         {t("titleLabel")}
-        <input required minLength={2} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} className="z-input" />
+        <input required id="complaint-title" aria-invalid={errors.title ? true : undefined} aria-describedby={errors.title ? "complaint-title-error" : undefined} minLength={2} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} className="z-input" />
+        {errors.title ? <span id="complaint-title-error" className="text-body-sm font-semibold text-error">{errors.title}</span> : null}
       </label>
       <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
         {t("bodyLabel")}
-        <textarea required minLength={2} maxLength={4000} rows={6} value={body} onChange={(event) => setBody(event.target.value)} className="z-input" />
+        <textarea required id="complaint-body" aria-invalid={errors.body ? true : undefined} aria-describedby={errors.body ? "complaint-body-error" : undefined} minLength={2} maxLength={4000} rows={6} value={body} onChange={(event) => setBody(event.target.value)} className="z-input" />
+        {errors.body ? <span id="complaint-body-error" className="text-body-sm font-semibold text-error">{errors.body}</span> : null}
       </label>
-      <button type="submit" disabled={busy} className="btn btn-primary self-start px-4 py-2 text-sm disabled:opacity-50">
+      <button type="submit" disabled={busy} className="btn btn-primary min-h-11 self-start px-5 disabled:opacity-50">
         {t("submit")}
       </button>
       {message ? <p role="alert" className="text-body-sm text-on-error-container">{message}</p> : null}

@@ -1,6 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
 
-import ActivitySummary from "../../_components/dashboard/activity-summary";
 import DashboardShell from "../../_components/dashboard-shell";
 import PageHeader from "../../_components/ui/page-header";
 import EmptyState from "../../_components/ui/empty-state";
@@ -13,36 +12,35 @@ import { getJoinWindowMinutes } from "../../../lib/sessions/join-window";
 import { currentMonthKey, formatMonthLabel, monthlySubmissionOpen, previousMonthKey } from "../../../lib/reports/month-key";
 import { eligibleMonthlyStudents } from "../../../lib/reports/monthly";
 import { getTeacherNextSession, getTeacherReportsToWrite, getTeacherSessionsMissingZoom } from "../../../lib/dashboard/teacher-overview";
-import { calendarPeriod, getCalendarRangeSessions } from "../../../lib/dashboard/calendar-range";
 import { countdownParts } from "../../../lib/dashboard/countdown";
 import { getTeacherEarningsSummary } from "../../../lib/payroll/teacher-summary";
-import { zonedDayRangeUtc, zonedYmd } from "../../../lib/schedules/recurrence";
+import { getTeacherRosterReportStatuses } from "../../../lib/reports/roster-status";
+import { getTeacherScheduleSessions, localDayRange, localYmd, nextYmd } from "../../../lib/sessions/teacher-schedule";
 import TeacherEarnings from "../../_components/dashboard/teacher-earnings";
-import { parseMonthParam, parseView } from "../../../lib/calendar/month";
-import SessionsCalendar from "../../_components/calendar/sessions-calendar";
+import TeacherToday from "../../_components/dashboard/teacher-today";
+import TeacherWeekStrip from "../../_components/dashboard/teacher-week-strip";
 import { Link } from "../../../i18n/navigation";
 
 import AnnouncementsWidget from "../../_components/announcements/announcements-widget";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
+import { zoneLabel } from "../../../lib/schedules/zone-label";
 export async function generateMetadata() {
   const t = await getTranslations("dashboard");
   return { title: `${t("teacher.title")} | Zarabicschool` };
 }
 
-export default async function TeacherDashboard({ searchParams }: { searchParams: Promise<{ view?: string; week?: string; month?: string; activity?: string }> }) {
+/**
+ * Teacher home (teacher audit 2026-12-09, owner 2026-12-10): what is next comes first — the next
+ * class with its join button, today's classes with one action each, the reports she owes, then
+ * one "due to you" line, the week at a glance and the latest announcement. Academy analytics and
+ * the full calendar live on Indicators and My Schedule (Week) instead.
+ */
+export default async function TeacherDashboard() {
   const user = await requireRole("TEACHER");
-  const [t, tSessions, tTrial] = await Promise.all([
-    getTranslations("dashboard"),
-    getTranslations("sessions"),
-    getTranslations("trial"),
-  ]);
+  const [t, tTrial] = await Promise.all([getTranslations("dashboard"), getTranslations("trial")]);
   const now = new Date();
 
   const zone = user.timezone || "Africa/Cairo";
-  const params = await searchParams;
-  const view = parseView(params.view);
-  const month = parseMonthParam(params.month, now, zone);
-  const period = calendarPeriod(view, { week: params.week, month }, now, zone);
   const [joinWindowMinutes, teacher, currentLocale] = await Promise.all([
     getJoinWindowMinutes(user.academyId),
     prisma.teacher.findUnique({ where: { userId: user.id }, select: { id: true } }),
@@ -52,14 +50,18 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
   // the PREVIOUS month in the teacher's calendar — the same month and eligibility rule
   // as the WhatsApp reminders and the Admin flag. Shown while submission is open (the
   // first 7 days of the month, owner 2026-12-06) and until submitted.
-  const lastMonthKey = previousMonthKey(currentMonthKey(user.timezone || "Africa/Cairo", now));
-  const monthlyOpen = monthlySubmissionOpen(lastMonthKey, user.timezone || "Africa/Cairo", now);
-  const [earnings, today, missingZoom, nextSession, week, reportsToWrite, monthly] = await Promise.all([
+  const lastMonthKey = previousMonthKey(currentMonthKey(zone, now));
+  const monthlyOpen = monthlySubmissionOpen(lastMonthKey, zone, now);
+  const today = localYmd(now, zone);
+  const todayRange = localDayRange(today, zone);
+  let lastDay = today;
+  for (let i = 0; i < 6; i++) lastDay = nextYmd(lastDay);
+  const weekEnd = localDayRange(lastDay, zone).end;
+  const [earnings, week, missingZoom, nextSession, reportsToWrite, monthly] = await Promise.all([
     teacher ? getTeacherEarningsSummary(user.academyId, teacher.id, now, zone) : null,
-    teacher ? getCalendarRangeSessions({ teacherId: teacher.id }, zonedDayRangeUtc(zonedYmd(now, zone), zone)) : [],
+    getTeacherScheduleSessions(user, { start: todayRange.start, end: weekEnd }, null),
     teacher ? getTeacherSessionsMissingZoom(teacher.id, now) : [],
     teacher ? getTeacherNextSession(teacher.id, now) : null,
-    teacher ? getCalendarRangeSessions({ teacherId: teacher.id }, period.range) : [],
     teacher ? getTeacherReportsToWrite(teacher.id, now) : [],
     teacher && monthlyOpen
       ? Promise.all([
@@ -68,88 +70,69 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
         ])
       : null,
   ]);
+  const todaySessions = week.filter((session) => session.scheduledStart >= todayRange.start && session.scheduledStart < todayRange.end);
+  const reportStatuses = await getTeacherRosterReportStatuses(user.id, user.academyId, todaySessions.map((session) => session.id));
   let monthlyMissing = 0;
   if (monthly) {
     const [eligible, submitted] = monthly;
     const submittedIds = new Set(submitted.map((row) => row.studentId));
     monthlyMissing = eligible.filter((student) => !submittedIds.has(student.studentId)).length;
   }
-  const dateLocale = currentLocale === "ar" ? "ar-EG" : "en-GB";
-  const timeFormat = localeDateTimeFormat(dateLocale, { timeZone: zone, hour: "numeric", minute: "2-digit" });
-  const dayFormat = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: "long", day: "numeric", month: "long" });
-  const shortDay = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+  const timeFormat = localeDateTimeFormat(currentLocale, { timeZone: zone, hour: "numeric", minute: "2-digit" });
+  const dayFormat = localeDateTimeFormat(currentLocale, { timeZone: zone, weekday: "long", day: "numeric", month: "long" });
+  const shortDay = localeDateTimeFormat(currentLocale, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format(now));
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (currentLocale === "ar" ? subject.nameAr : subject.nameEn);
   const separator = currentLocale === "ar" ? "، " : ", ";
   const nextState = nextSession ? joinWindowState(nextSession.scheduledStart, nextSession.scheduledEnd, now, joinWindowMinutes) : null;
   const countdown = nextSession ? countdownParts(nextSession.scheduledStart, now) : null;
+  const firstName = user.displayName.split(" ")[0] || user.displayName;
 
   return (
     <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
-      <PageHeader title={t("teacher.title")} subtitle={t("teacher.welcome", { name: user.displayName })} />
+      <PageHeader
+        title={t(hour < 12 ? "teacher.home.greetingMorning" : "teacher.home.greetingEvening", { name: firstName })}
+        subtitle={`${dayFormat.format(now)} · ${zoneLabel(zone, currentLocale, now)}`}
+      />
 
-      {earnings ? (
-        <TeacherEarnings currencies={earnings.currencies} status={earnings.status} pendingWithoutRate={earnings.pendingWithoutRate} locale={currentLocale} />
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <section className="z-card flex flex-col rounded-xl p-4 sm:p-6 lg:col-span-3" aria-labelledby="teacher-next">
-          <h2 id="teacher-next" className="text-title-md font-semibold text-on-surface-variant">{t("teacher.nextTitle")}</h2>
-          {nextSession && nextState ? (
-            <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p className="text-headline-md font-bold text-primary">{subjectName(nextSession.subject)}</p>
-                <p className="mt-1 text-body-md text-on-surface tabular-nums">
-                  {dayFormat.format(nextSession.scheduledStart)} · {timeFormat.format(nextSession.scheduledStart)} – {timeFormat.format(nextSession.scheduledEnd)}
-                </p>
-                <p className="mt-1 text-body-sm text-on-surface-variant">
-                  {tSessions(`types.${nextSession.sessionType}`)} · {nextSession.students.map((row) => row.student.user.displayName).join(separator) || "—"}
-                </p>
-                {nextSession.students.some((row) => row.trialSession) ? (
-                  <span className="badge badge--pending mt-2">{tTrial("teacherSession")}</span>
-                ) : null}
-              </div>
-              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                {countdown && countdown.state !== "later" ? (
-                  <span className={`badge ${countdown.state === "started" ? "badge--live" : "badge--info"} tabular-nums`}>
-                    {countdown.state === "started" ? t("teacher.inProgress") : t("teacher.startsIn", { hours: countdown.hours, minutes: countdown.minutes })}
-                  </span>
-                ) : null}
-                <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={nextSession.id} state={nextState} label={t("teacher.joinSession")} />
-              </div>
+      <section className="z-card rounded-xl border-secondary/40 p-4 sm:p-6" aria-labelledby="teacher-next">
+        <h2 id="teacher-next" className="text-title-md font-semibold text-on-surface-variant">{t("teacher.nextTitle")}</h2>
+        {nextSession && nextState ? (
+          <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-headline-md font-bold text-primary tabular-nums">
+                {timeFormat.format(nextSession.scheduledStart)} – {timeFormat.format(nextSession.scheduledEnd)}
+              </p>
+              <p className="mt-1 text-body-md text-on-surface">
+                {subjectName(nextSession.subject)} · {nextSession.students.map((row) => row.student.user.displayName).join(separator) || "—"}
+              </p>
+              <p className="mt-1 text-body-sm text-on-surface-variant">{dayFormat.format(nextSession.scheduledStart)}</p>
+              {nextSession.students.some((row) => row.trialSession) ? (
+                <span className="badge badge--honor mt-2">{tTrial("teacherSession")}</span>
+              ) : null}
             </div>
-          ) : (
-            <EmptyState icon="event_available" title={t("teacher.noNext")} />
-          )}
-
-          <div className="mt-5 border-t border-outline-variant pt-4">
-            <h3 className="text-label-md font-semibold text-on-surface-variant">{t("teacher.todayTitle")}</h3>
-            {today.length ? (
-              <ul className="mt-1 flex flex-col">
-                {today.map((session) => (
-                  <li key={session.id} className="flex items-center justify-between gap-3 py-2">
-                    <span className="min-w-0">
-                      <span className="block truncate text-body-md text-on-surface">
-                        {subjectName(session.subject)} · {session.students.map((row) => row.student.user.displayName).join(separator) || "—"}
-                      </span>
-                      <span className="block text-label-sm text-on-surface-variant tabular-nums">
-                        {timeFormat.format(session.scheduledStart)} – {timeFormat.format(session.scheduledEnd)}
-                      </span>
-                    </span>
-                    <span className={`badge shrink-0 ${session.status === "COMPLETED" ? "badge--success" : session.status === "SCHEDULED" ? "badge--neutral" : "badge--danger"}`}>
-                      {tSessions(`statuses.${session.status}`)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-body-sm text-on-surface-variant">{t("teacher.todayEmpty")}</p>
-            )}
+            <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+              {countdown && countdown.state !== "later" ? (
+                <span className={`badge ${countdown.state === "started" ? "badge--live" : "badge--info"} self-start tabular-nums sm:self-end`}>
+                  {countdown.state === "started" ? t("teacher.inProgress") : t("teacher.startsIn", { hours: countdown.hours, minutes: countdown.minutes })}
+                </span>
+              ) : null}
+              <SessionJoinLink windowMinutes={joinWindowMinutes} sessionId={nextSession.id} state={nextState} label={t("teacher.home.join")} />
+            </div>
           </div>
-        </section>
+        ) : (
+          <EmptyState icon="event_available" title={t("teacher.noNext")} />
+        )}
+      </section>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-3">
+          <TeacherToday sessions={todaySessions} reportStatuses={reportStatuses} now={now} timeZone={zone} locale={currentLocale} joinWindowMinutes={joinWindowMinutes} t={t} />
+        </div>
 
         <section className="z-card flex flex-col rounded-xl p-4 sm:p-6 lg:col-span-2" aria-labelledby="teacher-reports">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 id="teacher-reports" className="text-title-md font-semibold text-on-surface-variant">{t("teacher.reportsTitle")}</h2>
+            <h2 id="teacher-reports" className="text-title-md font-semibold text-primary">{t("teacher.reportsTitle")}</h2>
             <span className={`badge ${reportsToWrite.length ? "badge--pending" : "badge--neutral"} tabular-nums`}>{reportsToWrite.length}</span>
           </div>
           {reportsToWrite.length ? (
@@ -158,14 +141,17 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
                 <li key={`${item.sessionId}:${item.studentId}`}>
                   <Link
                     href={`/teacher/sessions/${item.sessionId}/report?studentId=${item.studentId}`}
-                    className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-container-low"
+                    className="flex min-h-12 items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-container-low"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-body-md text-on-surface">{item.studentName} · {subjectName(item.subject)}</span>
                       <span className="block text-label-sm text-on-surface-variant tabular-nums">{shortDay.format(item.scheduledStart)} · {timeFormat.format(item.scheduledStart)}</span>
                     </span>
-                    <span className={`badge ${item.state === "rejected" ? "badge--danger" : item.state === "reopened" ? "badge--info" : "badge--pending"} shrink-0`}>
-                      {item.state === "rejected" ? t("teacher.reportRejected") : item.state === "reopened" ? t("teacher.reportReopened") : t("teacher.reportMissing")}
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span className={`badge ${item.state === "rejected" ? "badge--danger" : item.state === "reopened" ? "badge--info" : "badge--pending"}`}>
+                        {item.state === "rejected" ? t("teacher.reportRejected") : item.state === "reopened" ? t("teacher.reportReopened") : t("teacher.reportMissing")}
+                      </span>
+                      <Icon name={currentLocale === "ar" ? "chevron_left" : "chevron_right"} size={18} className="text-on-surface-variant" />
                     </span>
                   </Link>
                 </li>
@@ -175,12 +161,12 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
             <EmptyState icon="task_alt" title={t("teacher.reportsDone")} />
           )}
           {reportsToWrite.length > 6 ? (
-            <Link href="/teacher/sessions" className="mt-2 text-label-md text-secondary underline-offset-2 hover:underline">{t("teacher.reportsMore", { count: reportsToWrite.length - 6 })}</Link>
+            <Link href="/teacher/sessions" className="mt-2 inline-flex min-h-11 items-center text-label-md text-secondary underline-offset-2 hover:underline">{t("teacher.reportsMore", { count: reportsToWrite.length - 6 })}</Link>
           ) : null}
           {monthlyMissing > 0 ? (
             <Link
               href={`/teacher/monthly-reports?month=${lastMonthKey}`}
-              className="mt-auto flex items-center gap-2 rounded-lg bg-error-container/60 px-3 py-2 text-body-sm font-semibold text-on-error-container"
+              className="mt-auto flex min-h-11 items-center gap-2 rounded-lg bg-error-container/60 px-3 py-2 text-body-sm font-semibold text-on-error-container"
             >
               <Icon name="flag" size={18} />
               {t("teacher.monthlyMissing", { count: monthlyMissing, month: formatMonthLabel(lastMonthKey, currentLocale === "en" ? "en" : "ar") })}
@@ -208,27 +194,16 @@ export default async function TeacherDashboard({ searchParams }: { searchParams:
         </section>
       ) : null}
 
-      <AnnouncementsWidget academyId={user.academyId} timeZone={zone} />
-      <ActivitySummary user={user} now={now} query={params} />
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          {earnings ? <TeacherEarnings currencies={earnings.currencies} status={earnings.status} locale={currentLocale} t={t} /> : null}
+        </div>
+        <div className="lg:col-span-3">
+          <TeacherWeekStrip starts={week.map((session) => session.scheduledStart)} today={today} timeZone={zone} locale={currentLocale} t={t} />
+        </div>
+      </div>
 
-      <SessionsCalendar
-        title={t("teacher.weekTitle")}
-        subtitle={t("teacher.calendarSubtitle")}
-        view={view}
-        weekStart={period.weekStart}
-        month={month}
-        monthDays={period.grid?.days ?? null}
-        sessions={week}
-        now={now}
-        timeZone={zone}
-        locale={currentLocale}
-        basePath="/teacher"
-        sessionHref={(session) => (session.scheduledEnd.getTime() <= now.getTime() ? `/teacher/sessions/${session.id}/report` : null)}
-        show="students"
-        scheduleHref="/teacher/sessions"
-        scheduleLabel={t("teacher.actions.schedule")}
-        exportName="my-sessions"
-      />
+      <AnnouncementsWidget academyId={user.academyId} timeZone={zone} />
     </DashboardShell>
   );
 }

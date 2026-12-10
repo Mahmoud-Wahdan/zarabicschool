@@ -25,7 +25,7 @@ export async function generateMetadata() {
 export default async function AdminPayrollPage() {
   const user = await requireRole("ADMIN");
   const [t, locale] = await Promise.all([getTranslations("payroll"), getLocale()]);
-  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "short", timeStyle: "short" });
+  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone || "Africa/Cairo", dateStyle: "short", timeStyle: "short" });
   const inquiries: InquiryView[] = (await listEarningsInquiries({ academyId: user.academyId })).map((row) => ({
     id: row.id,
     status: row.status as InquiryView["status"],
@@ -254,7 +254,7 @@ export default async function AdminPayrollPage() {
                 {ledger.map((entry) => (
                   <tr key={entry.id} className="border-b border-outline-variant last:border-0">
                     <td className="px-3 py-3 text-on-surface-variant">
-                      {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
+                      {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
                     </td>
                     <td className="px-3 py-3">{teacherNames.get(entry.teacherId)}</td>
                     <td className="px-3 py-3">{t(`entryType.${entry.entryType}`)}</td>

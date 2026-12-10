@@ -52,7 +52,7 @@ export default function TimeZoneForm({ current, source }: { current: string; sou
     }
   }, [mounted, current]);
   const clock = mounted
-    ? localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: zone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(tick * 30_000)
+    ? localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: zone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(tick * 30_000)
     : "";
 
   const groups = useMemo(() => groupZones(zones), [zones]);

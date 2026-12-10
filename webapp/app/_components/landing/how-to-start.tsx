@@ -5,7 +5,7 @@ import Icon from "../ui/icon";
 export default async function HowToStart() {
   const locale = await getLocale();
   const t = await getTranslations("landing.steps");
-  const numeral = new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-GB");
+  const numeral = new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB");
 
   const steps = [
     {

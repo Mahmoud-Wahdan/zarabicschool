@@ -20,7 +20,7 @@ export default function ClickTimeline({
   locale: string;
 }) {
   const t = useTranslations("clickTimeline");
-  const format = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+  const format = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
   const relative = (minutes: number) =>
     minutes === 0 ? t("atStart") : minutes > 0 ? t("afterStart", { minutes }) : t("beforeStart", { minutes: -minutes });
   return (

@@ -144,7 +144,7 @@ export default function ReportsQueuePanel({
   }
 
   const dateTime = (iso: string, withTime = true) =>
-    localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone,
+    localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone,
       weekday: withTime ? undefined : "short",
       day: "numeric",
       month: "short",

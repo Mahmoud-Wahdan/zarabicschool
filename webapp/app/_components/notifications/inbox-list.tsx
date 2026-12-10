@@ -41,7 +41,7 @@ export default function InboxList({ items: initial, timeZone }: { items: InboxLi
   const [busy, setBusy] = useState(false);
   // A5: the bell reads the same shared count; marking read updates it locally (no request).
   const badge = useBadgeActions();
-  const format = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const format = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
   const title = (kind: string) => (t.has(`kind.${kind}`) ? t(`kind.${kind}`) : t("kind.OTHER"));
   const unread = items.filter((item) => !item.read);
   const read = items.filter((item) => item.read);

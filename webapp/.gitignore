@@ -45,6 +45,14 @@
 # Teacher My Schedule (2026-12-09)
 !/tests/teacher-schedule.test.ts
 !/tests/teacher-schedule-pages.test.tsx
+!/tests/format-money.test.ts
+!/tests/teacher-session-state.test.ts
+!/tests/teacher-home-page.test.tsx
+!/tests/zone-label.test.ts
+!/tests/teacher-navigation.test.tsx
+!/tests/report-form-ux.test.tsx
+!/tests/rate-limit-page.test.ts
+!/tests/complaint-form-validation.test.tsx
 !/tests/teacher-earnings-summary.test.ts
 !/tests/teacher-dashboard-data.test.ts
 !/tests/teacher-payroll-page.test.tsx

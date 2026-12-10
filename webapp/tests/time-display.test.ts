@@ -34,11 +34,10 @@ describe("formatDateTime", () => {
     expect(formatDateTime(afternoon, "Africa/Cairo", "en", { hour: "2-digit", minute: "2-digit", hour12: false })).toBe("03:30 PM");
   });
 
-  test("date-only formats are unchanged", () => {
+  test("date-only formats keep their style; Arabic uses Latin digits too (owner, 2026-12-10)", () => {
     expect(formatDateTime(afternoon, "Africa/Cairo", "en", { day: "numeric", month: "long" })).toBe("6 December");
-    expect(formatDateTime(afternoon, "Africa/Cairo", "ar", { day: "numeric", month: "long" })).toBe(
-      new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "long" }).format(afternoon),
-    );
+    expect(formatDateTime(afternoon, "Africa/Cairo", "ar", { day: "numeric", month: "long" })).toBe("6 ديسمبر");
+    expect(formatDateTime(afternoon, "Africa/Cairo", "ar", { year: "numeric", month: "long" })).toBe("ديسمبر 2026");
   });
 });
 

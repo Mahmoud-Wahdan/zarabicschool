@@ -27,8 +27,8 @@ export default function RefundRequestsAdmin({ requests, timeZone }: { requests: 
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const date = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
-  const money = (minor: string, currency: string) => new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(minor) / 100);
+  const date = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const money = (minor: string, currency: string) => new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(minor) / 100);
 
   async function reject(id: string) {
     setBusy(true);

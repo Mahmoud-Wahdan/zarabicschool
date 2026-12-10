@@ -233,9 +233,17 @@
       "indicators": "مؤشراتي",
       "scheduleBoard": "لوحة جداول المعلمين",
       "analytics": "التحليلات",
-      "academySettings": "إعدادات الأكاديمية"
+      "academySettings": "إعدادات الأكاديمية",
+      "teacherHome": "الرئيسية",
+      "mySchedule": "جدولي",
+      "teacherReports": "التقارير",
+      "myEarnings": "مستحقاتي",
+      "contactAcademy": "التواصل مع الإدارة"
     },
-    "account": "الحساب"
+    "account": "الحساب",
+    "moreGroup": "المزيد",
+    "moreMenu": "المزيد",
+    "tabBar": "التنقل السريع"
   },
   "whatsappAdmin": {
     "failuresTitle": "رسائل فشل إرسالها (آخر {days} أيام)",
@@ -455,9 +463,12 @@
   },
   "attendance": {
     "teacher": {
-      "title": "سجل الحضور",
-      "subtitle": "الحصص السابقة مع الحضور المثبّت من التقارير المعتمدة — التقرير الناقص لا يغيّر حالة الحصة.",
-      "empty": "لا توجد حصص سابقة بعد."
+      "title": "السجل",
+      "subtitle": "حصصك السابقة، مع حضور كل طالب وحالة تقريره.",
+      "empty": "لا توجد حصص سابقة بعد.",
+      "cancelledNoReport": "ملغاة — لا يلزم تقرير",
+      "writeReport": "كتابة التقرير",
+      "missedNoReport": "فائتة"
     },
     "student": {
       "title": "سجل حصصي",
@@ -473,23 +484,23 @@
     },
     "noStudents": "لا يوجد طلاب محجوزون.",
     "sessionStatuses": {
-      "SCHEDULED": "انتهت (بانتظار الاكتمال)",
-      "COMPLETED": "مكتملة",
-      "MISSED": "لم تقم",
+      "SCHEDULED": "انتهت · بانتظار التقرير",
+      "COMPLETED": "تمت",
+      "MISSED": "فائتة",
       "CANCELLED": "ملغاة"
     },
     "attendanceStatuses": {
-      "PENDING": "الحضور قيد التحديد",
+      "PENDING": "الحضور غير مسجّل بعد",
       "ATTENDED": "حضر",
       "STUDENT_ABSENT": "غائب"
     },
     "reportStatuses": {
-      "MISSING": "التقرير ناقص",
-      "SUBMITTED": "التقرير بانتظار المراجعة",
-      "REJECTED": "التقرير مُعاد للتصحيح",
-      "APPROVED": "التقرير معتمد",
+      "MISSING": "لم يُكتب التقرير بعد",
+      "SUBMITTED": "قيد المراجعة",
+      "REJECTED": "مطلوب تعديله",
+      "APPROVED": "معتمد",
       "ARCHIVED": "التقرير مؤرشف",
-      "REOPENED": "أُعيد فتح التقرير للتصحيح"
+      "REOPENED": "مطلوب تصحيحه"
     }
   },
   "guardianReports": {
@@ -1494,11 +1505,11 @@
         "schedule": "عرض الجدول الكامل"
       },
       "nextTitle": "حصتك القادمة",
-      "joinSession": "ادخلي الحصة",
+      "joinSession": "دخول الحصة",
       "noNext": "لا توجد حصة قادمة محجوزة.",
-      "reportsTitle": "تقارير مطلوبة",
-      "reportMissing": "لم يُكتب",
-      "reportRejected": "يحتاج تعديل",
+      "reportsTitle": "تقارير عليك كتابتها",
+      "reportMissing": "تقرير مطلوب",
+      "reportRejected": "مطلوب تعديله",
       "reportsDone": "كل تقاريرك مُرسَلة.",
       "reportsMore": "و{count} أخرى في صفحة حصصك",
       "weekTitle": "تقويمك",
@@ -1535,8 +1546,30 @@
       "todayTitle": "اليوم",
       "todayEmpty": "لا توجد حصص اليوم.",
       "zoomTitle": "حصص بدون رابط Zoom",
-      "zoomHint": "تضيف الأكاديمية الرابط. إذا كانت الحصة قريبة، تواصل مع المشرف.",
-      "reportReopened": "أُعيد فتحه للتصحيح"
+      "zoomHint": "تضيف الأكاديمية الرابط. إذا كانت الحصة قريبة، يُرجى التواصل مع المشرف.",
+      "reportReopened": "مطلوب تصحيحه",
+      "home": {
+        "greetingMorning": "صباح الخير يا {name}",
+        "greetingEvening": "مساء الخير يا {name}",
+        "todayCount": "{count, plural, =0 {لا حصص} one {حصة واحدة} two {حصتان} few {# حصص} many {# حصة} other {# حصة}}",
+        "state": {
+          "upcoming": "قادمة",
+          "joinable": "الدخول متاح",
+          "live": "الآن",
+          "needsReport": "بانتظار تقريرك",
+          "submitted": "قيد المراجعة",
+          "done": "تمت",
+          "missed": "فائتة",
+          "cancelled": "ملغاة"
+        },
+        "join": "دخول الحصة",
+        "writeReport": "كتابة التقرير",
+        "dueTitle": "المستحق لك الآن",
+        "dueLink": "تفاصيل المستحقات",
+        "weekTitle": "هذا الأسبوع",
+        "weekAll": "عرض الأسبوع",
+        "weekDayLabel": "{day}: {count, plural, =0 {لا حصص} one {حصة واحدة} two {حصتان} few {# حصص} many {# حصة} other {# حصة}}"
+      }
     },
     "family": {
       "latestHomework": "آخر واجب",
@@ -1754,7 +1787,7 @@
     "title": "تقرير الحصة",
     "notFinished": "يفتح التقرير بعد انتهاء الحصة ({time}).",
     "notReportable": "لا يمكن تسجيل تقرير لحصة ملغاة أو لم تقم.",
-    "pickerTitle": "اختر الطالب لتسجيل تقريره",
+    "pickerTitle": "اختيار الطالب لكتابة تقريره",
     "reported": "تم التسجيل",
     "missing": "ناقص",
     "attendance": "حضور الطالب",
@@ -1770,7 +1803,7 @@
     "operationalEvents": "مشاكل الحصة",
     "operationalEventsHint": "حدد أي مشاكل حصلت أثناء الحصة. تُستخدم للمراجعة فقط ولا تؤثر على تسجيل الحضور.",
     "languageLabel": "لغة التقرير",
-    "languageHint": "اكتب التقرير بلغة الطالب. تتبع تسميات النموذج اللغة المختارة.",
+    "languageHint": "يُكتب التقرير بلغة الطالب، وتتبعها تسميات النموذج.",
     "validationRequired": "هذا الحقل مطلوب.",
     "validationTooShort": "النص قصير جدًا.",
     "submit": "إرسال التقرير",
@@ -1785,7 +1818,7 @@
     "attachments": {
       "title": "المرفقات",
       "empty": "لا توجد مرفقات.",
-      "uploadHint": "صور (JPEG/PNG/WebP) أو PDF أو صوت (MP3/M4A/OGG/WAV) — بحد أقصى 10 ميجابايت للملف.",
+      "uploadHint": "صور أو PDF أو تسجيل صوتي، حتى 10 ميجابايت للملف.",
       "uploading": "جارٍ الرفع…",
       "open": "فتح",
       "errorGeneric": "تعذر إتمام العملية. حاول مرة أخرى."
@@ -1794,7 +1827,7 @@
     "pendingFiles": "{count, plural, one {ملف واحد سيُرفع بعد الإرسال} two {ملفان سيُرفعان بعد الإرسال} few {# ملفات ستُرفع بعد الإرسال} many {# ملفًا سيُرفع بعد الإرسال} other {# ملف سيُرفع بعد الإرسال}}",
     "attachmentsAfterSubmitFailed": "تم إرسال التقرير، لكن تعذر رفع المرفقات:",
     "roster": {
-      "write": "اكتب التقرير",
+      "write": "كتابة التقرير",
       "waitingReview": "بانتظار المراجعة",
       "approved": "معتمد",
       "editRejected": "تعديل التقرير",
@@ -1812,23 +1845,31 @@
       "VALIDATION_ERROR": "تعذر قبول الطلب: بيانات غير صالحة. حدّث الصفحة وحاول مرة أخرى.",
       "ATTACHMENT_TOO_LARGE": "حجم كل ملف يجب ألا يتجاوز 10 ميجابايت.",
       "INVALID_ATTACHMENT_TYPE": "المسموح فقط: صور (JPEG/PNG/WebP) وملفات PDF وصوت (MP3/M4A/OGG/WAV).",
-      "STORAGE_NOT_CONFIGURED": "تخزين المرفقات غير مُعدّ بعد — تواصل مع الإدارة.",
-      "ATTACHMENTS_MIGRATION_PENDING": "المرفقات غير مفعّلة بعد — تواصل مع الإدارة.",
+      "STORAGE_NOT_CONFIGURED": "تخزين المرفقات غير مُعدّ بعد. يُرجى التواصل مع الإدارة.",
+      "ATTACHMENTS_MIGRATION_PENDING": "المرفقات غير مفعّلة بعد. يُرجى التواصل مع الإدارة.",
       "STORAGE_ERROR": "تعذر الوصول إلى الملف. حاول مرة أخرى.",
-      "STORAGE_MIGRATION_PENDING": "تخزين المرفقات غير مفعّل بعد — تواصل مع الإدارة.",
+      "STORAGE_MIGRATION_PENDING": "تخزين المرفقات غير مفعّل بعد. يُرجى التواصل مع الإدارة.",
       "UPLOAD_FAILED": "تعذر رفع الملف. حاول مرة أخرى.",
       "fields": {
-        "classRemark": "تقدير الحصة غير صالح — اختر قيمة من القائمة.",
+        "classRemark": "تقدير الحصة غير صالح. يُرجى اختيار قيمة من القائمة.",
         "summary": "ملخص الحصة مطلوب (حرفان على الأقل).",
         "homework": "الواجب مطلوب.",
         "notes": "الملاحظات أطول من المسموح (5000 حرف).",
-        "operationalEvents": "تعذّر حفظ مشاكل الحصة. راجع الاختيارات وطول التفاصيل.",
+        "operationalEvents": "تعذّر حفظ مشاكل الحصة. يُرجى مراجعة الاختيارات وطول التفاصيل.",
         "language": "لغة التقرير غير صالحة."
       },
-      "REOPEN_EXPIRED": "انتهت مهلة تصحيح هذا التقرير المعاد فتحه. تواصل مع الأكاديمية."
+      "REOPEN_EXPIRED": "انتهت مهلة تصحيح هذا التقرير. يُرجى التواصل مع الأكاديمية."
     },
     "reopenedBanner": "أعادت الأكاديمية فتح هذا التقرير المعتمد للتصحيح. عدّله وأرسله مرة أخرى.",
-    "reopenedUntil": "يمكنك تصحيحه حتى {date}."
+    "reopenedUntil": "يمكنك تصحيحه حتى {date}.",
+    "chooseFiles": "إرفاق ملفات",
+    "noFilesChosen": "لم تُختر ملفات",
+    "issuesToggle": "حدثت مشكلة أثناء الحصة؟",
+    "nextReport": "التقرير التالي: {name}",
+    "backToToday": "العودة إلى الرئيسية",
+    "back": "رجوع",
+    "attendanceRequired": "يُرجى اختيار: حضر الطالب أو غاب.",
+    "lockedAttendance": "الحضور مُثبّت من أول إرسال"
   },
   "studentReport": {
     "title": "تقرير الحصة",
@@ -1842,14 +1883,14 @@
   },
   "teacherMonthly": {
     "windowHint": "تُرسل التقارير الشهرية الجديدة من اليوم الأول إلى اليوم السابع من الشهر التالي.",
-    "windowClosed": "انتهت فترة إرسال تقارير هذا الشهر. لم يُرسل {count} من التقارير — تواصل مع الأكاديمية إذا كان أحدها ما زال مطلوبًا.",
+    "windowClosed": "انتهت فترة الإرسال لهذا الشهر، ولم يُرسل {count} من التقارير. يُرجى التواصل مع الإدارة إذا كان أحدها ما زال مطلوبًا.",
     "title": "التقارير الشهرية",
-    "subtitle": "تقرير شهري واحد لكل طالب درّسته هذا الشهر. يُكتب بلغة الطالب وتراه الأسرة فورًا — دون بوابة اعتماد.",
+    "subtitle": "تقرير شهري واحد لكل طالب درّسته في الشهر، بلغة الطالب. يصل للأسرة مباشرة بعد الإرسال.",
     "formTitle": "التقرير الشهري",
     "monthLabel": "الشهر",
     "filterMonth": "عرض الشهر",
     "missingTitle": "تقارير ناقصة ({count})",
-    "missingChip": "تقرير ناقص",
+    "missingChip": "تقرير مطلوب",
     "listTitle": "طلاب هذا الشهر",
     "submittedOn": "أُرسل في {time}",
     "writeReport": "كتابة التقرير",
@@ -1859,12 +1900,19 @@
     "backToList": "العودة إلى القائمة",
     "lockedNotice": "هذا التقرير الشهري مقفل — انتهت مهلة التعديل (7 أيام) بعد الإرسال.",
     "pendingTitle": "التقارير الشهرية قادمة",
-    "pendingText": "التقرير الشهري يصل مع ترحيلة Session 1 المعلقة. اطلب من المالك تطبيقها ثم أعد تحميل الصفحة.",
+    "pendingText": "التقارير الشهرية غير متاحة حاليًا. حاول مرة أخرى لاحقًا.",
     "languageHint": "تسميات النموذج تتبع اللغة المختارة.",
     "rescheduledComputedHint": "يُحسب تلقائيًا من حصص التعويض — للقراءة فقط.",
     "optionalChip": "اختياري",
     "submittedMessage": "تم حفظ التقرير الشهري. الأسرة يمكنها الاطلاع عليه الآن.",
-    "errorGeneric": "تعذر إتمام العملية. حاول مرة أخرى."
+    "errorGeneric": "تعذر إتمام العملية. حاول مرة أخرى.",
+    "progress": "أُرسل {sent} من {total}",
+    "listTitleMonth": "طلاب {month}",
+    "closedRow": "انتهت مهلة الإرسال",
+    "contactAcademy": "التواصل مع الإدارة",
+    "previousMonth": "الشهر السابق",
+    "nextMonth": "الشهر التالي",
+    "monthNav": "تغيير الشهر"
   },
   "studentMonthly": {
     "title": "التقارير الشهرية",
@@ -2117,7 +2165,7 @@
   "sessions": {
     "teacher": {
       "title": "جدولي",
-      "subtitle": "حصص اليوم والغد. استخدم الفلاتر لعرض يوم آخر أو طالب معيّن.",
+      "subtitle": "حصص اليوم والغد، أو أي يوم آخر من الأسبوع.",
       "today": "حصص اليوم",
       "todayEmpty": "لا توجد حصص اليوم.",
       "tomorrow": "حصص الغد",
@@ -2141,7 +2189,17 @@
         "TRIAL": "تجريبية",
         "MAKEUP": "تعويضية",
         "REGULAR": "عادية"
-      }
+      },
+      "opensAt": "يُفتح الدخول {time}",
+      "studentHistory": "سجل الطالب",
+      "more": "المزيد",
+      "join": "دخول الحصة",
+      "tabDays": "اليوم وغدًا",
+      "tabWeek": "الأسبوع",
+      "otherDay": "يوم آخر أو طالب",
+      "weekTitle": "أسبوعك",
+      "weekSubtitle": "بدّل بين الأسبوع والشهر والجدول.",
+      "dateEmptyAction": "عرض الأسبوع"
     },
     "studentHistory": {
       "title": "حصص {name}",
@@ -2898,13 +2956,13 @@
     }
   },
   "payroll": {
-    "teacherTitle": "راتبي",
-    "teacherSubtitle": "أرباح الحصص المعتمدة وسجل المدفوعات، بكل عملة.",
+    "teacherTitle": "مستحقاتي",
+    "teacherSubtitle": "ما يستحق لك، وما أُضيف وما صُرف، لكل عملة.",
     "earningsByCurrency": "الأرباح بكل عملة",
     "balanceLabel": "الرصيد",
     "pendingLabel": "بانتظار الاعتماد",
-    "pendingRateUnavailable": "بعض الحصص المرسلة لا ينطبق عليها سعر حتى الآن، لذلك لن يظهر تقدير لها. يُرجى طلب إعداد السعر من المدير.",
-    "ledgerTitle": "سجل الراتب",
+    "pendingRateUnavailable": "بعض الحصص المرسلة ليس لها سعر بعد، فلا تظهر في التقدير. ستضيف الإدارة السعر.",
+    "ledgerTitle": "سجل المستحقات",
     "colDate": "التاريخ",
     "colType": "النوع",
     "colAmount": "المبلغ",
@@ -2915,8 +2973,8 @@
     "colCreated": "أنشئ بواسطة",
     "emptyLedger": "لا توجد قيود بعد — تظهر الأرباح عند اعتماد تقارير الحصص.",
     "entryType": {
-      "SESSION_CREDIT": "رصيد حصة",
-      "ADMIN_ADJUSTMENT": "تعديل إداري",
+      "SESSION_CREDIT": "أجر حصة",
+      "ADMIN_ADJUSTMENT": "تعديل من الإدارة",
       "DISBURSEMENT": "صرف"
     },
     "system": "النظام",
@@ -2996,7 +3054,13 @@
     "currencyLabel": "العملة",
     "colInquiry": "استفسار",
     "actionFailed": "تعذّر حفظ التغيير. حاول مجددًا.",
-    "networkError": "لا يوجد اتصال. تحقق من الإنترنت ثم أعد المحاولة؛ إعادة إرسال القيد نفسه آمنة."
+    "networkError": "لا يوجد اتصال. تحقق من الإنترنت ثم أعد المحاولة؛ إعادة إرسال القيد نفسه آمنة.",
+    "dueNow": "المستحق لك الآن",
+    "addedThisMonth": "أُضيف هذا الشهر",
+    "paidToDate": "صُرف حتى الآن",
+    "awaitingApproval": "بانتظار الاعتماد",
+    "entryDetails": "تفاصيل",
+    "minutesValue": "{count} دقيقة"
   },
   "studentReports": {
     "title": "تقارير الحصص",
@@ -3103,7 +3167,9 @@
       "OTHER": "أخرى"
     },
     "otherParticipant": "مشارك آخر في هذه الحصة",
-    "otherParticipantHint": "لا حاجة لذكر الاسم: ستحدد الإدارة الشخص من بيانات الحصة."
+    "otherParticipantHint": "لا حاجة لذكر الاسم: ستحدد الإدارة الشخص من بيانات الحصة.",
+    "requiredChoice": "يُرجى الاختيار من القائمة.",
+    "requiredText": "يُرجى كتابة حرفين على الأقل."
   },
   "announcementsAdmin": {
     "title": "الإعلانات",
@@ -3201,7 +3267,7 @@
   },
   "calendar": {
     "title": "التقويم الأسبوعي",
-    "subtitle": "حصصك لهذا الأسبوع بتوقيتك. للعرض فقط — ادخل الحصة من صفحة حصصي.",
+    "subtitle": "حصصك لهذا الأسبوع بتوقيتك.",
     "guardianSubtitle": "حصص أبنائك لهذا الأسبوع بتوقيتك. للعرض فقط.",
     "weekOf": "أسبوع {date}",
     "zone": "الأوقات بتوقيت {zone}",
@@ -3216,31 +3282,37 @@
   },
   "performance": {
     "teacherTitle": "مؤشراتي",
-    "teacherSubtitle": "مؤشراتك الخاصة لهذا الشهر مع البيانات وراء كل رقم. مؤشرات فقط — وليست تقييمًا.",
+    "teacherSubtitle": "أرقامك لهذا الشهر والبيانات وراء كل رقم. للمتابعة فقط، وليست تقييمًا.",
     "adminTitle": "أداء المعلمين",
     "adminSubtitle": "مؤشرات كل معلم لهذا الشهر. دون درجة مجمّعة.",
     "rules": "التأخر في البدء = أول نقرة على المنصة بعد أكثر من 5 دقائق من البداية. التقرير في موعده = أول إرسال خلال 15 دقيقة بعد النهاية. تُحسب الحصص المنعقدة المنتهية فقط.",
     "countedAfterEnd": "تُحسب الحصة هنا بعد موعد نهايتها المجدول، وتُحفظ نقرة دخولك وتُحسب عندها. حصص اليوم الجارية والقادمة تظهر في صفحتك الرئيسية.",
     "indicator": "مؤشر",
-    "sessionsHeld": "الحصص المنعقدة",
-    "lateStarts": "مرات التأخر في البدء",
+    "sessionsHeld": "حصص تمت",
+    "lateStarts": "بدايات متأخرة",
     "noClickCount": "بدون نقرة على المنصة",
     "reportsOnTime": "تقارير في موعدها",
     "reportsLate": "تقارير متأخرة",
-    "reportsMissing": "تقارير ناقصة",
+    "reportsMissing": "تقارير لم تُكتب",
     "monthlyReports": "التقارير الشهرية المُرسلة",
     "detailsTitle": "حصص هذا الشهر",
     "colStart": "البداية",
-    "colFirstClick": "أول نقرة على المنصة",
+    "colFirstClick": "وقت الدخول عبر المنصة",
     "colReports": "التقارير",
     "colTeacher": "المعلم",
-    "noClick": "لا توجد نقرة",
+    "noClick": "لم يُسجَّل دخول",
     "late": "متأخر",
     "reportsCell": "{onTime} في الموعد · {late} متأخر · {missing} ناقص",
     "empty": "لا توجد حصص منعقدة هذا الشهر.",
     "previousMonth": "الشهر السابق",
     "nextMonth": "الشهر التالي",
-    "monthNav": "التنقل بين الأشهر"
+    "monthNav": "التنقل بين الأشهر",
+    "groupClasses": "الحصص",
+    "groupReports": "تقارير الحصص",
+    "groupMonthly": "التقارير الشهرية",
+    "joinedViaPlatform": "الدخول عبر المنصة",
+    "ofCount": "{value} من {total}",
+    "howWeCount": "كيف نحسب؟"
   },
   "revenueChart": {
     "title": "الإيرادات (جنيه مصري)",
@@ -3920,7 +3992,7 @@
   "earningsInquiries": {
     "title": "استفسارات الأجور",
     "empty": "لا توجد استفسارات.",
-    "ask": "استفسر عن هذا القيد",
+    "ask": "اسأل عن هذا المبلغ",
     "question": "سؤالك عن هذا القيد",
     "send": "إرسال",
     "cancel": "إلغاء",
@@ -4144,5 +4216,18 @@
     "WINDOW_OPEN": "غير متاح ما دامت المهلة مفتوحة.",
     "WRONG_CURRENT_PASSWORD": "كلمة المرور الحالية غير صحيحة.",
     "ZOOM_LINK_OVERLAP": "رابط الاجتماع مستخدم في حصة أخرى بنفس الوقت."
+  },
+  "teacherReportsHub": {
+    "title": "التقارير",
+    "subtitle": "التقارير المطلوبة منك، والتقارير الشهرية، وسجل حصصك ومؤشراتك.",
+    "tabs": {
+      "toWrite": "المطلوبة",
+      "monthly": "الشهرية",
+      "history": "السجل",
+      "indicators": "المؤشرات"
+    },
+    "navLabel": "أقسام التقارير",
+    "allDone": "كل تقاريرك مُرسَلة. أحسنت.",
+    "toWriteCount": "{count, plural, =0 {لا تقارير مطلوبة} one {تقرير واحد مطلوب} two {تقريران مطلوبان} few {# تقارير مطلوبة} many {# تقريرًا مطلوبًا} other {# تقرير مطلوب}}"
   }
 }

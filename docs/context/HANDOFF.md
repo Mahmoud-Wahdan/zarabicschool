@@ -1,5 +1,61 @@
 # Handoff
 
+## Teacher experience redesign (2026-12-10) — uncommitted, awaiting owner review
+
+From the browser audit of 2026-12-09 (report https://claude.ai/artifact/F6uHVzqesRb89qB6fZRKfR; owner answers in
+DECISIONS "Teacher UI/UX audit decisions"). Display and navigation only: no attendance, payroll, credit, report-lock or
+permission rule changed; no migration.
+
+- **Done:**
+  - **Navigation:** Home · My schedule (Today & tomorrow | Week) · Reports (To write | Monthly | History |
+    Indicators) · My earnings, plus a "More" group. Phones get a bottom tab bar. `/teacher/calendar` redirects
+    to the Week tab.
+  - **Home:** next class first, today with one state and action per class, one "due to you" line, 7-day strip;
+    the analytics table and calendar are gone.
+  - **Schedule card:** one state-driven action; the report button only appears after the class ends.
+  - **Report form:**
+    - session date and time in the header;
+    - attendance as two buttons with no preset answer (still frozen after the first submit);
+    - inline field errors with focus;
+    - session issues folded;
+    - localized file picker;
+    - sticky submit;
+    - "next report" after a successful submit.
+  - **Earnings:** a summary plus a month-grouped ledger that fits a phone; "Session pay" wording.
+  - **History, Indicators and Monthly:** regrouped as described in PAGE_INVENTORY.
+  - **Language and display:**
+    - Western digits everywhere in Arabic (`ar-EG-u-nu-latn`, app-wide);
+    - Arabic currency sign `ج.م.`;
+    - readable zone labels (`lib/schedules/zone-label.ts`);
+    - one status glossary;
+    - neutral Arabic teacher copy (no gender is stored).
+  - **Errors and accessibility:**
+    - localized HTML 429 page for page loads (`lib/rate-limit-page.ts`);
+    - complaint form shows its own validation;
+    - input borders ≥3:1;
+    - gold focus ring on the sidebar;
+    - locale switcher class conflict fixed;
+    - 44px targets on the changed controls.
+- **Not done:**
+  - **T-054** (form labels in the interface language) conflicts with the Session 1 rule that the report form
+    follows the report language. Only the banners' direction was fixed.
+  - Native date inputs still show the browser's format (T-039/T-115).
+  - Read-only summary for a submitted report (T-059).
+  - 404 inside the shell (T-030).
+  - Subject icons and brand token alignment (T-124/T-126).
+  - Skeletons; account field order and zone names (T-129–T-131).
+  - Complaint history (T-133).
+  - Login recovery contact (T-146).
+  - The old `week-calendar.tsx`, which student and guardian still use, keeps its bidi issue (T-067 applies there).
+- **Verification:**
+  - Jest: 79 suites / 514 tests.
+  - `tsc` and ESLint clean.
+  - `next build` passes.
+  - Impeccable detector clean on the changed files.
+  - Browser check (production build, disposable local PostgreSQL) at 390 and 1440 in ar and en: no horizontal
+    overflow on any teacher page; payroll is 390 wide at 390.
+  - E2E not run.
+
 ## Teacher My Schedule (2026-12-09)
 
 Implemented with Session Issues. Files: `webapp/lib/sessions/teacher-schedule.ts` (new),

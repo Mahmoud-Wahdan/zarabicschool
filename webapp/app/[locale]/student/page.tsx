@@ -55,7 +55,7 @@ export default async function StudentDashboard({ searchParams }: { searchParams:
       })))[0]
     : null;
 
-  const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
+  const dateLocale = locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const shortDay = new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
 

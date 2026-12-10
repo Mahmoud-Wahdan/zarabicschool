@@ -26,7 +26,7 @@ export default function RefundForm({ invoiceId, amountMinor, currency, sessionsP
   const count = Number(sessions);
   const valid = Number.isInteger(count) && count > 0 && count <= sessionsPurchased && reason.trim().length >= 5;
   const preview = valid ? (BigInt(count) * BigInt(amountMinor)) / BigInt(sessionsPurchased) : null;
-  const money = (minor: bigint) => new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(minor) / 100);
+  const money = (minor: bigint) => new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(minor) / 100);
 
   async function submit() {
     const attemptKey = key ?? crypto.randomUUID();
@@ -106,7 +106,7 @@ export default function RefundForm({ invoiceId, amountMinor, currency, sessionsP
             {held.map((session) => (
               <li key={session.id}>
                 <a href={`/${locale}/admin/sessions/${session.id}`} className="text-primary underline underline-offset-4">
-                  {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(session.scheduledStart))}
+                  {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(session.scheduledStart))}
                 </a>
               </li>
             ))}

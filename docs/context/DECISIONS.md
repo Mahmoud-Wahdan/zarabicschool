@@ -379,6 +379,16 @@ The original concern remains valid only for linking a public Application to an e
 - **Overdue invoice:** unpaid past its due date; only surface if a due date is supported by existing approved data/rules.
 - **Teacher drafts:** auto-save server-side and recover across devices; keep them separate from submitted reports and enforce teacher ownership.
 
+## Teacher UI/UX audit decisions (owner, 2026-12-10)
+
+Source: the browser-based teacher audit of 2026-12-09 (147 findings T-001…T-147; report https://claude.ai/artifact/F6uHVzqesRb89qB6fZRKfR; snapshot `.impeccable/critique/2026-12-09T20-00-34Z__webapp-app-locale-teacher.md`). The owner's answers to the audit:
+- **Scope and order:** implement all 147 items, phased. Phase 0 (trust and correctness) first, then the teacher's day loop, navigation structure and polish.
+- **Arabic numerals:** Western digits 0–9 everywhere in Arabic (dates, times, money, counts). **Supersedes** the 2026-12-06 rule above ("Arabic dates without a time keep Arabic-Indic digits"; `lib/schedules/display.ts` returns `ar-EG` for dates without time).
+- **No pre-filled attendance:** the session report asks "did the student attend?" with no default answer. Display and input only. The lock after first submit and every attendance, credit and payroll rule stay unchanged.
+- **Merge pages:** Weekly calendar becomes a Week tab of My Schedule. Attendance record and Indicators become tabs under Reports. Announcements and File a complaint leave primary navigation (under More). No record or route data is removed.
+- **Gender-aware wording:** Arabic teacher copy follows the teacher's gender where it is stored, otherwise neutral forms. Do not add a gender field without separate approval.
+- **Simplify Home money:** Home shows one "due to you" line linking to My earnings, instead of six figures.
+
 ## Remaining technical questions (not product-policy blockers)
 - **Session history gaps:** Confirm which schedule changes and notification delivery states are currently recorded. Do not invent historical audit entries; any new audit schema is an additive migration requiring separate review.
 - **Performance target:** No numeric latency or throughput SLA is specified. Measure a baseline and avoid claims without evidence.

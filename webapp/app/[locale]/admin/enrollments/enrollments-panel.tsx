@@ -69,7 +69,7 @@ export default function EnrollmentsPanel({
   const latestRequest = useRef(0);
 
   const dateTime = useMemo(
-    () => localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
+    () => localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
     [locale, timeZone],
   );
   const nowMs = new Date(now).getTime();

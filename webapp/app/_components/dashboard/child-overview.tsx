@@ -51,7 +51,7 @@ export default async function ChildOverview({
   showPackage?: boolean;
 }) {
   const t = await getTranslations("dashboard.family");
-  const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
+  const dateLocale = locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const when = localeDateTimeFormat(dateLocale, { timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const next = overview.nextSession;
   const state = next ? joinWindowState(next.scheduledStart, next.scheduledEnd, now, joinWindowMinutes) : null;

@@ -46,7 +46,7 @@ export default async function RevenueChart({ buckets, period, locale }: { bucket
   const baseline = PAD.top + plotHeight;
   const band = plotWidth / buckets.length;
   const barWidth = Math.min(MAX_BAR, band * 0.6);
-  const compact = new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-GB", { notation: "compact", maximumFractionDigits: 1 });
+  const compact = new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { notation: "compact", maximumFractionDigits: 1 });
   const ticks = [0, max / 2, max];
   const tallest = pounds.indexOf(Math.max(...pounds));
   const money = (minor: bigint) => formatMoney(minor, "EGP", locale);

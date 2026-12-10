@@ -135,7 +135,7 @@ export default function WhatsAppAdminPanel({
     }
   }
 
-  const when = (iso: string | null) => (iso ? formatDateTime(iso, timeZone, locale === "ar" ? "ar-EG" : "en-GB") : t("never"));
+  const when = (iso: string | null) => (iso ? formatDateTime(iso, timeZone, locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB") : t("never"));
   const statusWord = (status: string | null | undefined) =>
     status ? (STATUS_WORDS.has(status) ? t(`statusWords.${status}`) : status) : "—";
   const nowMs = Date.parse(checkedAt);

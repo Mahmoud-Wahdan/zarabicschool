@@ -85,7 +85,7 @@ function isLateStartKind(kind: string) {
 }
 
 function formatSessionTime(instant: Date, timeZone: string, language: "ar" | "en"): string {
-  return localeDateTimeFormat(language === "en" ? "en-GB" : "ar-EG", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(instant);
+  return localeDateTimeFormat(language === "en" ? "en-GB" : "ar-EG-u-nu-latn", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(instant);
 }
 
 function formatMonthLabel(monthKey: string, language: string): string {
@@ -93,7 +93,7 @@ function formatMonthLabel(monthKey: string, language: string): string {
   const month = Number(monthKey.slice(5, 7));
   if (!year || !month) return monthKey;
   const instant = new Date(Date.UTC(year, month - 1, 1));
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : language === "ar" ? "ar-EG" : language, { timeZone: "UTC", month: "long", year: "numeric" }).format(instant);
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : language === "ar" ? "ar-EG-u-nu-latn" : language, { timeZone: "UTC", month: "long", year: "numeric" }).format(instant);
 }
 
 /** Local calendar day for a teacher's timezone (DST-safe via Intl, CONTEXT §6). */
@@ -382,7 +382,7 @@ if (job.kind === "TRIAL_CONVERSION_INVITATION") {
     const studentName = job.report.student.user.displayName;
     const timeZone = job.recipientUser.timezone || job.report.session.timezone;
     const time = localeDateTimeFormat(
-      reportLanguage === "ar" ? "ar-EG" : reportLanguage === "en" ? "en-GB" : reportLanguage,
+      reportLanguage === "ar" ? "ar-EG-u-nu-latn" : reportLanguage === "en" ? "en-GB" : reportLanguage,
       { timeZone, dateStyle: "medium", timeStyle: "short" },
     ).format(job.report.session.scheduledEnd);
     const templates: Record<ReportLanguageCode, string> = {

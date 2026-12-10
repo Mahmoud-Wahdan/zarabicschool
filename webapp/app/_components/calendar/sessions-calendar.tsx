@@ -7,6 +7,7 @@ import { zonedYmd } from "../../../lib/schedules/recurrence";
 import DataTable, { type DataColumn, type DataRow } from "../ui/data-table";
 import Icon from "../ui/icon";
 import { type BadgeTone } from "../ui/status-badge";
+import { zoneLabel } from "../../../lib/schedules/zone-label";
 import { localeDateTimeFormat } from "../../../lib/schedules/display";
 
 /**
@@ -53,6 +54,7 @@ export default async function SessionsCalendar({
   scheduleLabel,
   exportName,
   sessionHref,
+  baseQuery = {},
 }: {
   title: string;
   subtitle: string;
@@ -72,14 +74,17 @@ export default async function SessionsCalendar({
   show: "teacher" | "students" | "both";
   /** Where a session entry opens (its detail or report page for this role); plain text when null. */
   sessionHref?: (session: CalendarSession) => string | null;
-  scheduleHref: string;
-  scheduleLabel: string;
+  /** A link to the full schedule; omitted where the calendar already sits on it. */
+  scheduleHref?: string;
+  scheduleLabel?: string;
   /** Excel export in the table view; omit to hide it. */
   exportName?: string;
+  /** Kept on every calendar link (My Schedule's Week tab: `{ tab: "week" }`). */
+  baseQuery?: Record<string, string>;
 }) {
   const t = await getTranslations("sessionsCalendar");
   const tStatus = await getTranslations("sessions");
-  const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
+  const dateLocale = locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const time = localeDateTimeFormat(dateLocale, { timeZone, hour: "numeric", minute: "2-digit" });
   // Calendar dates (not instants) render from UTC noon so no zone can shift the day.
   const dayName = new Intl.DateTimeFormat(dateLocale, { timeZone: "UTC", weekday: "short" });
@@ -97,7 +102,7 @@ export default async function SessionsCalendar({
     if (show === "students") return students || "—";
     return [session.teacher.user.displayName, students].filter(Boolean).join(" · ");
   };
-  const href = (query: Record<string, string>) => ({ pathname: basePath, query });
+  const href = (query: Record<string, string>) => ({ pathname: basePath, query: { ...baseQuery, ...query } });
   // "Previous" points toward the start of the reading direction.
   const rtl = locale === "ar";
 
@@ -130,10 +135,12 @@ export default async function SessionsCalendar({
             <h2 id="sessions-calendar" className="text-headline-sm font-bold text-primary">{title}</h2>
             <p className="text-body-sm text-on-surface-variant">{subtitle}</p>
           </div>
-          <Link href={scheduleHref} className="btn btn-soft">
-            <Icon name="calendar_month" size={18} />
-            <span>{scheduleLabel}</span>
-          </Link>
+          {scheduleHref ? (
+            <Link href={scheduleHref} className="btn btn-soft">
+              <Icon name="calendar_month" size={18} />
+              <span>{scheduleLabel}</span>
+            </Link>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav className="inline-flex rounded-lg border border-outline-variant bg-surface-container-low p-0.5" aria-label={t("views")}>
@@ -142,7 +149,7 @@ export default async function SessionsCalendar({
                 key={tab.key}
                 href={href(tab.key === "week" ? {} : tab.key === "month" ? { view: "month", month } : { view: "table" })}
                 aria-current={view === tab.key ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-label-md ${view === tab.key ? "bg-surface-container-lowest font-semibold text-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 py-1.5 text-label-md ${view === tab.key ? "bg-surface-container-lowest font-semibold text-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
               >
                 <Icon name={tab.icon} size={16} />
                 {tab.label}
@@ -152,17 +159,17 @@ export default async function SessionsCalendar({
           <div className="flex items-center gap-2">
             <span className="text-title-md font-semibold text-on-surface tabular-nums">{period}</span>
             <nav className="flex items-center gap-1" aria-label={t("periodNav")}>
-              <Link href={prev} className="rounded-md border border-outline-variant px-2 py-1 text-label-md" aria-label={t("previous")}>
+              <Link href={prev} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-outline-variant text-label-md" aria-label={t("previous")}>
                 <Icon name={rtl ? "chevron_right" : "chevron_left"} size={18} />
               </Link>
-              <Link href={current} className="rounded-md border border-outline-variant px-2.5 py-1 text-label-md">{t("today")}</Link>
-              <Link href={next} className="rounded-md border border-outline-variant px-2 py-1 text-label-md" aria-label={t("next")}>
+              <Link href={current} className="inline-flex min-h-11 items-center rounded-md border border-outline-variant px-3 text-label-md">{t("today")}</Link>
+              <Link href={next} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-outline-variant text-label-md" aria-label={t("next")}>
                 <Icon name={rtl ? "chevron_left" : "chevron_right"} size={18} />
               </Link>
             </nav>
           </div>
         </div>
-        <p className="text-label-sm text-on-surface-variant">{t("zone", { zone: timeZone })}</p>
+        <p className="text-label-sm text-on-surface-variant">{t("zone", { zone: zoneLabel(timeZone, locale, now) })}</p>
       </div>
 
       {view === "week" && week ? (

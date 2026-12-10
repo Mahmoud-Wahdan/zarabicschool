@@ -16,7 +16,7 @@ export default async function WhatsAppGatewayBanner({ timeZone, locale, now }: {
   if (!state || !alert) return null;
   const t = await getTranslations("whatsappAdmin");
   const lines = alert.reasons.map((reason) => {
-    if (reason === "DOWN") return t("bannerDown", { since: formatDateTime(state.outageSince!, timeZone, locale === "ar" ? "ar-EG" : "en-GB") });
+    if (reason === "DOWN") return t("bannerDown", { since: formatDateTime(state.outageSince!, timeZone, locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB") });
     if (reason === "MANUAL") return t("bannerManual");
     if (reason === "RESTRICTED") return t("bannerRestricted");
     return t("bannerWorkerStale");

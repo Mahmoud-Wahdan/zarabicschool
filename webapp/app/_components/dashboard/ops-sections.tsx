@@ -33,7 +33,7 @@ type LateSession = { id: string; scheduledStart: Date; teacherName: string; subj
 export async function LateSessionsAlert({ sessions, minutes, timeZone, locale }: { sessions: LateSession[]; minutes: number; timeZone: string; locale: string }) {
   if (!sessions.length) return null;
   const t = await getTranslations("adminDash");
-  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, hour: "numeric", minute: "2-digit" });
+  const time = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, hour: "numeric", minute: "2-digit" });
   return (
     <section className="z-card mb-4 rounded-xl border border-error p-4 sm:p-6" aria-labelledby="dash-late" role="alert">
       <div className="flex items-center gap-2">

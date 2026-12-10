@@ -149,7 +149,7 @@ const identityCandidates =
   }
 
   const formatDate = (value: Date) =>
-    localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
+    localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone,
       dateStyle: "medium",
       timeStyle: "short",
     }).format(value);

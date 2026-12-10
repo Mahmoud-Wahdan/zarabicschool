@@ -32,7 +32,7 @@ export function OpenInquiryButton({ payrollLedgerId }: { payrollLedgerId: string
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="text-label-md font-semibold text-primary underline-offset-2 hover:underline">{t("ask")}</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-11 w-fit items-center text-label-md font-semibold text-primary underline-offset-2 hover:underline">{t("ask")}</button>;
   return (
     <form
       className="flex min-w-64 flex-col gap-2"

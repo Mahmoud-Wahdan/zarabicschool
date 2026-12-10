@@ -2,6 +2,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "../../../../i18n/navigation";
 
 import DashboardShell from "../../../_components/dashboard-shell";
+import MonthNav from "../../../_components/performance/month-nav";
+import TeacherReportsTabs from "../../../_components/reports/teacher-reports-tabs";
 import EmptyState from "../../../_components/ui/empty-state";
 import Icon from "../../../_components/ui/icon";
 import { requireRole } from "../../../../lib/dal";
@@ -17,16 +19,6 @@ export async function generateMetadata() {
   return { title: `${t("title")} | Zarabicschool` };
 }
 
-function monthOptions(anchor: string): string[] {
-  const options: string[] = [];
-  let key = anchor;
-  for (let i = 0; i < 12; i += 1) {
-    options.push(key);
-    key = previousMonthKey(key);
-  }
-  return options;
-}
-
 /**
  * Teacher monthly reports (Session 1 — CONTEXT §9, PROPOSAL until confirmed):
  * list of the eligible (teacher, student) pairs for the selected month — students
@@ -40,7 +32,7 @@ export default async function TeacherMonthlyReportsPage({
 }) {
   const user = await requireRole("TEACHER");
   const locale = await getLocale();
-  const t = await getTranslations("teacherMonthly");
+  const [t, tHub] = await Promise.all([getTranslations("teacherMonthly"), getTranslations("teacherReportsHub")]);
   const { month } = await searchParams;
   const ready = await isSession1ReportsReady();
 
@@ -73,83 +65,60 @@ export default async function TeacherMonthlyReportsPage({
   // New reports only during the first 7 days of the following month (owner 2026-12-06).
   const windowOpen = monthlySubmissionOpen(monthKey, user.timezone || "Africa/Cairo");
 
+  const monthName = formatMonthLabel(monthKey, locale === "en" ? "en" : "ar");
+  const submittedFormat = localeDateTimeFormat(locale, { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" });
+
   return (
-    <DashboardShell role={user.role} userName={user.displayName}>
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+    <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
+      <PageHeader title={tHub("title")} subtitle={t("subtitle")} />
+      <TeacherReportsTabs active="monthly" t={tHub} />
 
-      <form className="z-card mt-4 flex flex-wrap items-end gap-3 rounded-xl p-4" action={`/teacher/monthly-reports`}>
-        <label className="flex flex-col gap-1 text-label-md font-semibold text-on-surface">
-          {t("monthLabel")}
-          <select name="month" defaultValue={monthKey} className="z-input">
-            {monthOptions(currentMonth).map((option) => (
-              <option key={option} value={option}>
-                {formatMonthLabel(option, locale === "en" ? "en" : "ar")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="btn btn-soft">
-          {t("filterMonth")}
-        </button>
-      </form>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-title-md font-bold text-primary">{monthName}</p>
+        <MonthNav month={monthKey} basePath="/teacher/monthly-reports" max={currentMonth} labels={{ previous: t("previousMonth"), next: t("nextMonth"), nav: t("monthNav") }} />
+      </div>
 
-      <p className="mt-3 text-body-sm text-on-surface-variant">{t("windowHint")}</p>
+      <p role="status" className="rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface">
+        {missing.length > 0 && !windowOpen ? t("windowClosed", { count: missing.length }) : t("windowHint")}
+      </p>
 
-      {missing.length > 0 && !windowOpen ? (
-        <p role="status" className="mt-4 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface">
-          {t("windowClosed", { count: missing.length })}
-        </p>
-      ) : null}
-
-      {missing.length > 0 && windowOpen ? (
-        <section className="z-card mt-4 rounded-xl p-4">
-          <h2 className="text-title-md font-bold text-primary">{t("missingTitle", { count: missing.length })}</h2>
-          <ul className="mt-2 flex flex-col gap-2">
-            {missing.map((student) => (
-              <li key={student.studentId} className="flex items-center justify-between rounded-lg bg-surface-container-lowest border border-outline-variant px-3 py-2">
-                <span className="text-body-md text-on-surface">{student.displayName}</span>
-                <Link href={`/teacher/monthly-reports/${student.studentId}?month=${monthKey}`} className="btn btn-primary px-3 py-1 text-xs">
-                  {t("writeReport")}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section className="mt-6 flex flex-col gap-2">
-        <h2 className="text-title-md font-bold text-primary">{t("listTitle")}</h2>
+      <section className="flex flex-col gap-2" aria-labelledby="monthly-students">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="monthly-students" className="text-title-md font-bold text-primary">{t("listTitleMonth", { month: monthName })}</h2>
+          {eligible.length ? <span className="text-label-md text-on-surface-variant tabular-nums">{t("progress", { sent: eligible.length - missing.length, total: eligible.length })}</span> : null}
+        </div>
         {eligible.length === 0 ? (
           <EmptyState icon="event_busy" title={t("emptyTitle")} description={t("emptyText")} />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="z-card flex flex-col divide-y divide-outline-variant rounded-xl">
             {eligible.map((student) => {
               const submittedAt = submittedByStudent.get(student.studentId);
               return (
-                <li key={student.studentId} className="z-card flex flex-wrap items-center justify-between gap-2 rounded-xl p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-container text-sm font-bold text-on-primary">
+                <li key={student.studentId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-sm font-bold text-on-primary">
                       {student.displayName.trim().slice(0, 1).toUpperCase() || "?"}
                     </span>
-                    <div>
-                      <p className="text-title-md font-bold text-primary">{student.displayName}</p>
+                    <div className="min-w-0">
+                      <p className="truncate text-body-md font-semibold text-on-surface">{student.displayName}</p>
                       {submittedAt ? (
-                        <p className="text-label-sm text-on-surface-variant">
-                          {t("submittedOn", {
-                            time: localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(submittedAt),
-                          })}
-                        </p>
+                        <p className="text-label-md text-on-surface-variant tabular-nums">{t("submittedOn", { time: submittedFormat.format(submittedAt) })}</p>
                       ) : (
-                        <p className="text-label-sm font-semibold text-on-error-container">{t("missingChip")}</p>
+                        <p className="text-label-md font-semibold text-warning">{windowOpen ? t("missingChip") : t("closedRow")}</p>
                       )}
                     </div>
                   </div>
                   {submittedAt || windowOpen ? (
-                    <Link href={`/teacher/monthly-reports/${student.studentId}?month=${monthKey}`} className="btn btn-soft px-3 py-1.5 text-xs">
+                    <Link href={`/teacher/monthly-reports/${student.studentId}?month=${monthKey}`} className={`btn min-h-11 px-3 ${submittedAt ? "btn-soft" : "btn-primary"}`}>
                       <Icon name="edit_note" size={16} />
                       {submittedAt ? t("viewEdit") : t("writeReport")}
                     </Link>
-                  ) : null}
+                  ) : (
+                    <Link href="/complaints/new" className="btn btn-outline min-h-11 px-3">
+                      <Icon name="support_agent" size={16} />
+                      {t("contactAcademy")}
+                    </Link>
+                  )}
                 </li>
               );
             })}

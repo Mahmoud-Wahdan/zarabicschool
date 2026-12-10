@@ -18,7 +18,7 @@ function formatCurrency(raw: string | undefined, currency: "EGP" | "USD", locale
   const amount = parsePositiveAmount(raw, "");
   if (amount === null) return null;
 
-  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
     style: "currency",
     currency,
     currencyDisplay: "code",

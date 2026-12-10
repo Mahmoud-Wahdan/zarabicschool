@@ -44,7 +44,7 @@ const TONE: Record<PanelSubscription["status"], BadgeTone> = { INCOMPLETE: "pend
 
 function useDateFormat(timeZone: string) {
   const locale = useLocale();
-  return useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, dateStyle: "medium" }), [locale, timeZone]);
+  return useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, dateStyle: "medium" }), [locale, timeZone]);
 }
 
 export function RenewalRow({ subscription, timeZone, showPayer = false }: { subscription: PanelSubscription; timeZone: string; showPayer?: boolean }) {

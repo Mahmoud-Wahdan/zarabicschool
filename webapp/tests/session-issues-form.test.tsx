@@ -13,6 +13,9 @@ jest.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
   useLocale: () => "en",
 }));
+jest.mock("../i18n/navigation", () => ({
+  Link: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a>,
+}));
 jest.mock("../app/[locale]/teacher/sessions/[id]/report/report-attachments", () => () => null);
 
 const en = SESSION_REPORT_CONTENT.en;
@@ -49,6 +52,9 @@ function postedIssues() {
 }
 
 function fillRequired() {
+  // A new report has no preset attendance answer (owner, 2026-12-10).
+  const attended = screen.queryByRole("radio", { name: en.attendanceAttended });
+  if (attended) fireEvent.click(attended);
   const remark = screen.getAllByRole("combobox").find((select) => select.querySelector('option[value="great"]'))!;
   fireEvent.change(remark, { target: { value: "great" } });
   const [summary, homework] = screen.getAllByRole("textbox");

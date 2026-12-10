@@ -31,7 +31,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     isAdmin ? getEgpRevenue(user.academyId, revenuePeriod, now, zone) : null,
   ]);
 
-  const dateLocale = locale === "ar" ? "ar-EG" : "en-GB";
+  const dateLocale = locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const number = new Intl.NumberFormat(dateLocale, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(dateLocale, { style: "percent", maximumFractionDigits: 0 });
   const weekLabel = new Intl.DateTimeFormat(dateLocale, { timeZone: "UTC", day: "numeric", month: "short" });

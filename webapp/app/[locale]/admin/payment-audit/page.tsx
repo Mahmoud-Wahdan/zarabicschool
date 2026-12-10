@@ -75,7 +75,7 @@ export default async function PaymentAuditPage({
   const rawInvoice = Array.isArray(params.invoiceId) ? params.invoiceId[0] : params.invoiceId;
   const invoiceFilter = rawInvoice && /^[0-9a-f-]{36}$/i.test(rawInvoice) ? rawInvoice : null;
 
-  const formatter = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+  const formatter = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     timeZone: user.timezone,
     dateStyle: "medium",
     timeStyle: "short",

@@ -3,6 +3,9 @@
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { Link } from "../../../../../../i18n/navigation";
+import Icon from "../../../../../_components/ui/icon";
+
 import {
   classRemarkLabel,
   REPORT_LANGUAGE_OPTIONS,
@@ -83,6 +86,7 @@ export default function ReportForm({
   defaultLanguage,
   initial,
   attachments,
+  next = null,
 }: {
   sessionId: string;
   studentId: string;
@@ -90,13 +94,23 @@ export default function ReportForm({
   defaultLanguage?: ReportLanguageCode;
   initial: ExistingReport | null;
   attachments: AttachmentItem[];
+  /** The next report this teacher still owes, offered after a successful submit (teacher audit T-062). */
+  next?: { href: string; name: string } | null;
 }) {
   const t = useTranslations("teacherReport");
   const uiLocale = useLocale();
   const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
   const [language, setLanguage] = useState<ReportLanguageCode | null>(initial?.language ?? defaultLanguage ?? null);
-  const [form, setForm] = useState({
-    attendanceOutcome: initial?.attendanceOutcome ?? "ATTENDED",
+  const [form, setForm] = useState<{
+    attendanceOutcome: ExistingReport["attendanceOutcome"] | null;
+    classRemark: string;
+    summary: string;
+    homework: string;
+    notes: string;
+  }>({
+    // No preset answer on a new report (owner, 2026-12-10): the teacher chooses. A stored answer
+    // stays fixed from the first submission (owner decision 2026-10-14).
+    attendanceOutcome: initial?.attendanceOutcome ?? null,
     // A stored slug that is no longer in the academy's list starts EMPTY: a controlled
     // <select> whose value matches no option would DISPLAY the first enabled option while
     // the state keeps the stale slug (the server then rejects it). Empty = the disabled
@@ -114,7 +128,10 @@ export default function ReportForm({
   const [status, setStatus] = useState(initial?.status ?? null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // Field-level errors (teacher audit T-053): shown on the field, which is marked invalid and focused.
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"attendance" | "classRemark" | "summary" | "homework", string>>>({});
   const [saving, setSaving] = useState(false);
+  const [pickedNames, setPickedNames] = useState<string[]>([]);
   const [uploaded, setUploaded] = useState<AttachmentItem[]>(attachments);
   // Files picked before the FIRST submission (the report row does not exist yet);
   // they upload to the new report right after the submit succeeds.
@@ -149,6 +166,7 @@ export default function ReportForm({
       return;
     }
     setPendingFiles(picked.slice(0, MAX_UPLOAD_FILES));
+    setPickedNames(picked.slice(0, MAX_UPLOAD_FILES).map((file) => file.name));
   }
 
   // Report-language content pack (null = pre-migration fallback to UI-locale labels).
@@ -172,16 +190,16 @@ export default function ReportForm({
     setMessage("");
     // Validation messages render in the report language when one is active
     // (CONTEXT §9); otherwise the UI-locale server error shape applies.
-    if (form.classRemark === "") {
-      setError(content ? content.requiredMessage : t("validationRequired"));
-      return;
-    }
-    if (form.summary.trim().length < 2) {
-      setError(content ? (form.summary.trim() ? content.tooShortMessage : content.requiredMessage) : t("validationTooShort"));
-      return;
-    }
-    if (form.homework.trim().length < 1) {
-      setError(content ? content.requiredMessage : t("validationRequired"));
+    const required = content ? content.requiredMessage : t("validationRequired");
+    const problems: typeof fieldErrors = {};
+    if (form.attendanceOutcome === null) problems.attendance = t("attendanceRequired");
+    if (form.classRemark === "") problems.classRemark = required;
+    if (form.summary.trim().length < 2) problems.summary = content ? (form.summary.trim() ? content.tooShortMessage : content.requiredMessage) : t("validationTooShort");
+    if (form.homework.trim().length < 1) problems.homework = required;
+    setFieldErrors(problems);
+    const firstProblem = (["attendance", "classRemark", "summary", "homework"] as const).find((key) => problems[key]);
+    if (firstProblem) {
+      document.getElementById(`report-${firstProblem}`)?.focus();
       return;
     }
     // Always sent: an empty object tells the server to clear issues the teacher unchecked.
@@ -232,36 +250,57 @@ export default function ReportForm({
     setMessage(t("submittedMessage"));
   }
 
+  const uiDir = uiLocale === "ar" ? "rtl" : "ltr";
+  const invalid = (key: keyof typeof fieldErrors) => (fieldErrors[key] ? { "aria-invalid": true as const, "aria-describedby": `report-${key}-error` } : {});
+  const fieldError = (key: keyof typeof fieldErrors) =>
+    fieldErrors[key] ? (
+      <p id={`report-${key}-error`} className="flex items-center gap-1 text-body-sm font-semibold text-error">
+        <Icon name="error" size={16} />
+        {fieldErrors[key]}
+      </p>
+    ) : null;
+  const optional = <span className="font-normal text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>;
+  const attendanceText = (value: ExistingReport["attendanceOutcome"]) =>
+    value === "ATTENDED" ? (content ? content.attendanceAttended : t("attended")) : content ? content.attendanceAbsent : t("absent");
+
   return (
     <form
       onSubmit={submit}
-      className="z-card mt-5 flex flex-col gap-4 rounded-xl p-4 sm:p-5"
+      noValidate
+      className="z-card mt-2 flex flex-col gap-5 rounded-xl p-4 sm:p-6"
       dir={language ? reportDir(language) : undefined}
       lang={language ?? undefined}
     >
+      {/* Status banners speak the interface language, so they keep its direction (teacher audit T-055). */}
       {status === "APPROVED" || status === "ARCHIVED" ? (
-        <p className="rounded-lg bg-secondary-container px-4 py-3 text-body-md text-on-secondary-container">{t("approvedReadOnly")}</p>
+        <p dir={uiDir} lang={uiLocale} className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-surface px-4 py-3 text-body-md text-on-surface">
+          <Icon name="verified" size={18} className="text-success" />
+          {t("approvedReadOnly")}
+        </p>
       ) : null}
-      {status === "SUBMITTED" ? (
-        <p className="rounded-lg bg-surface-container-high px-4 py-3 text-body-md text-on-surface-variant">{t("awaitingReview")}</p>
+      {status === "SUBMITTED" && !message ? (
+        <p dir={uiDir} lang={uiLocale} className="flex items-center gap-2 rounded-lg bg-surface-container-high px-4 py-3 text-body-md text-on-surface-variant">
+          <Icon name="hourglass_top" size={18} />
+          {t("awaitingReview")}
+        </p>
       ) : null}
       {status === "REOPENED" && initial?.status === "REOPENED" ? (
-        <div className="flex flex-col gap-1 rounded-lg bg-tertiary-fixed px-4 py-3 text-on-tertiary-fixed">
+        <div dir={uiDir} lang={uiLocale} className="flex flex-col gap-1 rounded-lg bg-tertiary-fixed px-4 py-3 text-on-tertiary-fixed">
           <p className="text-body-md font-bold">{t("reopenedBanner")}</p>
-          {initial.reopenReason ? <p className="text-body-sm">{initial.reopenReason}</p> : null}
-          {initial.reopenDeadline ? <p className="text-label-sm">{t("reopenedUntil", { date: initial.reopenDeadline })}</p> : null}
+          {initial.reopenReason ? <p className="text-body-sm"><bdi>{initial.reopenReason}</bdi></p> : null}
+          {initial.reopenDeadline ? <p className="text-label-md">{t("reopenedUntil", { date: initial.reopenDeadline })}</p> : null}
         </div>
       ) : null}
       {status === "REJECTED" && initial?.status === "REJECTED" ? (
-        <div className="flex flex-col gap-1 rounded-lg bg-error-container px-4 py-3 text-on-error-container">
+        <div dir={uiDir} lang={uiLocale} className="flex flex-col gap-1 rounded-lg bg-error-container px-4 py-3 text-on-error-container">
           <p className="text-body-md font-bold">{t("rejectedBanner")}</p>
-          <p className="text-body-sm">{initial.rejectionReason}</p>
-          <p className="text-label-sm text-on-surface-variant">{t("rejectedHint")}</p>
+          <p className="text-body-md"><bdi>{initial.rejectionReason}</bdi></p>
+          <p className="text-body-sm">{t("rejectedHint")}</p>
         </div>
       ) : null}
 
       {language ? (
-        <label className="flex flex-col gap-1 text-body-sm">
+        <label className="flex flex-col gap-1 text-body-sm sm:max-w-xs">
           <span className="font-semibold text-on-surface">{label("languageLabel", "languageLabel")}</span>
           <select
             value={language}
@@ -275,30 +314,110 @@ export default function ReportForm({
               </option>
             ))}
           </select>
-          <span className="text-label-sm text-on-surface-variant">{t("languageHint")}</span>
+          <span className="text-body-sm text-on-surface-variant">{t("languageHint")}</span>
         </label>
       ) : null}
 
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">{label("attendanceLabel", "attendance")}</span>
-        <select
-          value={form.attendanceOutcome}
-          disabled={!editable}
-          onChange={(event) => setForm({ ...form, attendanceOutcome: event.target.value as ExistingReport["attendanceOutcome"] })}
-          className="z-input w-full"
-        >
-          <option value="ATTENDED">{content ? content.attendanceAttended : t("attended")}</option>
-          <option value="STUDENT_ABSENT">{content ? content.attendanceAbsent : t("absent")}</option>
-        </select>
-        <span className="text-label-sm text-on-surface-variant">{content ? content.frozenHint : t("frozenHint")}</span>
-      </label>
+      {initial ? (
+        <div className="flex flex-col gap-1 text-body-sm">
+          <span className="font-semibold text-on-surface">{label("attendanceLabel", "attendance")}</span>
+          <p className="flex min-h-11 items-center gap-2 rounded-lg bg-surface-container-low px-3 text-body-md text-on-surface">
+            <Icon name="lock" size={16} className="text-on-surface-variant" />
+            <span>{attendanceText(initial.attendanceOutcome)}</span>
+          </p>
+          <span className="text-body-sm text-on-surface-variant">{t("lockedAttendance")}</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 text-body-sm">
+          <span id="report-attendance-label" className="font-semibold text-on-surface">{label("attendanceLabel", "attendance")}</span>
+          <div
+            id="report-attendance"
+            role="radiogroup"
+            aria-labelledby="report-attendance-label"
+            aria-required="true"
+            tabIndex={-1}
+            {...invalid("attendance")}
+            className="grid grid-cols-2 gap-2 outline-none"
+          >
+            {(["ATTENDED", "STUDENT_ABSENT"] as const).map((value) => (
+              <label
+                key={value}
+                className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-3 text-body-md font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--emerald)] ${
+                  form.attendanceOutcome === value
+                    ? value === "ATTENDED"
+                      ? "border-secondary bg-secondary/10 text-on-surface"
+                      : "border-error bg-error-container/50 text-on-surface"
+                    : fieldErrors.attendance
+                      ? "border-error/60 text-on-surface"
+                      : "border-outline-variant text-on-surface hover:bg-surface-container-low"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="attendanceOutcome"
+                  value={value}
+                  checked={form.attendanceOutcome === value}
+                  disabled={!editable}
+                  onChange={() => {
+                    setForm({ ...form, attendanceOutcome: value });
+                    setFieldErrors({ ...fieldErrors, attendance: undefined });
+                  }}
+                  className="sr-only"
+                />
+                <Icon name={value === "ATTENDED" ? "check_circle" : "person_off"} size={20} />
+                {attendanceText(value)}
+              </label>
+            ))}
+          </div>
+          {fieldError("attendance")}
+          <span className="flex items-center gap-1 text-body-sm text-on-surface-variant">
+            <Icon name="lock" size={14} />
+            {content ? content.frozenHint : t("frozenHint")}
+          </span>
+        </div>
+      )}
 
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">{label("classRemarkLabel", "classRemark")}</span>
+      <div className="flex flex-col gap-1 text-body-sm">
+        <label htmlFor="report-summary" className="font-semibold text-on-surface">{label("summaryLabel", "summary")}</label>
+        <textarea
+          id="report-summary"
+          aria-required="true"
+          {...invalid("summary")}
+          maxLength={5000}
+          disabled={!editable}
+          value={form.summary}
+          onChange={(event) => setForm({ ...form, summary: event.target.value })}
+          placeholder={content ? content.summaryPlaceholder : undefined}
+          className="z-textarea min-h-28 w-full resize-y"
+        />
+        {fieldError("summary")}
+      </div>
+
+      <div className="flex flex-col gap-1 text-body-sm">
+        <label htmlFor="report-homework" className="font-semibold text-on-surface">{label("homeworkLabel", "homework")}</label>
+        <textarea
+          id="report-homework"
+          aria-required="true"
+          {...invalid("homework")}
+          maxLength={5000}
+          disabled={!editable}
+          value={form.homework}
+          onChange={(event) => setForm({ ...form, homework: event.target.value })}
+          placeholder={content ? content.homeworkPlaceholder : undefined}
+          className="z-textarea min-h-20 w-full resize-y"
+        />
+        {fieldError("homework")}
+        <span className="text-body-sm text-on-surface-variant">{content ? content.homeworkHint : t("homeworkHint")}</span>
+      </div>
+
+      <div className="flex flex-col gap-1 text-body-sm sm:max-w-md">
+        <label htmlFor="report-classRemark" className="font-semibold text-on-surface">{label("classRemarkLabel", "classRemark")}</label>
         <select
+          id="report-classRemark"
           value={form.classRemark}
           disabled={!editable}
           aria-required="true"
+          {...invalid("classRemark")}
           onChange={(event) => setForm({ ...form, classRemark: event.target.value })}
           className="z-input w-full"
         >
@@ -311,100 +430,83 @@ export default function ReportForm({
             </option>
           ))}
         </select>
-      </label>
+        {fieldError("classRemark")}
+      </div>
 
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">{label("summaryLabel", "summary")}</span>
+      <div className="flex flex-col gap-1 text-body-sm">
+        <label htmlFor="report-notes" className="font-semibold text-on-surface">
+          {label("notesLabel", "notes")} {optional}
+        </label>
         <textarea
-          aria-required="true"
-          maxLength={5000}
-          disabled={!editable}
-          value={form.summary}
-          onChange={(event) => setForm({ ...form, summary: event.target.value })}
-          placeholder={content ? content.summaryPlaceholder : undefined}
-          className="z-textarea min-h-28 w-full"
-        />
-      </label>
-
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">{label("homeworkLabel", "homework")}</span>
-        <textarea
-          aria-required="true"
-          maxLength={5000}
-          disabled={!editable}
-          value={form.homework}
-          onChange={(event) => setForm({ ...form, homework: event.target.value })}
-          placeholder={content ? content.homeworkPlaceholder : undefined}
-          className="z-textarea min-h-24 w-full"
-        />
-        <span className="text-label-sm text-on-surface-variant">{content ? content.homeworkHint : t("homeworkHint")}</span>
-      </label>
-
-      <label className="flex flex-col gap-1 text-body-sm">
-        <span className="font-semibold text-on-surface">
-          {label("notesLabel", "notes")}{" "}
-          <span className="font-normal text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
-        </span>
-        <textarea
+          id="report-notes"
           maxLength={5000}
           disabled={!editable}
           value={form.notes}
           onChange={(event) => setForm({ ...form, notes: event.target.value })}
           placeholder={content ? content.notesPlaceholder : undefined}
-          className="z-textarea min-h-20 w-full"
+          className="z-textarea min-h-16 w-full resize-y"
         />
-      </label>
+      </div>
 
-      <fieldset disabled={!editable} aria-describedby="session-issues-hint" className="flex flex-col gap-2 text-body-sm">
-        <legend className="mb-1 font-semibold text-on-surface">
-          {label("sessionIssuesLabel", "operationalEvents")}{" "}
-          <span className="font-normal text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
-        </legend>
-        <p id="session-issues-hint" className="text-label-sm text-on-surface-variant">
-          {label("sessionIssuesHint", "operationalEventsHint")}
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {SESSION_ISSUE_IDS.map((id) => (
-            <label
-              key={id}
-              className="flex min-h-11 items-center gap-3 rounded-lg border border-outline-variant px-3 py-2 has-[:checked]:border-primary"
-            >
-              <input
-                type="checkbox"
-                checked={sessionIssues.issues.includes(id)}
-                onChange={() => toggleIssue(id)}
-                className="h-4 w-4 shrink-0 accent-secondary"
-              />
-              <span className="text-on-surface">{issuePack.sessionIssueOptions[id]}</span>
-            </label>
-          ))}
-        </div>
-        <label className="flex flex-col gap-1">
-          <span className="text-on-surface">
-            {issuePack.sessionIssuesDetailsLabel}{" "}
-            <span className="text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
+      <details
+        className="group rounded-xl border border-outline-variant"
+        open={sessionIssues.issues.length > 0 || Boolean(sessionIssues.details) || legacyIssues.length > 0}
+      >
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 text-body-md font-semibold text-on-surface">
+          <span className="flex items-center gap-2">
+            <Icon name="report_problem" size={18} className="text-on-surface-variant" />
+            <span dir={uiDir} lang={uiLocale}>{t("issuesToggle")}</span>
+            {sessionIssues.issues.length ? <span className="badge badge--pending tabular-nums">{sessionIssues.issues.length}</span> : null}
           </span>
-          <textarea
-            maxLength={SESSION_ISSUE_DETAILS_MAX}
-            value={sessionIssues.details}
-            onChange={(event) => setSessionIssues({ ...sessionIssues, details: event.target.value })}
-            className="z-textarea min-h-16 w-full"
-          />
-        </label>
-        {legacyIssues.length ? (
-          <div className="rounded-lg bg-surface-container px-3 py-2">
-            <p className="text-label-sm font-semibold text-on-surface-variant">{issuePack.sessionIssuesLegacyLabel}</p>
-            <ul dir="ltr" className="mt-1 flex flex-col gap-0.5 text-label-sm text-on-surface">
-              {legacyIssues.map(([key, value]) => (
-                <li key={key}>
-                  <span className="font-semibold">{key}</span>
-                  {value !== null && value !== undefined && value !== "" ? `: ${typeof value === "object" ? JSON.stringify(value) : String(value)}` : ""}
-                </li>
-              ))}
-            </ul>
+          <Icon name="expand_more" size={20} className="transition-transform group-open:rotate-180" />
+        </summary>
+        <fieldset disabled={!editable} aria-describedby="session-issues-hint" className="flex flex-col gap-2 border-t border-outline-variant px-4 py-3 text-body-sm">
+          <legend className="sr-only">{label("sessionIssuesLabel", "operationalEvents")}</legend>
+          <p id="session-issues-hint" className="text-body-sm text-on-surface-variant">
+            {label("sessionIssuesHint", "operationalEventsHint")}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {SESSION_ISSUE_IDS.map((id) => (
+              <label
+                key={id}
+                className="flex min-h-11 items-center gap-3 rounded-lg border border-outline-variant px-3 py-2 has-[:checked]:border-secondary has-[:checked]:bg-secondary/5"
+              >
+                <input
+                  type="checkbox"
+                  checked={sessionIssues.issues.includes(id)}
+                  onChange={() => toggleIssue(id)}
+                  className="h-5 w-5 shrink-0 accent-secondary"
+                />
+                <span className="text-on-surface">{issuePack.sessionIssueOptions[id]}</span>
+              </label>
+            ))}
           </div>
-        ) : null}
-      </fieldset>
+          <label className="flex flex-col gap-1">
+            <span className="text-on-surface">
+              {issuePack.sessionIssuesDetailsLabel} {optional}
+            </span>
+            <textarea
+              maxLength={SESSION_ISSUE_DETAILS_MAX}
+              value={sessionIssues.details}
+              onChange={(event) => setSessionIssues({ ...sessionIssues, details: event.target.value })}
+              className="z-textarea min-h-16 w-full resize-y"
+            />
+          </label>
+          {legacyIssues.length ? (
+            <div className="rounded-lg bg-surface-container px-3 py-2">
+              <p className="text-label-md font-semibold text-on-surface-variant">{issuePack.sessionIssuesLegacyLabel}</p>
+              <ul dir="ltr" className="mt-1 flex flex-col gap-0.5 text-label-md text-on-surface">
+                {legacyIssues.map(([key, value]) => (
+                  <li key={key}>
+                    <span className="font-semibold">{key}</span>
+                    {value !== null && value !== undefined && value !== "" ? `: ${typeof value === "object" ? JSON.stringify(value) : String(value)}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </fieldset>
+      </details>
 
       {currentId ? (
         <ReportAttachments
@@ -415,52 +517,75 @@ export default function ReportForm({
           title={content ? content.attachmentsLabel : undefined}
         />
       ) : (
-        <label className="flex flex-col gap-1 text-body-sm">
+        <div className="flex flex-col gap-1 text-body-sm">
           <span className="font-semibold text-on-surface">
-            {content ? content.attachmentsLabel : t("attachments.title")}{" "}
-            <span className="font-normal text-on-surface-variant">({content ? content.optionalLabel : t("optional")})</span>
+            {content ? content.attachmentsLabel : t("attachments.title")} {optional}
           </span>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept={[...ALLOWED_UPLOAD_TYPES, "audio/*"].join(",")}
-            disabled={saving}
-            onChange={(event) => pickFiles(event.target.files)}
-            className="w-full rounded-lg border border-outline-variant px-3 py-2 text-body-sm"
-          />
-          <span className="text-label-sm text-on-surface-variant">{t("attachments.uploadHint")}</span>
-          {pendingFiles.length > 0 ? (
-            <span className="text-label-sm text-on-surface-variant">{t("pendingFiles", { count: pendingFiles.length })}</span>
-          ) : null}
-        </label>
+          {/* A localized button instead of the browser's own file control (teacher audit T-057). */}
+          <label dir={uiDir} lang={uiLocale} className="flex flex-wrap items-center gap-3">
+            <span className="btn btn-outline min-h-11 cursor-pointer px-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
+              <Icon name="folder_open" size={18} />
+              {t("chooseFiles")}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={[...ALLOWED_UPLOAD_TYPES, "audio/*"].join(",")}
+                disabled={saving}
+                onChange={(event) => pickFiles(event.target.files)}
+                className="sr-only"
+              />
+            </span>
+            <span className="min-w-0 truncate text-body-sm text-on-surface-variant">
+              {pickedNames.length ? pickedNames.join("، ") : t("noFilesChosen")}
+            </span>
+          </label>
+          <span dir={uiDir} lang={uiLocale} className="text-body-sm text-on-surface-variant">{t("attachments.uploadHint")}</span>
+        </div>
       )}
 
       {error ? (
-        <p role="alert" className="rounded-lg bg-error-container px-3.5 py-2.5 text-body-sm text-on-error-container">
+        <p role="alert" dir={uiDir} lang={uiLocale} className="rounded-lg bg-error-container px-3.5 py-2.5 text-body-sm text-on-error-container">
           {error}
         </p>
       ) : null}
       {message ? (
-        <p role="status" className="rounded-lg bg-secondary-container px-3.5 py-2.5 text-body-sm text-on-secondary-container">
-          {message}
-        </p>
+        <div role="status" dir={uiDir} lang={uiLocale} className="flex flex-col gap-3 rounded-lg bg-success-surface px-4 py-3 text-body-md text-on-surface">
+          <p className="flex items-center gap-2 font-semibold">
+            <Icon name="check_circle" size={18} className="text-success" />
+            {message}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {next ? (
+              <Link href={next.href} className="btn btn-primary min-h-11 px-4">
+                <Icon name="edit_note" size={18} />
+                {t("nextReport", { name: next.name })}
+              </Link>
+            ) : null}
+            <Link href="/teacher" className="btn btn-outline min-h-11 px-4">
+              <Icon name="home" size={18} />
+              {t("backToToday")}
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       {editable ? (
-        <button type="submit" disabled={saving} className="btn btn-primary self-start">
-          {saving
-            ? content
-              ? content.submittingLabel
-              : t("submitting")
-            : initial?.status === "REJECTED" || initial?.status === "REOPENED"
+        <div className="sticky bottom-20 z-10 -mx-4 -mb-4 border-t border-outline-variant bg-surface-container-lowest/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:-mb-6 sm:px-6 lg:bottom-0">
+          <button type="submit" disabled={saving} className="btn btn-primary min-h-12 w-full text-body-md sm:w-auto sm:px-8">
+            {saving
               ? content
-                ? content.resubmitLabel
-                : t("resubmit")
-              : content
-                ? content.submitLabel
-                : t("submit")}
-        </button>
+                ? content.submittingLabel
+                : t("submitting")
+              : initial?.status === "REJECTED" || initial?.status === "REOPENED"
+                ? content
+                  ? content.resubmitLabel
+                  : t("resubmit")
+                : content
+                  ? content.submitLabel
+                  : t("submit")}
+          </button>
+        </div>
       ) : null}
     </form>
   );

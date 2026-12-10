@@ -5,8 +5,8 @@
  *
  * Times are always shown on a 12-hour clock with a two-digit hour (owner directive
  * 2026-12-06 §3): English "03:30 PM", Arabic "03:30 م" with Latin digits, as in the
- * owner's example. Date-only formats keep their existing locale output. Only display
- * changes; storage, ISO values and zone conversion stay as they are.
+ * owner's example. Arabic uses Latin digits everywhere, dates included (owner, 2026-12-10).
+ * Only display changes; storage, ISO values and zone conversion stay as they are.
  */
 const DATE_STYLE_FIELDS: Record<NonNullable<Intl.DateTimeFormatOptions["dateStyle"]>, Intl.DateTimeFormatOptions> = {
   full: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
@@ -40,8 +40,8 @@ export function twelveHourOptions(options: Intl.DateTimeFormatOptions): Intl.Dat
  * Accepts the app locale ("ar"/"en") or the Intl tag callers already derive from it.
  * Other report languages (fr/de/tr) keep their own locale with the 12-hour clock.
  */
-function intlLocale(locale: string, withTime: boolean): string {
-  if (locale.startsWith("ar")) return withTime ? "ar-EG-u-nu-latn" : "ar-EG";
+function intlLocale(locale: string): string {
+  if (locale.startsWith("ar")) return "ar-EG-u-nu-latn";
   if (locale.startsWith("en")) return "en-GB";
   return locale;
 }
@@ -49,7 +49,7 @@ function intlLocale(locale: string, withTime: boolean): string {
 /** A reusable zone-explicit formatter (for lists); same output as `formatDateTime`. */
 export function dateTimeFormatter(locale: string, timeZone: string | undefined, options: Intl.DateTimeFormatOptions) {
   const withTime = showsTime(options);
-  const intl = new Intl.DateTimeFormat(intlLocale(locale, withTime), { ...twelveHourOptions(options), timeZone });
+  const intl = new Intl.DateTimeFormat(intlLocale(locale), { ...twelveHourOptions(options), timeZone });
   return {
     format(instant: Date | string | number): string {
       const date = new Date(instant);

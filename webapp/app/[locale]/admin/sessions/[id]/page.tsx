@@ -372,7 +372,7 @@ export default async function AdminSessionDetailPage({ params }: { params: Promi
                                 <p className="mt-1 text-body-sm text-on-surface" dir="auto">{evaluation.comment}</p>
                               ) : null}
                               <p className="mt-1 text-label-sm text-on-surface-variant">
-                                {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(evaluation.createdAt)}
+                                {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(evaluation.createdAt)}
                               </p>
                             </div>
                           ))
@@ -408,7 +408,7 @@ export default async function AdminSessionDetailPage({ params }: { params: Promi
                     {entry.minutesCredited !== null ? ` · ${entry.minutesCredited}m` : ""}
                   </span>
                   <span className="text-label-sm text-on-surface-variant">
-                    {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(entry.createdAt)}
+                    {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(entry.createdAt)}
                   </span>
                 </div>
               ))}
@@ -417,7 +417,7 @@ export default async function AdminSessionDetailPage({ params }: { params: Promi
                   <span className="font-semibold text-primary">{t(`deductionType.${entry.entryType}`)}</span>
                   <span className="text-on-surface">{entry.sessionsDelta > 0 ? `+${entry.sessionsDelta}` : entry.sessionsDelta}</span>
                   <span className="text-label-sm text-on-surface-variant">
-                    {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(entry.createdAt)}
+                    {localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "medium", timeStyle: "short" }).format(entry.createdAt)}
                   </span>
                 </div>
               ))}

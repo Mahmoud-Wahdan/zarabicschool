@@ -53,7 +53,7 @@ export function formatMonthLabel(monthKey: string, locale: "ar" | "en"): string 
   const year = Number(monthKey.slice(0, 4));
   const month = Number(monthKey.slice(5, 7));
   const instant = new Date(Date.UTC(year, month - 1, 1));
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG", {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar-EG-u-nu-latn", {
     timeZone: "UTC",
     month: "long",
     year: "numeric",

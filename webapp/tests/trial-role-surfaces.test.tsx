@@ -227,7 +227,10 @@ test("scheduled trial details use the secure session join route and show the app
 });
 
 test("Teacher My Day identifies trial sessions and retains the existing report action", async () => {
-  const start = new Date(Date.now() + 60 * 60 * 1000);
+  // An ended class: the report action appears once the class is over (teacher audit T-031).
+  // Midday in Cairo, so the class is on "today" whatever the machine clock says.
+  jest.useFakeTimers({ now: new Date("2026-12-10T10:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+  const start = new Date(Date.now() - 2 * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 45 * 60 * 1000);
   jest.mocked(requireRole).mockResolvedValue({
     id: "teacher-user-1",
@@ -256,4 +259,5 @@ test("Teacher My Day identifies trial sessions and retains the existing report a
 
   expect(screen.getAllByText("teacherSession").length).toBeGreaterThan(0);
   expect(document.body.textContent).toContain("existing report action");
+  jest.useRealTimers();
 });

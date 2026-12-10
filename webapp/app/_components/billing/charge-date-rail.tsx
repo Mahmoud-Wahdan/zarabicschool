@@ -4,7 +4,7 @@
  * Calendar dates are formatted from UTC noon so no zone shifts the day.
  */
 export default function ChargeDateRail({ dates, locale, firstLabel, laterLabel }: { dates: string[]; locale: string; firstLabel: string; laterLabel: string }) {
-  const format = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+  const format = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
   return (
     <ol className="charge-rail relative grid gap-3 sm:grid-cols-3">
       {dates.map((date, index) => (

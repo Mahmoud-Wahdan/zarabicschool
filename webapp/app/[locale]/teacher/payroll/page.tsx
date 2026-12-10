@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import DashboardShell from "../../../_components/dashboard-shell";
 import EmptyState from "../../../_components/ui/empty-state";
+import Icon from "../../../_components/ui/icon";
 import { requireRole } from "../../../../lib/dal";
 import { prisma } from "../../../../lib/prisma";
 import { entryCategory } from "../../../../lib/payroll/adjustments";
@@ -51,7 +52,7 @@ export default async function TeacherPayrollPage() {
             reportId: true,
             createdById: true,
             createdAt: true,
-            session: { select: { id: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } } } },
+            session: { select: { id: true, scheduledStart: true, subject: { select: { nameAr: true, nameEn: true } }, students: { select: { student: { select: { user: { select: { displayName: true } } } } } } } },
           },
         }),
         getTeacherEarningsSummary(user.academyId, teacher.id, new Date(), user.timezone || "Africa/Cairo"),
@@ -59,7 +60,7 @@ export default async function TeacherPayrollPage() {
     : [[], null];
   // Batch 5 B5-23 (Q15): the teacher's own earnings inquiries with their history.
   const inquiryRows = teacher ? await listEarningsInquiries({ academyId: user.academyId, teacherId: teacher.id }) : [];
-  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" });
+  const inquiryTime = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" });
   const inquiries: InquiryView[] = inquiryRows.map((row) => ({
     id: row.id,
     status: row.status as InquiryView["status"],
@@ -70,80 +71,98 @@ export default async function TeacherPayrollPage() {
   const pendingWithoutRate = summary?.pendingWithoutRate ?? 0;
 
   const subjectName = (subject: { nameAr: string; nameEn: string }) => (locale === "ar" ? subject.nameAr : subject.nameEn);
+  const zone = user.timezone || "Africa/Cairo";
+  const monthFormat = localeDateTimeFormat(locale, { timeZone: zone, month: "long", year: "numeric" });
+  const shortDate = localeDateTimeFormat(locale, { timeZone: zone, day: "numeric", month: "short" });
+  const fullDate = localeDateTimeFormat(locale, { timeZone: zone, dateStyle: "medium", timeStyle: "short" });
+  const separator = locale === "ar" ? "، " : ", ";
+  const months = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    const label = monthFormat.format(entry.createdAt);
+    months.set(label, [...(months.get(label) ?? []), entry]);
+  }
 
   return (
-    <DashboardShell role={user.role} userName={user.displayName}>
+    <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
       <PageHeader title={t("teacherTitle")} subtitle={t("teacherSubtitle")} />
 
-      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {currencies.map(({ currency, balanceMinor, pendingMinor }) => (
-          <div key={currency} className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-            <h2 className="text-sm font-semibold text-primary">{t("balanceLabel")} ({currency})</h2>
-            <p className="mt-2 text-2xl font-bold">{formatMoney(balanceMinor, currency, locale)}</p>
-            {pendingMinor ? (
-              <p className="mt-1 text-label-sm text-on-surface-variant">
-                {t("pendingLabel")}: {formatMoney(pendingMinor, currency, locale)}
-              </p>
-            ) : null}
-          </div>
-        ))}
-        {currencies.length === 0 ? (
-          <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5 sm:col-span-2 lg:col-span-3">
-            <EmptyState icon="payments" title={t("balanceLabel")} description={t("emptyLedger")} />
-          </div>
-        ) : null}
-      </section>
-      {pendingWithoutRate > 0 ? (
-        <p className="mt-3 text-body-sm text-on-surface-variant">{t("pendingRateUnavailable")}</p>
-      ) : null}
+      {currencies.length ? (
+        currencies.map((row) => (
+          <section key={row.currency} className="z-card rounded-xl p-4 sm:p-6" aria-label={`${t("dueNow")} (${row.currency})`}>
+            <p className="text-label-md font-semibold text-on-surface-variant">{t("dueNow")}</p>
+            <p className="text-headline-md font-bold text-primary tabular-nums"><bdi>{formatMoney(row.balanceMinor, row.currency, locale)}</bdi></p>
+            <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 border-t border-outline-variant pt-3 sm:grid-cols-3">
+              {([
+                [t("addedThisMonth"), row.monthEarnedMinor],
+                [t("paidToDate"), row.paidMinor],
+                [t("awaitingApproval"), row.pendingMinor],
+              ] as const).map(([label, amount]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:gap-0.5">
+                  <dt className="text-body-sm text-on-surface-variant">{label}</dt>
+                  <dd className="text-title-md font-semibold text-on-surface tabular-nums"><bdi>{formatMoney(amount, row.currency, locale)}</bdi></dd>
+                </div>
+              ))}
+            </dl>
+            {pendingWithoutRate > 0 ? <p className="mt-3 text-body-sm text-on-surface-variant">{t("pendingRateUnavailable")}</p> : null}
+          </section>
+        ))
+      ) : (
+        <div className="z-card rounded-xl p-5">
+          <EmptyState icon="payments" title={t("dueNow")} description={t("emptyLedger")} />
+        </div>
+      )}
 
-      <section className="mt-6 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-        <h2 className="font-semibold text-primary">{t("ledgerTitle")}</h2>
+      <section aria-labelledby="earnings-history" className="flex flex-col gap-3">
+        <h2 id="earnings-history" className="text-title-md font-semibold text-primary">{t("ledgerTitle")}</h2>
         {entries.length === 0 ? (
-          <p className="mt-3 text-body-sm text-on-surface-variant">{t("emptyLedger")}</p>
+          <p className="z-card rounded-xl p-5 text-body-sm text-on-surface-variant">{t("emptyLedger")}</p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-start text-sm">
-              <thead className="border-b border-outline-variant text-label-sm text-on-surface-variant">
-                <tr>
-                  <th className="px-3 py-2 text-start">{t("colDate")}</th>
-                  <th className="px-3 py-2 text-start">{t("colType")}</th>
-                  <th className="px-3 py-2 text-start">{t("colAmount")}</th>
-                  <th className="px-3 py-2 text-start">{t("colSession")}</th>
-                  <th className="px-3 py-2 text-start">{t("colMinutes")}</th>
-                  <th className="px-3 py-2 text-start">{t("colReason")}</th>
-                  <th className="px-3 py-2 text-start">{t("colCreated")}</th>
-                  <th className="px-3 py-2 text-start"><span className="sr-only">{t("colInquiry")}</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry) => (
-                  <tr key={entry.id} className="border-b border-outline-variant last:border-0">
-                    <td className="px-3 py-3 text-on-surface-variant">
-                      {localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone, dateStyle: "short", timeStyle: "short" }).format(entry.createdAt)}
-                    </td>
-                    <td className="px-3 py-3">{t(`entryType.${entry.entryType}`)}{entry.entryType === "ADMIN_ADJUSTMENT" && entryCategory(entry) !== "UNCATEGORIZED" ? <span className="block text-label-sm text-on-surface-variant">{t(`category.${entryCategory(entry)}`)}</span> : null}</td>
-                    <td className="px-3 py-3 font-semibold">{formatMoney(entry.amountMinor, entry.currency, locale)}</td>
-                    <td className="px-3 py-3">
-                      {entry.session
-                        ? `${subjectName(entry.session.subject)} · ${formatSessionDateTime(entry.session.scheduledStart, user.timezone, locale)}`
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-3">{entry.minutesCredited ?? "—"}</td>
-                    <td className="px-3 py-3 text-on-surface-variant">{entry.reason ?? "—"}</td>
-                    <td className="px-3 py-3 text-on-surface-variant">{entry.createdById ? t("adminTitle") : t("system")}</td>
-                    <td className="px-3 py-3"><OpenInquiryButton payrollLedgerId={entry.id} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          [...months.entries()].map(([month, rows]) => (
+            <div key={month} className="flex flex-col gap-2">
+              <h3 className="text-label-md font-semibold text-on-surface-variant">{month}</h3>
+              <ul className="z-card flex flex-col divide-y divide-outline-variant rounded-xl">
+                {rows.map((entry) => {
+                  const negative = Number(entry.amountMinor) < 0;
+                  const students = entry.session?.students.map((row) => row.student.user.displayName).join(separator);
+                  const category = entry.entryType === "ADMIN_ADJUSTMENT" && entryCategory(entry) !== "UNCATEGORIZED" ? t(`category.${entryCategory(entry)}`) : null;
+                  return (
+                    <li key={entry.id}>
+                      <details className="group">
+                        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container-low">
+                          <span className="min-w-0">
+                            <span className="block truncate text-body-md font-semibold text-on-surface">
+                              {t(`entryType.${entry.entryType}`)}
+                              {entry.session ? ` · ${subjectName(entry.session.subject)}${students ? ` · ${students}` : ""}` : category ? ` · ${category}` : ""}
+                            </span>
+                            <span className="block text-label-md text-on-surface-variant tabular-nums">
+                              {entry.session ? shortDate.format(entry.session.scheduledStart) : shortDate.format(entry.createdAt)}
+                              {entry.minutesCredited ? ` · ${t("minutesValue", { count: entry.minutesCredited })}` : ""}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1">
+                            <span className={`whitespace-nowrap text-body-md font-bold tabular-nums ${negative ? "text-error" : "text-on-surface"}`}>
+                              <bdi>{formatMoney(entry.amountMinor, entry.currency, locale)}</bdi>
+                            </span>
+                            <Icon name="expand_more" size={18} className="text-on-surface-variant transition-transform group-open:rotate-180" />
+                          </span>
+                        </summary>
+                        <div className="flex flex-col gap-2 border-t border-outline-variant bg-surface-container-low/50 px-4 py-3 text-body-sm text-on-surface-variant">
+                          <p className="tabular-nums">{fullDate.format(entry.createdAt)}</p>
+                          {entry.session ? <p className="tabular-nums">{formatSessionDateTime(entry.session.scheduledStart, zone, locale)}</p> : null}
+                          {entry.reason ? <p className="text-on-surface"><bdi>{entry.reason}</bdi></p> : null}
+                          <OpenInquiryButton payrollLedgerId={entry.id} />
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))
         )}
       </section>
 
-      <div className="mt-6">
-        <InquiryList inquiries={inquiries} viewer="TEACHER" />
-      </div>
+      <InquiryList inquiries={inquiries} viewer="TEACHER" />
     </DashboardShell>
   );
 }

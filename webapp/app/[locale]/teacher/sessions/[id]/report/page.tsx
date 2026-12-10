@@ -12,6 +12,8 @@ import ReportForm from "./report-form";
 import { reportSubmissionOpen } from "../../../../../../lib/reports/reopening";
 import { ReopeningRequestForm } from "../../../../../_components/sessions/session-lifecycle-actions";
 import { formatSessionDateTime, localeDateTimeFormat } from "../../../../../../lib/schedules/display";
+import { getTeacherReportsToWrite } from "../../../../../../lib/dashboard/teacher-overview";
+import BackLink from "../../../../../_components/ui/back-link";
 
 export default async function TeacherReportPage({
   params,
@@ -36,7 +38,9 @@ export default async function TeacherReportPage({
       id: true,
       status: true,
       missedSource: true,
+      scheduledStart: true,
       scheduledEnd: true,
+      durationMinutes: true,
       sessionType: true,
       subject: { select: { nameAr: true, nameEn: true } },
       students: {
@@ -79,7 +83,7 @@ export default async function TeacherReportPage({
             // Intl call used the SERVER's local zone, so on a UTC host a Cairo teacher
             // saw a wrong end time. The submit GATE itself (report route:78) compares
             // true UTC instants and was never affected; the rule is unchanged.
-            time: localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", {
+            time: localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
               dateStyle: "medium",
               timeStyle: "short",
               timeZone: user.timezone,
@@ -166,18 +170,31 @@ export default async function TeacherReportPage({
         select: { status: true, decisionReason: true },
       })
     : null;
-  const tLifecycle = await getTranslations("sessionLifecycle");
+  const [tLifecycle, tSessions, teacherRow] = await Promise.all([
+    getTranslations("sessionLifecycle"),
+    getTranslations("sessions"),
+    prisma.teacher.findUnique({ where: { userId: user.id }, select: { id: true } }),
+  ]);
+  // The next report this teacher still owes, offered after this one is sent (teacher audit T-062).
+  const owed = teacherRow ? await getTeacherReportsToWrite(teacherRow.id, new Date()) : [];
+  const following = owed.find((item) => !(item.sessionId === session.id && item.studentId === activeStudentId));
+  const zone = user.timezone || "Africa/Cairo";
+  const day = localeDateTimeFormat(locale, { timeZone: zone, weekday: "long", day: "numeric", month: "long" });
+  const clock = localeDateTimeFormat(locale, { timeZone: zone, hour: "numeric", minute: "2-digit" });
 
   return (
-    <DashboardShell role={user.role} userName={user.displayName}>
-      <Link href="/teacher/sessions" className="text-label-md text-on-surface-variant hover:underline">
-        {t("backToSessions")}
-      </Link>
-      <h1 className="mt-2 text-headline-md font-bold text-primary">{t("title")}</h1>
-      <p className="mt-1 text-body-sm text-on-surface-variant">
-        {rosterEntry.student.user.displayName} · {subjectName}
-        {rosterEntry.trialSession ? ` · ${tTrial("teacherSession")}` : ""}
-      </p>
+    <DashboardShell role={user.role} userName={user.displayName} timezone={user.timezone}>
+      <BackLink fallback="/teacher/sessions" label={t("back")} rtl={locale === "ar"} />
+      <header className="flex flex-col gap-1">
+        <h1 className="text-headline-md font-bold text-primary">{t("title")}</h1>
+        <p className="text-body-md font-semibold text-on-surface">
+          {rosterEntry.student.user.displayName} · {subjectName}
+          {rosterEntry.trialSession ? <span className="badge badge--honor ms-2 align-middle">{tTrial("teacherSession")}</span> : null}
+        </p>
+        <p className="text-body-sm text-on-surface-variant tabular-nums">
+          {day.format(session.scheduledStart)} · {clock.format(session.scheduledStart)} – {clock.format(session.scheduledEnd)} · {tSessions("teacher.minutes", { count: session.durationMinutes })}
+        </p>
+      </header>
       {windowClosed ? (
         <div className="mt-4 flex flex-col gap-3">
           <p role="status" className="rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-md text-on-surface">
@@ -217,6 +234,7 @@ export default async function TeacherReportPage({
               }
             : null
         }
+        next={following ? { href: `/teacher/sessions/${following.sessionId}/report?studentId=${following.studentId}`, name: following.studentName } : null}
         attachments={
           existing
             ? existing.attachments.map((attachment) => ({

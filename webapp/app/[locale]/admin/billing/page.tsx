@@ -63,7 +63,7 @@ export default async function AdminBillingPage() {
     autoRenewLinked: plan.providerPlanId !== null,
   }));
 
-  const dateFormatter = localeDateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: user.timezone,
+  const dateFormatter = localeDateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: user.timezone,
     dateStyle: "medium",
     timeStyle: "short",
   });

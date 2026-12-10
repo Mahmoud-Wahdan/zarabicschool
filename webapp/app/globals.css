@@ -90,7 +90,8 @@
   --content-secondary: #5b6779;
   --content-disabled: #94a3b8;
   /* Component colours that used to be written into the rules below (dark mode swaps them). */
-  --input-border: #cbd5e1;
+  /* ≥3:1 against the field background (WCAG 1.4.11; teacher audit T-121). */
+  --input-border: #8a94a6;
   --row-hover: #f8fafc;
   --badge-honor-bg: #fefce8;
   --badge-honor-fg: #854d0e;
@@ -184,7 +185,7 @@
   --content: #e3e9f4;
   --content-secondary: #a7b0bf;
   --content-disabled: #6b7586;
-  --input-border: #3a4556;
+  --input-border: #6b7a90;
   --row-hover: #1a2433;
   --badge-honor-bg: #3a3010;
   --badge-honor-fg: #f5d76e;
@@ -273,7 +274,7 @@
     --content: #e3e9f4;
     --content-secondary: #a7b0bf;
     --content-disabled: #6b7586;
-    --input-border: #3a4556;
+    --input-border: #6b7a90;
     --row-hover: #1a2433;
     --badge-honor-bg: #3a3010;
     --badge-honor-fg: #f5d76e;
@@ -342,6 +343,10 @@
   --color-tertiary-fixed-dim: var(--tertiary-fixed-dim);
   --color-on-tertiary-fixed: var(--on-tertiary-fixed);
   --color-on-tertiary-fixed-variant: var(--on-tertiary-fixed-variant);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
   --color-error: var(--error);
   --color-on-error: var(--on-error);
   --color-error-container: var(--error-container);
@@ -718,6 +723,11 @@ html[lang="en"] {
 .sidebar-link:hover {
   background: rgb(217 227 246 / 0.2);
   color: var(--on-primary);
+}
+
+/* On the navy menu the emerald ring disappears; gold keeps ≥3:1 (teacher audit T-025). */
+.app-nav :focus-visible {
+  outline-color: var(--gold);
 }
 
 .sidebar-link--active,

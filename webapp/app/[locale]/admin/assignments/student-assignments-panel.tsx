@@ -52,7 +52,7 @@ export default function StudentAssignmentsPanel({ timeZone }: { timeZone: string
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const subjectName = useCallback((subject: SubjectName) => (locale === "ar" ? subject.nameAr : subject.nameEn), [locale]);
-  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone, day: "numeric", month: "short", year: "numeric" }), [locale, timeZone]);
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone, day: "numeric", month: "short", year: "numeric" }), [locale, timeZone]);
 
   const loadFormSubjects = useCallback(async (teacherId: string) => {
     setFormSubjects([]);
